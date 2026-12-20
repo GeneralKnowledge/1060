@@ -33,9 +33,50 @@ def test_counterfactual_traits_change_some_decisions():
     assert traits and sum(probe.cf_changed[k] for k in traits) > 0
 
 
-def test_report_has_all_four_tests():
-    run = fc.run_one(("record", 1, "1062-12", True, 3, None))
+def test_report_has_ladder_chains_and_tiers():
+    run = fc.run_one(("record", 1, "1064-12", True, 3, None))
     rows = fc.judge([run], PACK, {"labour": fc.probe_labour()}, fc.static_audit(PACK))
-    assert {r["test"] for r in rows} >= {"trigger", "decision", "consequence", "persistence"}
+    assert {r["test"] for r in rows} >= {"trigger", "consequence", "ladder", "chain", "persistence"}
     assert all(r["status"] in ("PASS", "WARN", "FAIL", "INFO", "SKIP") for r in rows)
+    lad = [r for r in rows if r["test"] == "ladder" and r["kind"] != "tier"]
+    assert lad and all(0 <= r["level"] <= 6 for r in lad)
+    assert {r["tier"] for r in lad} <= {"core", "strong", "situational", "historical"}
+    assert any(r["level"] >= 4 for r in lad if r["feature"].startswith("trait:"))
+    assert {r["feature"] for r in rows if r["kind"] == "chain"} == {f"chain:{c['id']}" for c in fc.load_chains()}
     assert "Feature-integration check" in fc.markdown(rows, "test")
+
+
+def test_flags_count_reads_by_phase_and_not_self_increments():
+    probe = fc.Probe()
+    d = fc.Watched(probe, "flag")
+    d["veteran"] = d.get("veteran", 0) + 1          # a counter raising itself
+    assert probe.reads[("flag:veteran", "world")] == 0 and probe.written["flag:veteran"] == 1
+    with probe.phased("outcome"):
+        assert d.get("veteran") == 1 and "maimed" not in d
+    assert probe.reads_true[("flag:veteran", "outcome")] == 1
+    assert probe.reads[("flag:maimed", "outcome")] == 1 and probe.reads_true[("flag:maimed", "outcome")] == 0
+    d["sit:grief"] = 5                                # bookkeeping is not a feature
+    assert d.get("sit:grief") == 5 and not any(k[0].startswith("flag:sit") for k in probe.reads)
+
+
+def test_chain_needs_cause_links_not_coincidence():
+    from history_engine.people.village import Record
+    v = Village(PACK, 1, 1066, [], end="1060-01")
+    v.records = []
+    a = v.add_record(Record("", 1, "economy", "everyday", "The harvest of 1060 is poor."))
+    b = v.add_record(Record("", 2, "economy", "everyday", "The household of X runs out of food.", cause=[a.id]))
+    v.add_record(Record("", 3, "decision", "everyday", "X borrows.", cause=[b.id], situation="hunger", action="borrow"))
+    v.add_record(Record("", 3, "decision", "everyday", "Y borrows.", cause=["roll:x"], situation="hunger", action="borrow"))
+    defs = [c for c in fc.load_chains() if c["id"] == "harvest_hunger_borrow"]
+    out = fc.chains(v, defs)["harvest_hunger_borrow"]
+    assert out["steps"][2] == 2 and out["linked"][2] == 1 and out["complete"] == 1    # Y borrowed by chance: not linked
+
+
+def test_baseline_compare_reports_level_drop():
+    rows = [{"feature": "memory:x", "test": "ladder", "kind": "memory", "status": "PASS", "level": 4, "rate": 0.1,
+             "freq": 1.0, "measure": "m"}]
+    base = fc.snapshot(rows, "meta", {"c": 1})
+    worse = [dict(rows[0], level=2, status="FAIL")]
+    c = fc.compare(worse, base, {"c": 1})
+    assert c["same_config"] and [k for k, *_ in c["worse"]] == ["ladder|memory:x"] and not c["better"]
+    assert "Against the frozen baseline" in fc.compare_markdown(c)

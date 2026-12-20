@@ -1,0 +1,1613 @@
+{
+ "chains_sha": "80365859e4bf",
+ "commit": "8b0f090",
+ "config": {
+  "busy_rule": null,
+  "cf_every": 7,
+  "cf_floor": 200,
+  "end": null,
+  "offline": false,
+  "scenarios": "record,normandy,edward_1060,no_hastings",
+  "seeds": "1,2,3"
+ },
+ "features": {
+  "chain|chain:apprenticeship_wealth": {
+   "freq": 0.0,
+   "level": 0,
+   "measure": "complete 0 (0.00/1000 py), reaches step 0/4; apprenticed: 0 recorded, 0 linked; learns a skill: 0 recorded, 0 linked; employed: 0 recorded, 0 linked; grows richer: 678 recorded, 0 linked",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "chain|chain:battle_death_grief": {
+   "freq": 0.086,
+   "level": 3,
+   "measure": "complete 11 (0.09/1000 py), reaches step 3/3; falls in battle: 11 recorded, 11 linked; word comes home: 3 recorded, 3 linked; a relative grieves: 11133 recorded, 20 linked",
+   "rate": null,
+   "status": "PASS"
+  },
+  "chain|chain:harvest_hunger_borrow": {
+   "freq": 1.459,
+   "level": 3,
+   "measure": "complete 186 (1.46/1000 py), reaches step 3/3; poor harvest: 204 recorded, 204 linked; food runs short: 40102 recorded, 6357 linked; borrows or asks: 4504 recorded, 879 linked",
+   "rate": null,
+   "status": "PASS"
+  },
+  "chain|chain:injury_debt_migration": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "complete 0 (0.00/1000 py), reaches step 1/4; injured: 18 recorded, 18 linked; reduced labour: 0 recorded, 0 linked; debt: 11021 recorded, 0 linked; migration: 825 recorded, 0 linked",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "chain|chain:market_shortage_borrow": {
+   "freq": 0.0,
+   "level": 0,
+   "measure": "complete 0 (0.00/1000 py), reaches step 0/4; market shortage: 0 recorded, 0 linked; price rises: 0 recorded, 0 linked; hunger: 18998 recorded, 0 linked; borrowing: 4381 recorded, 0 linked",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "chain|chain:marriage_inheritance_dispute": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "complete 0 (0.00/1000 py), reaches step 1/4; marriage: 1958 recorded, 1958 linked; households merge: 0 recorded, 0 linked; inheritance: 0 recorded, 0 linked; land dispute: 358 recorded, 0 linked",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "chain|chain:news_belief_politics": {
+   "freq": 0.055,
+   "level": 3,
+   "measure": "complete 7 (0.05/1000 py), reaches step 3/3; distant event: 574 recorded, 574 linked; decision on what was heard: 1875 recorded, 1875 linked; political consequence: 1416 recorded, 32 linked",
+   "rate": null,
+   "status": "PASS"
+  },
+  "chain|chain:soldier_death_household": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "complete 0 (0.00/1000 py), reaches step 1/4; falls in battle: 11 recorded, 11 linked; household short of hands: 0 recorded, 0 linked; food runs short: 40102 recorded, 0 linked; seeks a living: 11728 recorded, 0 linked",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "chain|chain:theft_punishment": {
+   "freq": 0.0,
+   "level": 4,
+   "measure": "complete 0 (0.00/1000 py), reaches step 4/5; theft: 1013 recorded, 1013 linked; suspicion: 9712 recorded, 1118 linked; investigation: 970 recorded, 62 linked; accusation: 4114 recorded, 21 linked; punishment: 128 recorded, 0 linked",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "consequence|action:companionship|confide": {
+   "freq": 100.22,
+   "level": null,
+   "measure": "12773 chosen, 12773 changed something (rel.affection, rel.trust, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:companionship|keep_distance": {
+   "freq": 33.23,
+   "level": null,
+   "measure": "4235 chosen, 330 changed something (a.memory)",
+   "rate": 0.078,
+   "status": "WARN"
+  },
+  "consequence|action:courtship|court": {
+   "freq": 9.6,
+   "level": null,
+   "measure": "1223 chosen, 1223 changed something (rel.affection, a.memory, t.spouse, t.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:courtship|hold_back": {
+   "freq": 10.79,
+   "level": null,
+   "measure": "1375 chosen, 72 changed something (a.memory)",
+   "rate": 0.052,
+   "status": "WARN"
+  },
+  "consequence|action:debt_due|ask_delay": {
+   "freq": 6.5,
+   "level": null,
+   "measure": "829 chosen, 816 changed something (a.memory, rel.affection, rel.trust, rel.rivalry)",
+   "rate": 0.984,
+   "status": "PASS"
+  },
+  "consequence|action:debt_due|avoid_creditor": {
+   "freq": 11.72,
+   "level": null,
+   "measure": "1494 chosen, 1483 changed something (t.memory, rel.trust, a.standing, a.memory)",
+   "rate": 0.993,
+   "status": "PASS"
+  },
+  "consequence|action:debt_due|migrate": {
+   "freq": 0.75,
+   "level": null,
+   "measure": "96 chosen, 96 changed something (a.away, a.memory, rel.trust, rel.rivalry)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:debt_due|repay_debt": {
+   "freq": 9.58,
+   "level": null,
+   "measure": "1221 chosen, 1221 changed something (ht.food, ha.food, rel.trust, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:debt_due|sell_to_pay": {
+   "freq": 0.05,
+   "level": null,
+   "measure": "6 chosen, 6 changed something (ha.animals, ht.food, ha.food, debts.('dom:place:2611:h002', 'dom:place:2611:h022'))",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:debt_due|work_off": {
+   "freq": 9.12,
+   "level": null,
+   "measure": "1162 chosen, 1162 changed something (a.stress, rel.trust, a.memory, debts.('dom:place:2611:h017', 'dom:place:2611:h022'))",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:dispossessed|leave_for_town": {
+   "freq": 0.05,
+   "level": null,
+   "measure": "6 chosen, 6 changed something (a.away, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:dispossessed|plot_revenge": {
+   "freq": 0.08,
+   "level": null,
+   "measure": "10 chosen, 10 changed something (a.flags, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:dispossessed|submit": {
+   "freq": 0.23,
+   "level": null,
+   "measure": "29 chosen, 29 changed something (a.stress, rel.trust, a.memory, rel.rivalry)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:dispossessed|take_to_woods": {
+   "freq": 0.03,
+   "level": null,
+   "measure": "4 chosen, 4 changed something (a.away, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:friction|compete": {
+   "freq": 6.46,
+   "level": null,
+   "measure": "823 chosen, 823 changed something (rel.rivalry, a.skills, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:friction|hold_tongue": {
+   "freq": 5.86,
+   "level": null,
+   "measure": "747 chosen, 747 changed something (a.stress, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:friction|insult": {
+   "freq": 23.37,
+   "level": null,
+   "measure": "2978 chosen, 2978 changed something (rel.rivalry, rel.affection, t.memory, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:gossip|keep_secret": {
+   "freq": 0.2,
+   "level": null,
+   "measure": "25 chosen, 0 changed something (nothing)",
+   "rate": 0.0,
+   "status": "WARN"
+  },
+  "consequence|action:gossip|spread_gossip": {
+   "freq": 0.18,
+   "level": null,
+   "measure": "23 chosen, 23 changed something (a.standing, t.flags, t.memory, t.standing)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:gossip|warn_spouse": {
+   "freq": 0.2,
+   "level": null,
+   "measure": "26 chosen, 26 changed something (t.memory, t.flags, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:grief|drink": {
+   "freq": 20.11,
+   "level": null,
+   "measure": "2563 chosen, 2563 changed something (a.health, a.persona, a.standing, a.stress)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:grief|lean_on_others": {
+   "freq": 21.22,
+   "level": null,
+   "measure": "2704 chosen, 2343 changed something (a.stress, a.memory)",
+   "rate": 0.866,
+   "status": "PASS"
+  },
+  "consequence|action:grief|turn_to_church": {
+   "freq": 22.1,
+   "level": null,
+   "measure": "2817 chosen, 2801 changed something (a.persona, a.stress, a.memory)",
+   "rate": 0.994,
+   "status": "PASS"
+  },
+  "consequence|action:grief|withdraw": {
+   "freq": 23.92,
+   "level": null,
+   "measure": "3049 chosen, 3049 changed something (a.stress, a.persona, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:grievance|avoid": {
+   "freq": 11.31,
+   "level": null,
+   "measure": "1442 chosen, 1441 changed something (a.stress, a.memory, rel.trust, rel.rivalry)",
+   "rate": 0.999,
+   "status": "PASS"
+  },
+  "consequence|action:grievance|challenge": {
+   "freq": 29.71,
+   "level": null,
+   "measure": "3787 chosen, 3787 changed something (rel.rivalry, a.standing, a.memory, a.health)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:grievance|forgive": {
+   "freq": 10.99,
+   "level": null,
+   "measure": "1401 chosen, 1401 changed something (rel.affection, a.memory, a.flags)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:grievance|plot_revenge": {
+   "freq": 8.83,
+   "level": null,
+   "measure": "1125 chosen, 1125 changed something (a.flags, a.memory, rel.trust, rel.rivalry)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:grievance|seek_mediation": {
+   "freq": 7.23,
+   "level": null,
+   "measure": "922 chosen, 922 changed something (rel.rivalry, a.memory, rel.affection)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:hunger_alone|endure": {
+   "freq": 51.1,
+   "level": null,
+   "measure": "6512 chosen, 6481 changed something (a.stress, a.memory)",
+   "rate": 0.995,
+   "status": "PASS"
+  },
+  "consequence|action:hunger_alone|migrate": {
+   "freq": 3.18,
+   "level": null,
+   "measure": "405 chosen, 405 changed something (a.away, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:hunger_alone|sell_animal": {
+   "freq": 0.77,
+   "level": null,
+   "measure": "98 chosen, 98 changed something (ha.animals, ha.food, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:hunger|ask_help": {
+   "freq": 12.2,
+   "level": null,
+   "measure": "1555 chosen, 1555 changed something (ht.food, a.memory, rel.affection, ha.food)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:hunger|borrow": {
+   "freq": 22.17,
+   "level": null,
+   "measure": "2826 chosen, 2826 changed something (a.memory, rel.affection, ht.food, ha.food)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:hunger|endure": {
+   "freq": 14.93,
+   "level": null,
+   "measure": "1903 chosen, 1894 changed something (a.stress, a.memory)",
+   "rate": 0.995,
+   "status": "PASS"
+  },
+  "consequence|action:hunger|migrate": {
+   "freq": 1.08,
+   "level": null,
+   "measure": "138 chosen, 138 changed something (a.away, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:hunger|sell_animal": {
+   "freq": 0.2,
+   "level": null,
+   "measure": "25 chosen, 25 changed something (ha.animals, ha.food, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:hunger|steal": {
+   "freq": 3.81,
+   "level": null,
+   "measure": "485 chosen, 485 changed something (rel.rivalry, rel.affection, a.flags, a.stress)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:land_hunger|ask_lord_for_land": {
+   "freq": 0.57,
+   "level": null,
+   "measure": "73 chosen, 73 changed something (a.memory, ha.land, rel.affection, debts.('dom:place:2611:h001', 'dom:place:2611:h022'))",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:land_hunger|clear_waste": {
+   "freq": 0.31,
+   "level": null,
+   "measure": "39 chosen, 39 changed something (a.stress, a.persona, ha.land, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:land_hunger|work_harder": {
+   "freq": 0.16,
+   "level": null,
+   "measure": "20 chosen, 20 changed something (ha.food, a.health, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:lean_times|brew_and_sell_ale": {
+   "freq": 20.82,
+   "level": null,
+   "measure": "2653 chosen, 2235 changed something (ha.food, a.standing, a.memory)",
+   "rate": 0.842,
+   "status": "PASS"
+  },
+  "consequence|action:lean_times|go_without": {
+   "freq": 87.91,
+   "level": null,
+   "measure": "11204 chosen, 11204 changed something (a.health, ha.food, a.memory, a.died)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:lean_times|take_in_spinning": {
+   "freq": 33.65,
+   "level": null,
+   "measure": "4288 chosen, 4288 changed something (a.stress, ha.food, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:mistreated|endure_lord": {
+   "freq": 0.7,
+   "level": null,
+   "measure": "89 chosen, 89 changed something (a.stress, a.persona, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:mistreated|inform_against": {
+   "freq": 0.37,
+   "level": null,
+   "measure": "47 chosen, 47 changed something (t.memory, a.standing, a.memory, t.standing)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:mistreated|leave_for_town": {
+   "freq": 0.26,
+   "level": null,
+   "measure": "33 chosen, 33 changed something (a.away, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:mistreated|take_to_woods": {
+   "freq": 0.24,
+   "level": null,
+   "measure": "31 chosen, 31 changed something (a.away, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:neighbourly|help_neighbour": {
+   "freq": 34.58,
+   "level": null,
+   "measure": "4407 chosen, 4407 changed something (a.standing, rel.affection, rel.trust, t.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:neighbourly|keep_to_self": {
+   "freq": 40.9,
+   "level": null,
+   "measure": "5212 chosen, 381 changed something (a.memory)",
+   "rate": 0.073,
+   "status": "WARN"
+  },
+  "consequence|action:new_master|petition": {
+   "freq": 0.93,
+   "level": null,
+   "measure": "119 chosen, 119 changed something (rel.affection, a.memory, a.standing)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:new_master|submit": {
+   "freq": 3.01,
+   "level": null,
+   "measure": "383 chosen, 383 changed something (a.stress, rel.trust, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:new_master|take_to_woods": {
+   "freq": 0.2,
+   "level": null,
+   "measure": "25 chosen, 25 changed something (a.away, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:new_master|withhold_dues": {
+   "freq": 0.86,
+   "level": null,
+   "measure": "109 chosen, 108 changed something (ha.food, rel.affection, a.memory, ha.animals)",
+   "rate": 0.991,
+   "status": "PASS"
+  },
+  "consequence|action:no_match|marry_from_outside": {
+   "freq": 1.81,
+   "level": null,
+   "measure": "231 chosen, 231 changed something (people, a.spouse, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:no_match|stay_single": {
+   "freq": 0.97,
+   "level": null,
+   "measure": "124 chosen, 7 changed something (a.memory)",
+   "rate": 0.056,
+   "status": "WARN"
+  },
+  "consequence|action:old_soldier|drink_to_the_dead": {
+   "freq": 0.05,
+   "level": null,
+   "measure": "6 chosen, 6 changed something (rel.affection, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:old_soldier|say_nothing": {
+   "freq": 0.25,
+   "level": null,
+   "measure": "32 chosen, 32 changed something (rel.affection, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:old_soldier|share_memories": {
+   "freq": 0.09,
+   "level": null,
+   "measure": "12 chosen, 12 changed something (a.standing, rel.affection, rel.trust, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:restless_youth|join_retinue": {
+   "freq": 0.46,
+   "level": null,
+   "measure": "59 chosen, 59 changed something (a.standing, a.memory, a.away, a.occupation)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:restless_youth|leave_for_town": {
+   "freq": 0.49,
+   "level": null,
+   "measure": "62 chosen, 62 changed something (a.away)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:restless_youth|stay_home": {
+   "freq": 1.42,
+   "level": null,
+   "measure": "181 chosen, 3 changed something (a.memory)",
+   "rate": 0.017,
+   "status": "WARN"
+  },
+  "consequence|action:returned|make_peace": {
+   "freq": 0.62,
+   "level": null,
+   "measure": "79 chosen, 79 changed something (a.flags, rel.affection, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:returned|reclaim": {
+   "freq": 2.81,
+   "level": null,
+   "measure": "358 chosen, 358 changed something (a.flags, ht.food, t.memory, ha.food)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:returned|settle_score": {
+   "freq": 0.35,
+   "level": null,
+   "measure": "45 chosen, 45 changed something (a.flags, a.health, t.health, a.standing)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:revenge_chance|let_it_go": {
+   "freq": 1.77,
+   "level": null,
+   "measure": "225 chosen, 225 changed something (a.flags, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:revenge_chance|slander": {
+   "freq": 2.16,
+   "level": null,
+   "measure": "275 chosen, 275 changed something (rel.rivalry, t.standing, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:revenge_chance|strike_at_property": {
+   "freq": 4.14,
+   "level": null,
+   "measure": "528 chosen, 528 changed something (a.flags, rel.rivalry, t.memory, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:sick_child|fetch_wise_woman": {
+   "freq": 8.48,
+   "level": null,
+   "measure": "1081 chosen, 1081 changed something (t.health, ha.food, ht.food, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:sick_child|nurse_day_and_night": {
+   "freq": 15.5,
+   "level": null,
+   "measure": "1975 chosen, 1975 changed something (t.health, rel.affection, a.health, a.stress)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:sick_child|pray_for_child": {
+   "freq": 7.92,
+   "level": null,
+   "measure": "1009 chosen, 1009 changed something (t.health, a.stress, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:soldiers_near|bargain": {
+   "freq": 0.07,
+   "level": null,
+   "measure": "9 chosen, 9 changed something (a.stress, a.standing, ha.food)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:soldiers_near|fight_soldiers": {
+   "freq": 0.01,
+   "level": null,
+   "measure": "1 chosen, 1 changed something (a.health)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:soldiers_near|flee_to_woods": {
+   "freq": 0.2,
+   "level": null,
+   "measure": "25 chosen, 25 changed something (a.persona, a.stress, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:soldiers_near|hide_family": {
+   "freq": 0.23,
+   "level": null,
+   "measure": "29 chosen, 29 changed something (a.stress, ha.food, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:strained_marriage|go_cold": {
+   "freq": 0.78,
+   "level": null,
+   "measure": "99 chosen, 99 changed something (rel.affection, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:strained_marriage|quarrel": {
+   "freq": 0.31,
+   "level": null,
+   "measure": "39 chosen, 39 changed something (t.stress, rel.affection, a.stress, t.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:strained_marriage|reconcile": {
+   "freq": 0.59,
+   "level": null,
+   "measure": "75 chosen, 75 changed something (a.stress, rel.affection, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:summoned|answer_summons": {
+   "freq": 0.23,
+   "level": null,
+   "measure": "29 chosen, 29 changed something (a.flags, a.away)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:summoned|hide_from_summons": {
+   "freq": 0.14,
+   "level": null,
+   "measure": "18 chosen, 18 changed something (t.memory, rel.affection, a.standing, a.flags)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:summoned|pay_substitute": {
+   "freq": 0.09,
+   "level": null,
+   "measure": "11 chosen, 11 changed something (a.flags, a.standing, ha.food)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:suspicion|confront": {
+   "freq": 0.04,
+   "level": null,
+   "measure": "5 chosen, 5 changed something (a.memory, a.stress, t.secrets, rel.affection)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:suspicion|look_away": {
+   "freq": 0.01,
+   "level": null,
+   "measure": "1 chosen, 1 changed something (a.stress)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:suspicion|watch_quietly": {
+   "freq": 0.01,
+   "level": null,
+   "measure": "1 chosen, 1 changed something (rel.trust, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:temptation|begin_affair": {
+   "freq": 0.16,
+   "level": null,
+   "measure": "20 chosen, 20 changed something (rel.affection, a.stress, t.secrets, a.secrets)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:temptation|resist": {
+   "freq": 0.28,
+   "level": null,
+   "measure": "36 chosen, 0 changed something (nothing)",
+   "rate": 0.0,
+   "status": "WARN"
+  },
+  "consequence|action:unfree|ask_freedom": {
+   "freq": 1.05,
+   "level": null,
+   "measure": "134 chosen, 132 changed something (a.memory, a.flags, a.occupation)",
+   "rate": 0.985,
+   "status": "PASS"
+  },
+  "consequence|action:unfree|endure": {
+   "freq": 1.43,
+   "level": null,
+   "measure": "182 chosen, 182 changed something (a.stress, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:unfree|run_away": {
+   "freq": 0.2,
+   "level": null,
+   "measure": "25 chosen, 25 changed something (a.away, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:unpaid|demand_payment": {
+   "freq": 6.8,
+   "level": null,
+   "measure": "867 chosen, 690 changed something (rel.affection, a.memory, rel.rivalry, ha.food)",
+   "rate": 0.796,
+   "status": "PASS"
+  },
+  "consequence|action:unpaid|forgive_debt": {
+   "freq": 1.26,
+   "level": null,
+   "measure": "160 chosen, 160 changed something (rel.affection, a.standing, t.memory, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:unpaid|seize_goods": {
+   "freq": 15.61,
+   "level": null,
+   "measure": "1989 chosen, 1989 changed something (rel.rivalry, rel.affection, t.stress, t.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:unpaid|wait": {
+   "freq": 2.91,
+   "level": null,
+   "measure": "371 chosen, 60 changed something (a.memory)",
+   "rate": 0.162,
+   "status": "PASS"
+  },
+  "consequence|action:war_rumour|carry_on": {
+   "freq": 4.39,
+   "level": null,
+   "measure": "559 chosen, 73 changed something (a.memory)",
+   "rate": 0.131,
+   "status": "PASS"
+  },
+  "consequence|action:war_rumour|hide_grain": {
+   "freq": 5.23,
+   "level": null,
+   "measure": "667 chosen, 667 changed something (a.flags, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:war_rumour|pray": {
+   "freq": 4.64,
+   "level": null,
+   "measure": "591 chosen, 220 changed something (a.stress, a.memory)",
+   "rate": 0.372,
+   "status": "PASS"
+  },
+  "consequence|action:widowed|remarry": {
+   "freq": 3.95,
+   "level": null,
+   "measure": "504 chosen, 504 changed something (people, a.spouse, a.memory)",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "consequence|action:widowed|stay_widowed": {
+   "freq": 5.73,
+   "level": null,
+   "measure": "730 chosen, 61 changed something (a.memory)",
+   "rate": 0.084,
+   "status": "WARN"
+  },
+  "consequence|wiring:graph": {
+   "freq": null,
+   "level": null,
+   "measure": "{\"engine_layer_graph\": [65, 100], \"full_graph\": [216, 288], \"layers\": null}",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "consequence|wiring:labour": {
+   "freq": null,
+   "level": null,
+   "measure": "{\"household\": \"dom:place:2611:h021\", \"class\": \"villein\", \"people\": 2, \"land_acres\": 64.3, \"harvest_kg_all\": 6732.2, \"harvest_kg_one_fewer\": 6732.2, \"households_where_one_fewer_cuts_sowing\": \"no labour model\"}",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "consequence|wiring:news": {
+   "freq": null,
+   "level": null,
+   "measure": "{\"items\": 36, \"days_differ_from_routes\": 22, \"delay_months\": {\"1\": 36}}",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "decision|goal:family": {
+   "freq": null,
+   "level": null,
+   "measure": "no action lists it in `goals` and no condition reads it",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "decision|goal:grow up": {
+   "freq": null,
+   "level": null,
+   "measure": "no action lists it in `goals` and no condition reads it",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "decision|goal:quiet life": {
+   "freq": null,
+   "level": null,
+   "measure": "no action lists it in `goals` and no condition reads it",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "decision|goal:revenge": {
+   "freq": null,
+   "level": null,
+   "measure": "no action lists it in `goals` and no condition reads it",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "decision|goal:safety": {
+   "freq": null,
+   "level": null,
+   "measure": "no action lists it in `goals` and no condition reads it",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "ladder|belief:battle": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "L1 written, never read; written 0, held at end 1079, read 0 (never); changes 0 of 23140 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|belief:danger": {
+   "freq": 0.0,
+   "level": 3,
+   "measure": "L3 starts or stops a situation; written 0, held at end 1591, read 1272713 (detect 1272713/115302); changes 66 of 28717 sampled decisions (0.2%), 66 by starting or stopping the situation",
+   "rate": 0.0023,
+   "status": "PASS"
+  },
+  "ladder|belief:foreign_king": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "L1 written, never read; written 0, held at end 1138, read 0 (never); changes 0 of 10119 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|belief:foreign_news": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "L1 written, never read; written 0, held at end 4225, read 0 (never); changes 0 of 38981 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|belief:levy": {
+   "freq": 0.0,
+   "level": 2,
+   "measure": "L2 read, changes no decision; written 0, held at end 678, read 58 (detect 58/58); changes 0 of 14431 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|belief:new_king": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "L1 written, never read; written 0, held at end 3679, read 0 (never); changes 0 of 36807 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|belief:peace": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "L1 written, never read; written 0, held at end 243, read 0 (never); changes 0 of 6109 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|belief:war": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "L1 written, never read; written 0, held at end 1072, read 0 (never); changes 0 of 23297 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|claim:danger": {
+   "freq": 0.0,
+   "level": 3,
+   "measure": "L3 starts or stops a situation; written 0, held at end 3539, read 0 (never); changes 1212 of 38307 sampled decisions (3.2%), 1212 by starting or stopping the situation",
+   "rate": 0.0316,
+   "status": "PASS"
+  },
+  "ladder|claim:foreign_king": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "L1 written, never read; written 0, held at end 3679, read 0 (never); changes 0 of 36807 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|claim:king": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "L1 written, never read; written 0, held at end 3679, read 0 (never); no sampled decision",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "ladder|claim:levy": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "L1 written, never read; written 0, held at end 678, read 0 (never); changes 0 of 14431 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|claim:overseas": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "L1 written, never read; written 0, held at end 4225, read 0 (never); no sampled decision",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "ladder|claim:realm_won": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "L1 written, never read; written 0, held at end 1079, read 0 (never); changes 0 of 23140 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|claim:war": {
+   "freq": 0.0,
+   "level": 1,
+   "measure": "L1 written, never read; written 0, held at end 1072, read 0 (never); changes 0 of 23297 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|experience:personality": {
+   "freq": 0.0,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 0, held at end 2934, read 72804 (decide 72804/72804); changes 401 of 25982 sampled decisions (1.5%)",
+   "rate": 0.0154,
+   "status": "WARN"
+  },
+  "ladder|flag:dispossessed": {
+   "freq": 0.04,
+   "level": 3,
+   "measure": "L3 starts or stops a situation; written 5, held at end 5, read 1311311 (detect 1311311/302); changes 49 of 163 sampled decisions (30.1%), 49 by starting or stopping the situation",
+   "rate": 0.3006,
+   "status": "PASS"
+  },
+  "ladder|flag:distinguished": {
+   "freq": 0.02,
+   "level": 1,
+   "measure": "L1 written, never read; written 2, held at end 2, read 0 (never); changes 0 of 31 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "INFO"
+  },
+  "ladder|flag:freed": {
+   "freq": 0.3,
+   "level": 1,
+   "measure": "L1 written, never read; written 38, held at end 38, read 0 (never); changes 0 of 1812 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|flag:hid_grain": {
+   "freq": 5.23,
+   "level": 5,
+   "measure": "L5 changes an outcome; written 667, held at end 469, read 198 (world 198/42); changes 0 of 8396 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "PASS"
+  },
+  "ladder|flag:home_new": {
+   "freq": 0.23,
+   "level": 5,
+   "measure": "L5 changes an outcome; written 29, held at end 0, read 735 (world 735/29); no sampled decision",
+   "rate": null,
+   "status": "PASS"
+  },
+  "ladder|flag:inheritance": {
+   "freq": 0.0,
+   "level": 0,
+   "measure": "L0 never written; written 0, held at end 0, read 1312244 (detect 1312244/0); no sampled decision",
+   "rate": null,
+   "status": "INFO"
+  },
+  "ladder|flag:lords_man": {
+   "freq": 0.0,
+   "level": 0,
+   "measure": "L0 never written; written 0, held at end 0, read 60 (decide 58/0, world 2/0); no sampled decision",
+   "rate": null,
+   "status": "INFO"
+  },
+  "ladder|flag:maimed": {
+   "freq": 0.02,
+   "level": 5,
+   "measure": "L5 changes an outcome; written 3, held at end 3, read 1311711 (decide 58/0, world 1311653/762); changes 0 of 132 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "PASS"
+  },
+  "ladder|flag:returned": {
+   "freq": 5.77,
+   "level": 5,
+   "measure": "L5 changes an outcome; written 735, held at end 115, read 1274753 (detect 1274271/23684, outcome 482/482); changes 482 of 2692 sampled decisions (17.9%), 482 by starting or stopping the situation",
+   "rate": 0.179,
+   "status": "PASS"
+  },
+  "ladder|flag:revenge": {
+   "freq": 8.91,
+   "level": 5,
+   "measure": "L5 changes an outcome; written 1135, held at end 108, read 1309303 (detect 1307149/26459, outcome 2154/822); changes 1028 of 3600 sampled decisions (28.6%), 1028 by starting or stopping the situation",
+   "rate": 0.2856,
+   "status": "PASS"
+  },
+  "ladder|flag:summoned": {
+   "freq": 0.46,
+   "level": 5,
+   "measure": "L5 changes an outcome; written 58, held at end 0, read 1312346 (detect 1312244/58, outcome 58/58, world 44/0); changes 58 of 58 sampled decisions (100.0%), 58 by starting or stopping the situation",
+   "rate": 1.0,
+   "status": "PASS"
+  },
+  "ladder|flag:summons": {
+   "freq": 0.46,
+   "level": 5,
+   "measure": "L5 changes an outcome; written 58, held at end 55, read 1673 (outcome 29/29, world 1644/50); changes 0 of 1666 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "PASS"
+  },
+  "ladder|flag:talked_about": {
+   "freq": 0.38,
+   "level": 1,
+   "measure": "L1 written, never read; written 49, held at end 8, read 0 (never); changes 0 of 336 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|flag:thief": {
+   "freq": 2.3,
+   "level": 1,
+   "measure": "L1 written, never read; written 293, held at end 150, read 0 (never); changes 0 of 3053 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|flag:veteran": {
+   "freq": 0.14,
+   "level": 3,
+   "measure": "L3 starts or stops a situation; written 18, held at end 17, read 1310882 (detect 1310882/3716); changes 50 of 751 sampled decisions (6.7%), 50 by starting or stopping the situation",
+   "rate": 0.0666,
+   "status": "PASS"
+  },
+  "ladder|flag:veteran_of": {
+   "freq": 0.14,
+   "level": 1,
+   "measure": "L1 written, never read; written 18, held at end 17, read 0 (never); changes 0 of 751 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|flag:was_retinue": {
+   "freq": 0.0,
+   "level": 0,
+   "measure": "L0 never written; written 0, held at end 0, read 29 (world 29/0); no sampled decision",
+   "rate": null,
+   "status": "INFO"
+  },
+  "ladder|goal": {
+   "freq": 0.0,
+   "level": 3,
+   "measure": "L3 starts or stops a situation; written 0, held at end 5142, read 1574712 (detect 1574712/68648); changes 473 of 45198 sampled decisions (1.0%), 473 by starting or stopping the situation",
+   "rate": 0.0105,
+   "status": "WARN"
+  },
+  "ladder|memory:cheated": {
+   "freq": 16.97,
+   "level": 5,
+   "measure": "L5 changes an outcome; written 2163, held at end 427, read 61224 (decide 9591/1290, world 51633/30); changes 0 of 6333 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "PASS"
+  },
+  "ladder|memory:comrade": {
+   "freq": 0.47,
+   "level": 3,
+   "measure": "L3 starts or stops a situation; written 60, held at end 11, read 0 (never); changes 50 of 531 sampled decisions (9.4%), 50 by starting or stopping the situation",
+   "rate": 0.0942,
+   "status": "PASS"
+  },
+  "ladder|memory:dismissed": {
+   "freq": 0.31,
+   "level": 1,
+   "measure": "L1 written, never read; written 39, held at end 7, read 0 (never); changes 0 of 153 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|memory:fear": {
+   "freq": 17.58,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 2240, held at end 636, read 12658 (decide 12658/3439); changes 302 of 10116 sampled decisions (3.0%)",
+   "rate": 0.0299,
+   "status": "PASS"
+  },
+  "ladder|memory:gratitude": {
+   "freq": 43.91,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 5596, held at end 1025, read 258199 (detect 247025/3497, decide 11174/197); changes 9 of 19161 sampled decisions (0.0%)",
+   "rate": 0.0005,
+   "status": "WARN"
+  },
+  "ladder|memory:grief": {
+   "freq": 175.01,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 22304, held at end 3607, read 1026417 (detect 1025133/604126, decide 1284/1228); changes 3850 of 29245 sampled decisions (13.2%), 3622 by starting or stopping the situation",
+   "rate": 0.1316,
+   "status": "PASS"
+  },
+  "ladder|memory:grievance": {
+   "freq": 206.38,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 26302, held at end 1513, read 1502723 (detect 1359534/385031, decide 33160/15096, outcome 734/0, world 109295/28438); changes 4952 of 25249 sampled decisions (19.6%), 4829 by starting or stopping the situation",
+   "rate": 0.1961,
+   "status": "PASS"
+  },
+  "ladder|memory:love": {
+   "freq": 14.64,
+   "level": 1,
+   "measure": "L1 written, never read; written 1866, held at end 1388, read 0 (never); changes 0 of 14240 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|memory:pride": {
+   "freq": 0.14,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 18, held at end 6, read 108 (decide 108/42); changes 3 of 479 sampled decisions (0.6%)",
+   "rate": 0.0063,
+   "status": "WARN"
+  },
+  "ladder|memory:shame": {
+   "freq": 0.0,
+   "level": 0,
+   "measure": "L0 never written; written 0, held at end 0, read 108 (decide 108/0); no sampled decision",
+   "rate": null,
+   "status": "INFO"
+  },
+  "ladder|memory:suspects": {
+   "freq": 0.02,
+   "level": 1,
+   "measure": "L1 written, never read; written 2, held at end 1, read 0 (never); changes 0 of 30 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "INFO"
+  },
+  "ladder|memory:told": {
+   "freq": 409.62,
+   "level": 1,
+   "measure": "L1 written, never read; written 52204, held at end 4210, read 0 (never); changes 0 of 36412 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|memory:witnessed": {
+   "freq": 2.02,
+   "level": 1,
+   "measure": "L1 written, never read; written 257, held at end 117, read 0 (never); changes 0 of 3489 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|rel:affection": {
+   "freq": 248.19,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 31630, held at end 24436, read 2580984 (detect 2532239/300714, decide 48745/14279); changes 921 of 14787 sampled decisions (6.2%), 256 by starting or stopping the situation",
+   "rate": 0.0623,
+   "status": "PASS"
+  },
+  "ladder|rel:rivalry": {
+   "freq": 95.39,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 12157, held at end 276, read 4955035 (detect 4940520/46737, decide 14515/7634); changes 2903 of 9575 sampled decisions (30.3%), 2708 by starting or stopping the situation",
+   "rate": 0.3032,
+   "status": "PASS"
+  },
+  "ladder|rel:trust": {
+   "freq": 172.03,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 21924, held at end 36298, read 1657036 (detect 1611502/310026, decide 45534/12550); changes 168 of 14558 sampled decisions (1.2%)",
+   "rate": 0.0115,
+   "status": "WARN"
+  },
+  "ladder|secret:affair": {
+   "freq": 0.06,
+   "level": 5,
+   "measure": "L5 changes an outcome; written 8, held at end 0, read 3901713 (detect 3901705/308, outcome 8/8); changes 0 of 9 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "PASS"
+  },
+  "ladder|secret:revenge_done": {
+   "freq": 2.95,
+   "level": 1,
+   "measure": "L1 written, never read; written 376, held at end 235, read 0 (never); changes 0 of 3493 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|secret:theft": {
+   "freq": 3.01,
+   "level": 1,
+   "measure": "L1 written, never read; written 384, held at end 205, read 0 (never); changes 0 of 3514 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "FAIL"
+  },
+  "ladder|tier:core": {
+   "freq": null,
+   "level": null,
+   "measure": "14 features; levels L3 1, L6 13; changes 41520 of 923664 sampled decisions (4.5%)",
+   "rate": 0.045,
+   "status": "INFO"
+  },
+  "ladder|tier:historical": {
+   "freq": null,
+   "level": null,
+   "measure": "6 features; levels L0 3, L1 2, L5 1; changes 0 of 782 sampled decisions (0.0%)",
+   "rate": 0.0,
+   "status": "INFO"
+  },
+  "ladder|tier:situational": {
+   "freq": null,
+   "level": null,
+   "measure": "23 features; levels L1 17, L2 1, L3 2, L5 3; changes 1336 of 368123 sampled decisions (0.4%)",
+   "rate": 0.0036,
+   "status": "INFO"
+  },
+  "ladder|tier:strong": {
+   "freq": null,
+   "level": null,
+   "measure": "19 features; levels L0 1, L1 5, L3 3, L5 5, L6 5; changes 10775 of 124573 sampled decisions (8.6%)",
+   "rate": 0.0865,
+   "status": "INFO"
+  },
+  "ladder|trait:ambition": {
+   "freq": 0.27,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 34, held at end 5756, read 113562 (decide 113562/113562); changes 2916 of 90396 sampled decisions (3.2%)",
+   "rate": 0.0323,
+   "status": "PASS"
+  },
+  "ladder|trait:courage": {
+   "freq": 0.2,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 25, held at end 5756, read 113562 (decide 113562/113562); changes 4204 of 90396 sampled decisions (4.7%)",
+   "rate": 0.0465,
+   "status": "PASS"
+  },
+  "ladder|trait:intellect": {
+   "freq": 0.0,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 0, held at end 5756, read 113562 (decide 113562/113562); changes 1445 of 90396 sampled decisions (1.6%)",
+   "rate": 0.016,
+   "status": "WARN"
+  },
+  "ladder|trait:loyalty": {
+   "freq": 0.69,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 88, held at end 5756, read 113562 (decide 113562/113562); changes 2472 of 90396 sampled decisions (2.7%)",
+   "rate": 0.0273,
+   "status": "PASS"
+  },
+  "ladder|trait:morality": {
+   "freq": 22.96,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 2926, held at end 5756, read 113562 (decide 113562/113562); changes 6856 of 90396 sampled decisions (7.6%)",
+   "rate": 0.0758,
+   "status": "PASS"
+  },
+  "ladder|trait:pride": {
+   "freq": 0.0,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 0, held at end 5756, read 113562 (decide 113562/113562); changes 4177 of 90396 sampled decisions (4.6%)",
+   "rate": 0.0462,
+   "status": "PASS"
+  },
+  "ladder|trait:social": {
+   "freq": 23.16,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 2952, held at end 5756, read 113562 (decide 113562/113562); changes 8124 of 90396 sampled decisions (9.0%)",
+   "rate": 0.0899,
+   "status": "PASS"
+  },
+  "ladder|trait:temperament": {
+   "freq": 19.86,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 2531, held at end 5756, read 113562 (decide 113562/113562); changes 3729 of 90396 sampled decisions (4.1%)",
+   "rate": 0.0413,
+   "status": "PASS"
+  },
+  "ladder|trait:vengeance": {
+   "freq": 0.0,
+   "level": 6,
+   "measure": "L6 lasting consequence; written 0, held at end 5756, read 113562 (decide 113562/113562); changes 2731 of 90396 sampled decisions (3.0%)",
+   "rate": 0.0302,
+   "status": "PASS"
+  },
+  "persistence|experience:drift": {
+   "freq": null,
+   "level": null,
+   "measure": "median adult lifetime change 0.040 over all traits; 613/3354 reach 0.1",
+   "rate": 0.04,
+   "status": "WARN"
+  },
+  "persistence|trait-change:ambition": {
+   "freq": 32,
+   "level": null,
+   "measure": "moved for 32 people, visibly (>= 0.05) for 7",
+   "rate": null,
+   "status": "PASS"
+  },
+  "persistence|trait-change:courage": {
+   "freq": 38,
+   "level": null,
+   "measure": "moved for 38 people, visibly (>= 0.05) for 4",
+   "rate": null,
+   "status": "PASS"
+  },
+  "persistence|trait-change:intellect": {
+   "freq": 0,
+   "level": null,
+   "measure": "moved for 0 people, visibly (>= 0.05) for 0",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "persistence|trait-change:loyalty": {
+   "freq": 68,
+   "level": null,
+   "measure": "moved for 68 people, visibly (>= 0.05) for 16",
+   "rate": null,
+   "status": "PASS"
+  },
+  "persistence|trait-change:morality": {
+   "freq": 1705,
+   "level": null,
+   "measure": "moved for 1705 people, visibly (>= 0.05) for 305",
+   "rate": null,
+   "status": "PASS"
+  },
+  "persistence|trait-change:pride": {
+   "freq": 15,
+   "level": null,
+   "measure": "moved for 15 people, visibly (>= 0.05) for 2",
+   "rate": null,
+   "status": "PASS"
+  },
+  "persistence|trait-change:social": {
+   "freq": 1634,
+   "level": null,
+   "measure": "moved for 1634 people, visibly (>= 0.05) for 719",
+   "rate": null,
+   "status": "PASS"
+  },
+  "persistence|trait-change:temperament": {
+   "freq": 1555,
+   "level": null,
+   "measure": "moved for 1555 people, visibly (>= 0.05) for 246",
+   "rate": null,
+   "status": "PASS"
+  },
+  "persistence|trait-change:vengeance": {
+   "freq": 14,
+   "level": null,
+   "measure": "moved for 14 people, visibly (>= 0.05) for 0",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|path:month": {
+   "freq": null,
+   "level": null,
+   "measure": "read 907875 times, unknown to Ctx.get (always the literal string)",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "trigger|situation:companionship": {
+   "freq": 133.45,
+   "level": null,
+   "measure": "17008 resolved (133.5/1000 py), 24681 detected, 3281 outranked, 4392 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:courtship": {
+   "freq": 20.39,
+   "level": null,
+   "measure": "2598 resolved (20.4/1000 py), 3231 detected, 341 outranked, 292 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:debt_due": {
+   "freq": 37.73,
+   "level": null,
+   "measure": "4808 resolved (37.7/1000 py), 7965 detected, 2025 outranked, 1132 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:dispossessed": {
+   "freq": 0.38,
+   "level": null,
+   "measure": "49 resolved (0.4/1000 py), 86 detected, 3 outranked, 34 busy",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|situation:feast": {
+   "freq": 0.0,
+   "level": null,
+   "measure": "0 resolved (0.0/1000 py), 0 detected, 0 outranked, 0 busy",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "trigger|situation:friction": {
+   "freq": 35.69,
+   "level": null,
+   "measure": "4548 resolved (35.7/1000 py), 10019 detected, 2403 outranked, 3068 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:gossip": {
+   "freq": 0.58,
+   "level": null,
+   "measure": "74 resolved (0.6/1000 py), 152 detected, 10 outranked, 68 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:grief": {
+   "freq": 87.36,
+   "level": null,
+   "measure": "11133 resolved (87.4/1000 py), 12829 detected, 1375 outranked, 321 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:grievance": {
+   "freq": 68.08,
+   "level": null,
+   "measure": "8677 resolved (68.1/1000 py), 15356 detected, 2538 outranked, 4141 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:hunger": {
+   "freq": 54.39,
+   "level": null,
+   "measure": "6932 resolved (54.4/1000 py), 18101 detected, 5063 outranked, 6106 busy",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|situation:hunger_alone": {
+   "freq": 55.04,
+   "level": null,
+   "measure": "7015 resolved (55.0/1000 py), 11378 detected, 3831 outranked, 532 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:inheritance": {
+   "freq": 0.0,
+   "level": null,
+   "measure": "0 resolved (0.0/1000 py), 0 detected, 0 outranked, 0 busy",
+   "rate": null,
+   "status": "FAIL"
+  },
+  "trigger|situation:land_hunger": {
+   "freq": 1.04,
+   "level": null,
+   "measure": "132 resolved (1.0/1000 py), 492 detected, 100 outranked, 260 busy",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|situation:lean_times": {
+   "freq": 142.38,
+   "level": null,
+   "measure": "18145 resolved (142.4/1000 py), 19134 detected, 862 outranked, 127 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:mistreated": {
+   "freq": 1.57,
+   "level": null,
+   "measure": "200 resolved (1.6/1000 py), 999 detected, 439 outranked, 360 busy",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|situation:neighbourly": {
+   "freq": 75.48,
+   "level": null,
+   "measure": "9619 resolved (75.5/1000 py), 15891 detected, 1732 outranked, 4540 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:new_master": {
+   "freq": 4.99,
+   "level": null,
+   "measure": "636 resolved (5.0/1000 py), 3120 detected, 747 outranked, 1737 busy",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|situation:no_match": {
+   "freq": 2.79,
+   "level": null,
+   "measure": "355 resolved (2.8/1000 py), 464 detected, 67 outranked, 42 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:old_soldier": {
+   "freq": 0.39,
+   "level": null,
+   "measure": "50 resolved (0.4/1000 py), 85 detected, 19 outranked, 16 busy",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|situation:restless_youth": {
+   "freq": 2.37,
+   "level": null,
+   "measure": "302 resolved (2.4/1000 py), 1266 detected, 117 outranked, 847 busy",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|situation:returned": {
+   "freq": 3.78,
+   "level": null,
+   "measure": "482 resolved (3.8/1000 py), 2866 detected, 1595 outranked, 789 busy",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|situation:revenge_chance": {
+   "freq": 8.07,
+   "level": null,
+   "measure": "1028 resolved (8.1/1000 py), 2271 detected, 585 outranked, 658 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:sick_child": {
+   "freq": 31.9,
+   "level": null,
+   "measure": "4065 resolved (31.9/1000 py), 5238 detected, 845 outranked, 328 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:soldiers_near": {
+   "freq": 0.5,
+   "level": null,
+   "measure": "64 resolved (0.5/1000 py), 64 detected, 0 outranked, 0 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:strained_marriage": {
+   "freq": 1.67,
+   "level": null,
+   "measure": "213 resolved (1.7/1000 py), 281 detected, 29 outranked, 39 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:summoned": {
+   "freq": 0.46,
+   "level": null,
+   "measure": "58 resolved (0.5/1000 py), 58 detected, 0 outranked, 0 busy",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|situation:suspicion": {
+   "freq": 0.05,
+   "level": null,
+   "measure": "7 resolved (0.1/1000 py), 8 detected, 1 outranked, 0 busy",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|situation:temptation": {
+   "freq": 0.44,
+   "level": null,
+   "measure": "56 resolved (0.4/1000 py), 72 detected, 2 outranked, 14 busy",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|situation:unfree": {
+   "freq": 2.68,
+   "level": null,
+   "measure": "341 resolved (2.7/1000 py), 1021 detected, 119 outranked, 561 busy",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|situation:unpaid": {
+   "freq": 26.58,
+   "level": null,
+   "measure": "3387 resolved (26.6/1000 py), 10821 detected, 339 outranked, 7095 busy",
+   "rate": null,
+   "status": "WARN"
+  },
+  "trigger|situation:war_rumour": {
+   "freq": 14.26,
+   "level": null,
+   "measure": "1817 resolved (14.3/1000 py), 3035 detected, 957 outranked, 261 busy",
+   "rate": null,
+   "status": "PASS"
+  },
+  "trigger|situation:widowed": {
+   "freq": 9.68,
+   "level": null,
+   "measure": "1234 resolved (9.7/1000 py), 1577 detected, 285 outranked, 58 busy",
+   "rate": null,
+   "status": "PASS"
+  }
+ },
+ "meta": "12 runs (record,normandy,edward_1060,no_hastings; seeds 1,2,3; end 1160-12), 127,445 person-years, 105,033 decisions, 287 s, commit 8b0f090",
+ "pack_sha": "dd6a2ba6d737",
+ "thresholds": {
+  "cf_every": 7,
+  "cf_floor": 200,
+  "cf_min_samples": 30,
+  "cf_weak": 0.02,
+  "drift_visible": 0.05,
+  "no_effect_share": 0.9,
+  "rare_per_1000py": 0.5,
+  "skipped_share": 0.6,
+  "tiers": {
+   "core": [
+    0.02,
+    0.4
+   ],
+   "historical": [
+    0.0,
+    0.1
+   ],
+   "situational": [
+    0.002,
+    0.2
+   ],
+   "strong": [
+    0.01,
+    0.4
+   ]
+  }
+ }
+}

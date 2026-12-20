@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import econ, generator, mind, resolver
+from . import activity, econ, generator, mind, resolver, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -160,6 +160,8 @@ class Ctx:
         if head in ("h", "th"):
             p = self.a if head == "h" else self.t
             return 0 if p is None else v.hattr(p.household, rest)
+        if head == "month" and not rest:          # the calendar month, 1-12
+            return ym(self.u)[1]
         if head == "village":
             return v.state.get(rest, 0)
         if head == "world":                      # only what anyone in the village can see
@@ -235,6 +237,8 @@ class Village:
         self.feed = sorted(feed or [], key=lambda e: (e["unit"], e["arrives"]))
         self.news: dict[str, dict] = {}
         self.levied: dict[str, str] = {}
+        self.cons = activity.Consequences(self)    # the shared activity/consequence contract and its ledger
+        self.work = work.Work(self) if self.p.get("work", True) and pack.get("activity") else None
         self.cohorts: dict[str, dict] = {}         # battle -> the village's men in the engine's cohorts, and their fate
         self.house_history: dict[str, list] = {}  # household -> its state after each harvest
         self.sit_stats = __import__("collections").Counter()   # (situation, detected|outranked|busy|resolved)
@@ -480,6 +484,8 @@ class Village:
             return round(max(0.0, h["food"] / need - 12), 2)
         if name == "members":
             return len(self.members(hid))
+        if name.startswith("cond:"):
+            return self.cons.has(name[5:], hid)
         if name == "debt":
             return sum(d["amount"] for (dh, _), d in self.debts.items() if dh == hid)
         if name == "credit":
@@ -524,6 +530,8 @@ class Village:
             return p.skills[name]
         if name.startswith("flag:"):
             return p.flags.get(name[5:], 0)
+        if name.startswith("cond:"):                 # an open condition on this person (wounded, maimed, ...)
+            return self.cons.has(name[5:], p.id)
         if name.startswith("secret:"):
             return int(name[7:] in p.secrets)
         if name.startswith("goal:"):
@@ -659,10 +667,14 @@ class Village:
                         self.learn(q, w, u, "word of mouth", teller.id, distort=k["distort"], claims=b["claims"])
 
     def battle_outcome(self, w: dict, u: int):
-        """The men who went were there. Each one's fate is shared out from the engine's outcome for his cohort,
-        goes into his story as a record, and stays with him: wounds (some never heal well), fear, pride or shame,
-        standing at home, comrades from the same line, and a veteran's flag that later situations read.
-        Families hear of the dead when the survivors come home."""
+        """Military service, outcome to persistence, on the shared activity contract (`activity.py`).
+
+        What is military here: who dies, is hurt or runs (the engine's outcome for the cohort, shared out by
+        courage and skill), the pack's `[battle]` directions and reward rule. Everything else is the common
+        vocabulary: each man's outcome record, conditions (wounded until healed; maimed for good), memories,
+        relationships with the men beside him, standing, skill, personality drift by his own amount,
+        availability (home again), resources (a reward) and news (the families of the dead)."""
+        C = self.cons
         went = [pid for pid, wid in sorted(self.levied.items()) if wid == w["id"]]
         bt = self.pack.get("battle", {})
         lord = self.people.get(self.state.get("lord", ""))
@@ -674,6 +686,7 @@ class Village:
             del self.levied[pid]
             if not p.alive(u):
                 continue
+            inst = C.instances.get(p.flags.pop("levy#inst", ""), None)
             sent_by = p.flags.pop("levy#rec", None) or w["record"]
             r = self.roll("battle", pid, w["id"])
             mod = 1 + 0.6 * (p.persona["courage"] - 0.5) - 0.6 * (p.skills["martial"] - 0.5)
@@ -685,25 +698,19 @@ class Village:
             else:
                 risk, hurt, fled = w.get("loss", 0.2) * mod, 0.25, 0.0
             was_retinue = p.flags.pop("was_retinue", None)
-            if p.away == "levy":
-                p.away = "retinue" if was_retinue else None
             if r < risk:
                 d = self.add_record(Record("", u, "life", "military", f"{p.name} falls in the fighting ({w['short']}).",
                                            pid, cause=[w["record"], sent_by], involved=[pid]))
                 self.die(p, u, f"in battle ({w['short']})", d)
                 fate[pid] = "killed"
                 dead.append((p, d))
+                if inst:
+                    C.stage(inst, "outcome", d.id, "killed")
                 continue
-            p.flags["veteran"] = p.flags.get("veteran", 0) + 1
-            p.flags["veteran_of"] = w["short"]
-            p.skills["martial"] = round(min(0.98, p.skills["martial"] + 0.04), 2)
+            lasting = False
             if r < risk + hurt:
                 fate[pid] = "wounded"
-                p.health = round(max(0.25, p.health - 0.4), 2)
                 lasting = self.roll("maimed", pid, w["id"]) < bt.get("maimed_share", 0.35)
-                if lasting:
-                    p.flags["maimed"] = 1
-                    p.skills["martial"] = round(max(0.02, p.skills["martial"] - 0.15), 2)
                 text = (f"{p.name} comes home from {w['short']} wounded"
                         + (", and the wound never heals well." if lasting else "."))
                 standing, pride = 0.06, 0.4
@@ -717,37 +724,47 @@ class Village:
                 standing, pride = 0.04, 0.3
             rec = self.add_record(Record("", u, "life", "military", text, pid, cause=[w["record"], sent_by],
                                          involved=[pid]))
-            p.flags["veteran#rec"] = rec.id
-            p.standing = round(clamp(p.standing + standing, 0.0, 1.0), 2)
-            p.stress = round(clamp(p.stress + 0.15 * (1 - p.persona["courage"])), 2)
-            self.learn(p, w, u, "eyewitness", None)
-            mind.remember(p, "fear", "battle", rec.id, u, 0.3 + 0.4 * (1 - p.persona["courage"]),
-                          f"the fighting at {w['short']}")
+            if inst:
+                C.stage(inst, "outcome", rec.id, fate[pid])
+            C.availability(p, "retinue" if was_retinue else None, rec.id)
+            C.flag(p, "veteran", p.flags.get("veteran", 0) + 1, rec.id)
+            p.flags["veteran_of"] = w["short"]
+            C.person(p, "martial", 0.04, rec.id)
+            if fate[pid] == "wounded":
+                C.person(p, "health", -0.4, rec.id, lo=0.25)
+                C.open("wounded", pid, rec.id, f"wounded at {w['short']}")
+                if lasting:
+                    C.open("maimed", pid, rec.id, f"an old wound from {w['short']}")
+                    C.flag(p, "maimed", 1, rec.id)
+                    C.person(p, "martial", -0.15, rec.id)
+            C.person(p, "standing", standing, rec.id)
+            C.person(p, "stress", 0.15 * (1 - p.persona["courage"]), rec.id)
+            C.news(p, w, "eyewitness", rec.id)
+            C.memory(p, "fear", "battle", rec.id, 0.3 + 0.4 * (1 - p.persona["courage"]), f"the fighting at {w['short']}")
             if fate[pid] == "fled":
-                mind.remember(p, "shame", "battle", rec.id, u, 0.4, f"running from {w['short']}")
+                C.memory(p, "shame", "battle", rec.id, 0.4, f"running from {w['short']}")
             elif pride:
-                mind.remember(p, "pride", "battle", rec.id, u, pride, f"standing in the line at {w['short']}")
-            changed = self.drift(p, bt.get("drift", {}).get(fate[pid].replace(" ", "_"), {}), ("battle", w["id"]))
-            if p.flags.get("maimed") and fate[pid] == "wounded" and lasting:
-                changed += self.drift(p, bt.get("drift", {}).get("maimed", {}), ("maimed", w["id"]))
+                C.memory(p, "pride", "battle", rec.id, pride, f"standing in the line at {w['short']}")
+            changed = C.drift(p, bt.get("drift", {}).get(fate[pid].replace(" ", "_"), {}), ("battle", w["id"]), rec.id)
+            if lasting:
+                changed += C.drift(p, bt.get("drift", {}).get("maimed", {}), ("maimed", w["id"]), rec.id)
             rec.outcome = ", ".join(changed)
             self.reward(p, w, u, rec, bt.get("reward", {}), fate[pid], routed, lord)
-            survivors.append((p, rec))
-        for p, rec in survivors:                  # men who stood together
-            for q, _ in survivors:
+            survivors.append((p, rec, inst))
+        for p, rec, _ in survivors:               # recovery: men who stood together
+            for q, _, _ in survivors:
                 if q.id == p.id:
                     continue
-                r = self.rel(p.id, q.id)
-                r["affection"] = round(clamp(r["affection"] + 0.15, -1, 1), 2)
-                r["trust"] = round(clamp(r["trust"] + 0.15, -1, 1), 2)
-                r["last"] = rec.id
-                mind.remember(p, "comrade", q.id, rec.id, u, 0.4, f"{q.name} at {w['short']}")
+                if p.id < q.id:
+                    C.relationship(p.id, q.id, "affection", 0.15, rec.id)
+                    C.relationship(p.id, q.id, "trust", 0.15, rec.id)
+                C.memory(p, "comrade", q.id, rec.id, 0.4, f"{q.name} at {w['short']}")
             for q, d in dead:
-                mind.remember(p, "grief", q.id, d.id, u, 0.3, f"seeing {q.name} fall at {w['short']}")
+                C.memory(p, "grief", q.id, d.id, 0.3, f"seeing {q.name} fall at {w['short']}")
             if dead:
-                self.drift(p, bt.get("drift", {}).get("lost_comrade", {}), ("lost", w["id"]))
-        if dead:                                  # the survivors (or the news) bring it home
-            told = [p.id for p, _ in survivors]
+                C.drift(p, bt.get("drift", {}).get("lost_comrade", {}), ("lost", w["id"]), rec.id)
+        if dead:                                  # recovery: the survivors (or the news) bring it home
+            told = [p.id for p, _, _ in survivors]
             names = [q.name for q, _ in dead]
             fallen = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
             h = self.add_record(Record("", u, "life", "family", f"Word comes home that {fallen} fell at {w['short']}"
@@ -760,28 +777,19 @@ class Village:
                     close = p.spouse == q.id or q.id in p.children or p.id in q.children
                     if r["affection"] >= 0.4 or close:
                         wgt = 0.3 * r["affection"] + (0.3 if close else 0)
-                        p.stress = round(clamp(p.stress + wgt), 2)
-                        mind.remember(p, "grief", q.id, h.id, u, wgt + 0.2, f"the death of {q.name} at {w['short']}")
+                        C.person(p, "stress", wgt, h.id)
+                        C.memory(p, "grief", q.id, h.id, wgt + 0.2, f"the death of {q.name} at {w['short']}")
+        for p, rec, inst in survivors:            # persistence: what stays is in conditions, memories, flags
+            if inst:
+                C.stage(inst, "persistence", rec.id)
         for p in self.living(u):                  # a summons nobody answered in time lapses with the battle
             if p.flags.get("summons") == w["id"] and "summoned" in p.flags:
                 p.flags.pop("summoned", None)
 
-    def drift(self, p: Person, table: dict, key: tuple) -> list[str]:
-        """Experience moves personality. The pack gives the direction for a kind of experience; how far it moves
-        this person is their own (a roll between half and one and a half), so two men at the same battle come
-        home changed by different amounts, and no one is turned into a type."""
-        out = []
-        for k, d in sorted(table.items()):
-            x = d * (0.5 + self.roll("drift", p.id, k, *key)) * self.p.get("drift", 1.0)
-            old = p.persona[k]
-            p.persona[k] = round(clamp(old + x, 0.02, 0.98), 2)
-            if p.persona[k] != old:
-                out.append(f"{k} {old:.2f}->{p.persona[k]:.2f}")
-        return out
-
     def reward(self, p: Person, w: dict, u: int, rec: Record, rule: dict, fate: str, routed: bool, lord):
         """A man who did well may be noticed: the lord gives him silver, and now and then takes him as his own man.
         Whether he did well is his skill and nerve plus luck; a beaten army hands out fewer rewards."""
+        C = self.cons
         if not rule or fate not in ("came home", "wounded"):
             return
         chance = rule.get("base", 0.08) + rule.get("martial", 0.3) * (p.skills["martial"] - 0.5) \
@@ -792,37 +800,32 @@ class Village:
             return
         gift = rule.get("silver_pm", 6.0)
         if lord and lord.present(u) and lord.id != p.id:
-            src = self.houses[lord.household]
-            take = min(gift, max(0.0, src["silver"]))
             text = f"{lord.name} rewards {p.name} for how he bore himself at {w['short']}"
             r = self.add_record(Record("", u, "life", "military", text + ".", lord.id, p.id, cause=[rec.id],
                                        involved=[lord.id, p.id]))
+            take = min(gift, max(0.0, self.houses[lord.household]["silver"]))
             if take > 0 and lord.household != p.household:
-                self.adjust(lord.household, -take * self.pm, "goods", r.id)       # silver, counted as goods
-                self.adjust(p.household, take * self.pm, "goods", r.id)
-            rl = self.rel(p.id, lord.id)
-            rl["trust"] = round(clamp(rl["trust"] + 0.2, -1, 1), 2)
-            rl["affection"] = round(clamp(rl["affection"] + 0.15, -1, 1), 2)
-            rl["last"] = r.id
-            mind.remember(p, "gratitude", lord.id, r.id, u, 0.5, text)
+                C.resource(lord.household, "goods", -take * self.pm, r.id)      # silver, counted as goods
+                C.resource(p.household, "goods", take * self.pm, r.id)
+            C.relationship(p.id, lord.id, "trust", 0.2, r.id)
+            C.relationship(p.id, lord.id, "affection", 0.15, r.id)
+            C.memory(p, "gratitude", lord.id, r.id, 0.5, text)
         else:
             r = self.add_record(Record("", u, "life", "military", f"{p.name} comes home with a share of the spoils "
                                        f"of {w['short']}.", p.id, cause=[rec.id], involved=[p.id]))
-            self.adjust(p.household, gift * 0.5 * self.pm, "goods", r.id)
-        p.standing = round(clamp(p.standing + rule.get("standing", 0.1), 0.0, 1.0), 2)
-        p.flags["distinguished"] = p.flags.get("distinguished", 0) + 1
-        p.flags["distinguished#rec"] = r.id
-        changed = self.drift(p, rule.get("drift", {}), ("reward", w["id"]))
+            C.resource(p.household, "goods", gift * 0.5 * self.pm, r.id)
+        C.person(p, "standing", rule.get("standing", 0.1), r.id)
+        C.flag(p, "distinguished", p.flags.get("distinguished", 0) + 1, r.id)
+        changed = C.drift(p, rule.get("drift", {}), ("reward", w["id"]), r.id)
         if lord and lord.present(u) and lord.id != p.id and not p.flags.get("lords_man") and \
                 p.skills["martial"] >= rule.get("promote_martial", 0.6) and \
                 self.roll("promote", p.id, w["id"]) < rule.get("promote", 0.35):
             pr = self.add_record(Record("", u, "life", "military", f"{lord.name} takes {p.name} as his own man: "
                                         "he will ride with the lord and stand near him when the fyrd is called.",
                                         lord.id, p.id, cause=[r.id], involved=[lord.id, p.id]))
-            p.flags["lords_man"] = u
-            p.flags["lords_man#rec"] = pr.id
-            p.standing = round(clamp(p.standing + rule.get("standing", 0.1), 0.0, 1.0), 2)
-            changed += self.drift(p, rule.get("promote_drift", {}), ("promote", w["id"]))
+            C.flag(p, "lords_man", u, pr.id)
+            C.person(p, "standing", rule.get("standing", 0.1), pr.id)
+            changed += C.drift(p, rule.get("promote_drift", {}), ("promote", w["id"]), pr.id)
         r.outcome = ", ".join(changed)
 
     # ---- life and death
@@ -830,6 +833,7 @@ class Village:
     def die(self, p: Person, u: int, cause: str, rec: Record | None):
         if p.died is not None:
             return
+        was_home = p.present(u)                    # read before the death is set (else no one ever inherits)
         p.died, p.death_cause = u, cause
         if rec is not None and p.id not in rec.involved:
             rec.involved.append(p.id)
@@ -837,7 +841,7 @@ class Village:
             self.succeed_lord(p, u, rec)
         sons = sorted((self.people[c] for c in p.children if self.people[c].present(u) and self.people[c].sex == "m"
                        and self.people[c].age(u) >= 16 and self.people[c].household == p.household), key=lambda c: c.born)
-        if len(sons) >= 2 and p.present(u) and self.houses[p.household]["land"] >= self.pack["economy"]["inherit_min_acres"]:
+        if len(sons) >= 2 and was_home and self.houses[p.household]["land"] >= self.pack["economy"]["inherit_min_acres"]:
             sons[0].flags["inheritance"] = u
             sons[0].flags["inheritance#rec"] = rec.id if rec else "start"
         if p.away not in (None, "retinue"):
@@ -905,7 +909,9 @@ class Village:
                                              p.id, cause=cause, involved=[p.id]))
                 self.die(p, u, why, rec)
             elif p.present(u):
-                p.health = round(min(1.0 - 0.2 * p.flags.get("maimed", 0), p.health + 0.03), 2)
+                p.health = round(min(1.0 - 0.2 * self.cons.has("maimed", p.id), p.health + 0.03), 2)
+                if p.health >= 0.75 and self.cons.has("wounded", p.id):
+                    self.cons.close("wounded", p.id, self.cons.current("wounded", p.id).record)
                 p.stress = round(max(0.0, p.stress - 0.02), 2)
 
     # ---- economy
@@ -971,6 +977,8 @@ class Village:
             if q["mult"] < 0.6:
                 self.state["dearth"] = u
                 self.state["dearth_record"] = hrec.id
+        if self.work is not None and not quiet:     # the harvest depends on the work that went into it
+            self.work.michaelmas(u, y, hrec.id if hrec else q["id"])
         lord = self.people.get(self.state.get("lord", ""))
         for g in sigs:
             h = self.houses.get(g.get("household", ""))
@@ -1149,6 +1157,8 @@ class Village:
                 self.adult_job(p, u)
             if self.world.get("soldiers") and u > self.world.get("soldiers_until", 0):
                 self.world["soldiers"] = 0
+            if self.work is not None:
+                self.work.month(u)                   # the weeks' work, before Michaelmas reckons the year
             self.economy(u)
             self.fever(u)
             self.lordship(u)

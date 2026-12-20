@@ -1,0 +1,513 @@
+"""The Working Village: weekly work and activities on the shared contract (`activity.py`).
+
+Every month has four weeks. In each week every person who is at home and able chooses one activity from
+the pack's `[[activity]]` list. They choose by a utility that adds what the work is needed for (their
+household's demand left this month), duty (owed labour), their job, their personality (the activity's
+`appeal`), the people already going there, their hunger, and their tiredness, plus a little chance.
+Demands come from the world: acres to plough, sow and reap in that month's share of the farming year,
+week-work owed to the lord, oxen to tend, grain to grind, tools to mend, a wheel to repair. Work done
+changes the world: the harvest depends on the labour that went into the fields, owed labour not done
+becomes arrears, the mill takes its multure, the smith his fee, tools wear and break.
+
+Places gather people. Who was at the same place in the same week has met; social situations draw their
+other person from the people actually met (`meet = true` in the pack). The mill, the smithy and the fields
+also make their own situations: the miller deciding who waits, the smith deciding whether to work on
+credit, a neighbour's ox in the crops.
+
+What is here is generic machinery plus small domain rules (the fields, the mill, the smith); the content
+(activities, appeal, efforts, seasons, fees) is in the pack.
+"""
+from __future__ import annotations
+
+import math
+from collections import Counter, defaultdict
+
+from .. import settlements as S
+from .personality import stable_rng
+from . import personality as P
+
+WEEKS = 4
+DAYS = 6                     # working days in a week
+
+
+def season(month: int) -> str:
+    return {12: "winter", 1: "winter", 2: "winter", 3: "spring", 4: "spring", 5: "spring",
+            6: "summer", 7: "summer", 8: "summer"}.get(month, "autumn")
+
+
+class Work:
+    def __init__(self, v):
+        self.v = v
+        self.cfg = v.pack.get("work", {})
+        self.acts = {a["id"]: a for a in v.pack.get("activity", [])}
+        self.year_done: dict = defaultdict(float)       # (hid, demand) -> days this farming year
+        self.year_need: dict = defaultdict(float)
+        self.met: dict = defaultdict(set)               # person -> people met at a shared place this month
+        self.at: dict = defaultdict(set)                # person -> places attended this month
+        self.stats = Counter()                          # (occupation, season, activity) -> days
+        self.month_stats: list = []                     # per month: adults, working adults, encounters
+        self.encounters = Counter()                     # place kind -> pairs met
+        self.absent: dict = defaultdict(set)            # hid -> records that kept members from work this year
+        self.labour_records: list = []
+
+    # ---- demands
+
+    def demands(self, u: int, month: int) -> dict:
+        """What each household (and each shared place) needs doing this month, in days."""
+        v, c = self.v, self.cfg
+        share = c["field_season"][month - 1] / sum(c["field_season"])
+        d: dict = defaultdict(float)
+        for hid, h in v.houses.items():
+            if not v.members(hid) or h.hh.cls == "lord":
+                continue
+            if h.hh.cls != "slave" and h["land"] > 0:
+                need = h["land"] * c["field_days_per_acre"] * share
+                d[(hid, "fields")] += need
+                self.year_need[(hid, "fields")] += need
+            for ob in h.hh.obligations:
+                if ob.kind == "labour" and ob.amount > 0:
+                    need = ob.amount * share
+                    d[(hid, "demesne")] += need
+                    self.year_need[(hid, "demesne")] += need
+            if h.hh.cls in ("bordar", "cottar"):
+                need = S.param("hired_days", v.pick) * share
+                d[(hid, "demesne")] += need
+                self.year_need[(hid, "hired")] += need
+            if h.hh.cls == "slave":
+                d[(hid, "demesne")] += DAYS * WEEKS * 0.75 * len([m for m in v.members(hid) if m.age(u) >= 12])
+            if h["animals"] > 0:
+                d[(hid, "animals")] += h["animals"] * c["animal_days_per_head"]
+            if v.cons.has("house_failing", hid):
+                d[(hid, "repair")] += c["house_repair_days"]
+        if v.cons.has("mill_broken", "mill"):
+            d[("mill", "repair")] += c["mill_repair_days"] - self.v.state.get("mill_repair_done", 0.0)
+        return d
+
+    # ---- the month
+
+    def month(self, u: int):
+        from .village import Ctx, Record
+        v, c = self.v, self.cfg
+        month = self._month(u)
+        self.met.clear()
+        self.at.clear()
+        dem = self.demands(u, month)
+        done: dict = defaultdict(float)
+        live = [p for p in v.living(u) if p.age(u) >= c.get("work_age", 10)]
+        able, why_not = [], {}
+        for p in live:
+            r = self._unable(p, u)
+            if r:
+                why_not[p.id] = r
+                if r[1]:
+                    self.absent[p.household].add(r[1])
+            else:
+                able.append(p)
+        for p in v.people.values():           # those away (levy, town) are missing from their household's work
+            if p.alive(u) and p.away not in (None, "retinue") and p.age(u) >= 12 and p.household in v.houses:
+                rid = p.flags.get("levy#rec") or p.flags.get("away#rec")
+                if rid:
+                    self.absent[p.household].add(rid)
+        allowed = {p.id: [a for a in self.acts.values() if Ctx(v, u, p).all(a.get("who"))] for p in able}
+        places_week = []
+        for wk in range(WEEKS):
+            order = sorted(able, key=lambda p: stable_rng(v.seed, "order", u, wk, p.id).random())
+            here: dict = defaultdict(list)
+            for p in order:
+                best, bu = None, -1e9
+                for a in allowed[p.id]:
+                    key = self._key(a, p)
+                    left = dem.get(key, 0.0) - done.get(key, 0.0) if a.get("demand") else None
+                    if a.get("demand") and left <= 0.5:
+                        continue
+                    util = self._utility(p, a, left, here, u, wk)
+                    if util > bu:
+                        best, bu = a, util
+                if best is None:
+                    continue
+                key = self._key(best, p)
+                eff = self._efficiency(p, best)
+                days = DAYS * eff
+                if best.get("demand"):
+                    days = min(days, dem.get(key, 0.0) - done.get(key, 0.0))   # a week's work, no more than was needed
+                    done[key] += days
+                    if key[1] in ("fields", "demesne", "animals"):
+                        self.year_done[key] += days
+                place = self._place(best, p)
+                here[place].append(p.id)
+                self.at[p.id].add(place.split(":")[0])
+                self.stats[(p.occupation, season(month), best["id"])] += days
+                p.flags["fatigue"] = round(min(1.0, max(0.0, p.flags.get("fatigue", 0.0) + best.get("effort", 0.0))), 2)
+                if best.get("skill"):
+                    p.skills[best["skill"]] = round(min(0.98, p.skills[best["skill"]] + c.get("learn_per_week", 0.002)), 3)
+                if best["id"] == "fields":
+                    h = v.houses[p.household]
+                    h["tools"] = round(max(0.0, h.get("tools", 1.0) - c["tool_wear_per_day"] * days), 3)
+                p.flags.setdefault("worked", Counter())[best["id"]] += 1
+            places_week.append(here)
+        self._errands(u, month, places_week)
+        n_enc = self._encounters(u, places_week)
+        working = sum(1 for p in able if p.flags.get("worked"))
+        self.month_stats.append({"unit": u, "adults": len(live), "able": len(able), "working": working,
+                                 "encounters": n_enc})
+        for p in able:
+            p.flags.pop("worked", None)
+        self._consequences(u, month, dem, done, places_week)
+
+    def _month(self, u):
+        from .village import ym
+        return ym(u)[1]
+
+    # ---- choosing
+
+    def _key(self, a, p):
+        if a.get("demand") == "repair_mill":
+            return ("mill", "repair")
+        return (p.household, a["demand"]) if a.get("demand") else (p.household, a["id"])
+
+    def _place(self, a, p) -> str:
+        pl = a.get("place", "house")
+        return f"{pl}:{p.household}" if pl in ("holding", "house") else pl
+
+    def _unable(self, p, u):
+        """Why someone cannot work this month, and the record that made it so."""
+        C = self.v.cons
+        if C.has("wounded", p.id) and p.health < 0.5:
+            return ("wounded", C.current("wounded", p.id).record)
+        if p.health < self.cfg.get("sick_below", 0.35):
+            h = self.v.houses[p.household]
+            return ("sick", h["cause"].get("food") if h.get("hungry") else None)
+        return None
+
+    def _utility(self, p, a, left, here, u, wk) -> float:
+        v, c = self.v, self.cfg
+        w = c["weights"]
+        util = a.get("base", 0.0)
+        if left is not None:
+            util += w["need"] * min(1.0, left / DAYS)
+        if a.get("duty"):
+            lord = v.state.get("lord")
+            util += w["duty"] * (0.5 + p.persona["loyalty"] - 0.5 * (v.rel(p.id, lord)["affection"] < -0.3 if lord else 0))
+        if p.occupation in a.get("jobs", []):
+            util += w["job"]
+        s, _ = P.appeal(a.get("appeal", {}), p.persona, p.skills)
+        util += w["persona"] * s
+        place = self._place(a, p)
+        others = here.get(place, [])
+        if others:
+            util += w["company"] * sum(v.rel(p.id, q)["affection"] for q in others[:6]) / min(6, len(others))
+        food = v.hattr(p.household, "food")
+        if a.get("feeds") and food < 3:
+            util += w["hunger"] * (3 - food) / 3
+        util -= w["fatigue"] * p.flags.get("fatigue", 0.0) * a.get("effort", 0.0) * 10
+        if a["id"] == "rest":
+            util += w["fatigue"] * p.flags.get("fatigue", 0.0) * 1.5
+        g = -math.log(-math.log(max(1e-9, stable_rng(v.seed, "work", u, wk, p.id, a["id"]).random())))
+        return util + c.get("noise", 0.3) * g
+
+    def _efficiency(self, p, a) -> float:
+        e = max(0.2, min(1.0, p.health + 0.2))
+        if a.get("heavy") and self.v.cons.has("maimed", p.id):
+            e *= self.cfg.get("maimed_efficiency", 0.6)
+        if a["id"] == "fields" and self.v.cons.has("tools_worn", p.household):
+            e *= self.cfg.get("worn_tools_efficiency", 0.75)
+        if p.age(self.v.now) < 14:
+            e *= 0.6
+        if p.flags.get("fatigue", 0) > 0.8:
+            e *= 0.8
+        return e
+
+    # ---- errands: the mill and the smithy, once a month, without giving up a week's work
+
+    def _errands(self, u, month, places_week):
+        from .village import Record
+        v, c, C = self.v, self.cfg, self.v.cons
+        miller = self._worker("miller", u)
+        smith = self._worker("smith", u)
+        mill_ok = miller is not None and not C.has("mill_broken", "mill")
+        for hid, h in sorted(v.houses.items()):
+            ms = [m for m in v.members(hid) if m.age(u) >= 12 and m.id not in (miller.id if miller else "",)]
+            if not ms or h.hh.cls in ("slave",) or (miller and hid == miller.household):
+                continue
+            goer = max(ms, key=lambda m: stable_rng(v.seed, "errand", u, m.id).random() + m.persona["social"])
+            wk = int(stable_rng(v.seed, "errand_week", u, hid).random() * WEEKS)
+            if mill_ok:
+                places_week[wk]["mill"].append(goer.id)
+            else:
+                h["unmilled"] = h.get("unmilled", 0) + 1
+            if smith and C.has("tools_worn", hid) and hid != smith.household:
+                places_week[(wk + 1) % WEEKS]["smithy"].append(goer.id)
+        if mill_ok:
+            self._mill(u, miller, places_week)
+        if smith:
+            self._smithy(u, smith, places_week)
+
+    def _worker(self, job, u):
+        ws = [p for p in self.v.living(u) if p.occupation == job and p.age(u) >= 14
+              and not self.v.cons.has("wounded", p.id)]
+        return sorted(ws, key=lambda p: p.born)[0] if ws else None
+
+    def _mill(self, u, miller, places_week):
+        """The miller grinds for whoever comes; if more come in a week than he can serve, he decides who waits."""
+        from .generator import Situation
+        from . import resolver
+        from .village import Record
+        v, c, C = self.v, self.cfg, self.v.cons
+        served = []
+        for wk, here in enumerate(places_week):
+            q = [pid for pid in here.get("mill", []) if pid != miller.id]
+            if not q:
+                continue
+            cap = c["mill_capacity"] * (1.0 if self._worked_at(miller, here, "mill") else 0.5)
+            if len(q) > cap:
+                waiting = min(q, key=lambda pid: (v.rel(miller.id, pid)["affection"],
+                                                  stable_rng(v.seed, "millq", u, pid).random()))
+                sit = self._situation("mill_queue", miller, v.people[waiting], ["fact:mill_queue:" + str(u)])
+                rec = resolver.resolve(v, sit, u) if sit else None
+                if rec and rec.action == "make_them_wait":
+                    q.remove(waiting)
+                    v.houses[v.people[waiting].household]["unmilled"] = v.houses[v.people[waiting].household].get("unmilled", 0) + 1
+            served += q
+        if not served:
+            return
+        rec = v.add_record(Record("", u, "economy", "work", f"{miller.name} grinds at the mill for "
+                                  f"{len(served)} households.", miller.id, cause=["fact:mill"], involved=[miller.id]))
+        for pid in served:
+            hid = v.people[pid].household
+            kg = round(self._monthly_kg(hid) * c["multure"], 1)
+            if kg > 0 and v.houses[hid]["food"] > 0.5:
+                C.act({"kind": "transfer", "from": hid, "to": miller.household, "amount": kg}, rec.id)
+
+    def _worked_at(self, p, here, place) -> bool:
+        return p.id in here.get(place, [])
+
+    def _monthly_kg(self, hid):
+        from . import mind
+        return mind.hh_need(self.v, hid) * self.v.pm
+
+    def _smithy(self, u, smith, places_week):
+        """The smith mends worn ploughshares and tools, for a fee, on credit, or not at all."""
+        from . import resolver
+        from .village import Record
+        v, c, C = self.v, self.cfg, self.v.cons
+        for wk, here in enumerate(places_week):
+            for pid in list(here.get("smithy", [])):
+                p = v.people[pid]
+                hid = p.household
+                if not C.has("tools_worn", hid):
+                    continue
+                fee = c["smith_fee_kg"]
+                h = v.houses[hid]
+                can = h["food"] * v.pm - 3 * self._monthly_kg(hid) >= fee or h["silver"] * v.pm >= fee
+                if can:
+                    rec = v.add_record(Record("", u, "economy", "work", f"{smith.name} mends {p.name}'s ploughshare.",
+                                              smith.id, p.id, cause=[C.current("tools_worn", hid).record],
+                                              involved=[smith.id, p.id]))
+                    if h["silver"] * v.pm >= fee:
+                        C.resource(hid, "goods", -fee, rec.id)
+                        C.resource(smith.household, "goods", fee, rec.id)
+                    else:
+                        C.act({"kind": "transfer", "from": hid, "to": smith.household, "amount": fee}, rec.id)
+                    self._mended(hid, rec.id)
+                else:
+                    sit = self._situation("smith_credit", smith, p, [C.current("tools_worn", hid).record])
+                    rec = resolver.resolve(v, sit, u) if sit else None
+                    if rec and rec.action in ("mend_on_credit", "mend_for_work"):
+                        self._mended(hid, rec.id)
+
+    def _mended(self, hid, rid):
+        self.v.houses[hid]["tools"] = 1.0
+        self.v.cons.close("tools_worn", hid, rid)
+
+    def _situation(self, sid, actor, other, because):
+        from .generator import Situation
+        from .village import Ctx
+        v = self.v
+        s = next((x for x in v.pack["situation"] if x["id"] == sid), None)
+        if s is None:
+            return None
+        ctx = Ctx(v, v.now, actor, other)
+        opts = [v.pack["action"][x] | {"id": x} for x in s["actions"] if ctx.all(v.pack["action"][x].get("requires"))]
+        if not opts:
+            return None
+        v.sit_stats[(sid, "detected")] += 1
+        v.sit_stats[(sid, "resolved")] += 1
+        return Situation(sid, actor, other, s.get("urgency", 1.0), opts, [b for b in because if b])
+
+    # ---- meeting
+
+    def _encounters(self, u, places_week) -> int:
+        n = 0
+        cap = self.cfg.get("meet_cap", 4)
+        for wk, here in enumerate(places_week):
+            for place, ids in here.items():
+                ids = sorted(set(ids))
+                if len(ids) < 2:
+                    continue
+                for p in ids:
+                    others = [q for q in ids if q != p]
+                    if len(others) > cap:
+                        others = sorted(others, key=lambda q: stable_rng(self.v.seed, "meet", u, wk, p, q).random())[:cap]
+                    for q in others:
+                        if q not in self.met[p]:
+                            self.met[p].add(q)
+                            self.met[q].add(p)
+                            n += 1
+                            self.encounters[place.split(":")[0]] += 1
+        return n
+
+    # ---- what the month's work did to the world
+
+    def _consequences(self, u, month, dem, done, places_week):
+        from . import resolver
+        from .village import Record
+        v, c, C = self.v, self.cfg, self.v.cons
+        for hid, h in sorted(v.houses.items()):
+            if not v.members(hid):
+                continue
+            if h.get("tools", 1.0) < c["tools_worn_below"] and not C.has("tools_worn", hid):
+                head = v.head_of(hid)
+                rec = v.add_record(Record("", u, "economy", "work", f"The ploughshare of {head.name if head else hid}'s "
+                                          "household is worn and blunt.", head.id if head else None,
+                                          cause=["fact:wear:" + hid], involved=[head.id] if head else []))
+                C.open("tools_worn", hid, rec.id, "worn ploughshare and tools")
+            if h.get("unmilled"):
+                h["unmilled"] = 0
+                self.v.state.setdefault("hand_grinding", Counter())[hid] += 1
+            # oxen left untended in the growing months stray into a neighbour's crops
+            need = dem.get((hid, "animals"), 0.0)
+            if need and month in c.get("crop_months", []) and done.get((hid, "animals"), 0.0) < c["untended_below"] * need:
+                if v.roll("stray", hid, u) < c["stray_chance"]:
+                    self._stray(u, hid)
+        # the mill wears out
+        if self._worker("miller", u) and not C.has("mill_broken", "mill") and v.roll("mill_breaks", u) < c["mill_break_chance"]:
+            miller = self._worker("miller", u)
+            rec = v.add_record(Record("", u, "economy", "work", f"The mill wheel breaks; {miller.name} cannot grind.",
+                                      miller.id, cause=["roll:mill_breaks"], involved=[miller.id]))
+            C.open("mill_broken", "mill", rec.id, "the mill wheel is broken")
+            v.state["mill_repair_done"] = 0.0
+            v.state["mill_broken_record"] = rec.id
+        if C.has("mill_broken", "mill"):
+            v.state["mill_repair_done"] = v.state.get("mill_repair_done", 0.0) + done.get(("mill", "repair"), 0.0)
+            if v.state["mill_repair_done"] >= c["mill_repair_days"]:
+                who = sorted({pid for here in places_week for pid in here.get("mill_works", [])})
+                names = ", ".join(v.people[p].name for p in who) or "the miller"
+                rec = v.add_record(Record("", u, "economy", "work", f"The mill wheel is mended by {names}.",
+                                          who[0] if who else None, cause=[C.current("mill_broken", "mill").record],
+                                          involved=who))
+                C.close("mill_broken", "mill", rec.id)
+                miller = self._worker("miller", u)
+                for pid in who:
+                    if miller and pid != miller.id and v.people[pid].household != miller.household:
+                        C.relationship(pid, miller.id, "trust", 0.05, rec.id)
+                        C.memory(miller, "gratitude", pid, rec.id, 0.3, f"{v.people[pid].name} helped mend the mill")
+        for p in v.living(u):                  # rest restores; the work kept going
+            if not any(p.id in here.get(f"house:{p.household}", []) for here in places_week):
+                pass
+            p.flags["fatigue"] = round(max(0.0, p.flags.get("fatigue", 0.0) - c["recover_per_month"]), 2)
+
+    def _stray(self, u, hid):
+        from . import resolver
+        from .village import Record
+        v, C = self.v, self.v.cons
+        owner = v.head_of(hid)
+        heads = [v.head_of(x) for x in sorted(v.houses) if x != hid and v.members(x) and v.houses[x]["land"] > 0
+                 and v.houses[x].hh.cls not in ("lord", "slave")]
+        heads = [x for x in heads if x is not None]
+        if not owner or not heads:
+            return
+        victim = heads[int(v.roll("stray_into", hid, u) * len(heads))]
+        rec = v.add_record(Record("", u, "economy", "work", f"{owner.name}'s ox, left untended, gets into "
+                                  f"{victim.name}'s barley.", owner.id, victim.id, cause=["fact:untended:" + hid],
+                                  involved=[owner.id, victim.id]))
+        C.resource(victim.household, "food", -self.cfg["stray_damage_pm"] * v.pm, rec.id)
+        v.houses[victim.household]["cause"]["food"] = rec.id
+        sit = self._situation("animals_in_crops", victim, owner, [rec.id])
+        if sit:
+            resolver.resolve(v, sit, u)
+
+    # ---- Michaelmas: the harvest depends on the work that went into it
+
+    def michaelmas(self, u, year, hrec):
+        """The shared economy reaped every acre as if fully worked. Here each household's harvest is scaled
+        by the share of its field work actually done this year (a floor stands for what is gathered
+        anyway), and owed labour not done becomes arrears to the lord; both logged with a record that
+        names who worked and what kept people away."""
+        from .village import Record
+        v, c, C = self.v, self.cfg, self.v.cons
+        pk = v.pick
+        yld, fallow, tithe = S.param("yield_kg_per_acre", pk), S.param("fallow_share", pk), S.param("tithe_share", pk)
+        q = v.econ.harvest_quality(year, v.settlement.region)
+        lord = v.state.get("lord_house")
+        wage = S.param("wage_kg_per_day", pk)
+        for hid, h in sorted(v.houses.items()):
+            need = self.year_need.get((hid, "fields"), 0.0)
+            ms = v.members(hid)
+            if need <= 0 or not ms:
+                continue
+            share = min(1.0, self.year_done.get((hid, "fields"), 0.0) / need)
+            factor = c["harvest_floor"] + (1 - c["harvest_floor"]) * min(1.0, share / c.get("full_at", 0.85))
+            gross = h["land"] * (1 - fallow) * yld * q["mult"] * (1 - tithe)
+            loss = gross * (1 - factor)
+            head = v.head_of(hid)
+            causes = [x for x in ([hrec] + sorted(self.absent.get(hid, set()))) if x]
+            text = (f"{head.name if head else hid}'s household works {round(self.year_done.get((hid, 'fields'), 0))} of "
+                    f"{round(need)} days its fields needed this year")
+            if loss > 1:
+                text += f" and loses about {round(loss / v.pm)} months of food from the harvest."
+            else:
+                text += "."
+            rec = v.add_record(Record("", u, "economy", "work", text, head.id if head else None, cause=causes or ["fact:labour"],
+                                      involved=[m.id for m in ms]))
+            self.labour_records.append({"year": year, "household": hid, "share": round(share, 2), "record": rec.id,
+                                        "loss_kg": round(loss, 1)})
+            if loss > 1:
+                C.resource(hid, "food", -loss, rec.id)
+                h["cause"]["food"] = rec.id
+            # owed week-work not done is owed in grain instead (commuted at the day wage)
+            owed = self.year_need.get((hid, "demesne"), 0.0)
+            if owed > 0 and lord and lord != hid:
+                got = min(self.year_done.get((hid, "demesne"), 0.0), owed + self.year_need.get((hid, "hired"), 0.0))
+                short = max(0.0, owed - got)
+                if short > c.get("labour_slack_days", 10):
+                    r2 = v.add_record(Record("", u, "economy", "work", f"{head.name if head else hid}'s household owes "
+                                             f"{round(short)} days of week-work it did not do; the reeve counts it as arrears.",
+                                             head.id if head else None, cause=causes or ["fact:labour"],
+                                             involved=[m.id for m in ms]))
+                    C.obligation(hid, lord, "arrears", short * wage, r2.id, year + 1, "week-work not done")
+            hired = self.year_need.get((hid, "hired"), 0.0)
+            if hired > 0:
+                got = max(0.0, self.year_done.get((hid, "demesne"), 0.0) - owed)
+                short = max(0.0, hired - got)
+                if short * wage > 1:
+                    r3 = v.add_record(Record("", u, "economy", "work", f"{head.name if head else hid}'s household earns "
+                                             f"wages for only {round(got)} of {round(hired)} days on the demesne.",
+                                             head.id if head else None, cause=causes or ["fact:labour"],
+                                             involved=[m.id for m in ms]))
+                    C.resource(hid, "food", -short * wage, r3.id)
+        self.year_done.clear()
+        self.year_need.clear()
+        self.absent.clear()
+
+    # ---- measures
+
+    def summary(self) -> dict:
+        by_job = defaultdict(lambda: defaultdict(float))
+        for (occ, sea, act), d in self.stats.items():
+            by_job[occ][f"{sea}:{act}"] += round(d, 1)
+        ms = self.month_stats
+        return {"days_by_occupation_season_activity": {k: dict(sorted(v.items())) for k, v in sorted(by_job.items())},
+                "share_of_able_adults_working": round(sum(m["working"] for m in ms) / max(1, sum(m["able"] for m in ms)), 3),
+                "share_of_adults_able": round(sum(m["able"] for m in ms) / max(1, sum(m["adults"] for m in ms)), 3),
+                "encounters": sum(m["encounters"] for m in ms),
+                "encounters_by_place": dict(self.encounters.most_common()),
+                "harvest_labour_share": _quantiles([x["share"] for x in self.labour_records]),
+                "harvest_lost_kg": round(sum(x["loss_kg"] for x in self.labour_records), 1)}
+
+
+def _quantiles(xs):
+    if not xs:
+        return {}
+    xs = sorted(xs)
+    pick = lambda f: xs[min(len(xs) - 1, int(f * len(xs)))]
+    return {"p10": pick(0.1), "median": pick(0.5), "p90": pick(0.9), "n": len(xs)}

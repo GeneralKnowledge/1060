@@ -109,6 +109,8 @@ def detect(v, u: int) -> list[Situation]:
     found: dict[str, Situation] = {}
     for a in sorted(v.living(u), key=lambda p: p.id):
         for s in v.pack["situation"]:
+            if s.get("trigger") == "activity":        # made by the work loop at a place, not detected here
+                continue
             c = Ctx(v, u, a)
             if s.get("cooldown") and u - a.flags.get("sit:" + s["id"], -10 ** 6) < s["cooldown"]:
                 continue
@@ -123,6 +125,9 @@ def detect(v, u: int) -> list[Situation]:
             t = None
             if s.get("find"):
                 cands = [p for p in pool(v, s["find"], a, u) if Ctx(v, u, a, p).all(s.get("find_if"))]
+                work = getattr(v, "work", None)
+                if s.get("meet") and work is not None:      # only someone actually met this month at a shared place
+                    cands = [p for p in cands if p.id in work.met.get(a.id, ())]
                 if not cands:
                     continue
                 ws = [max(0.05, 1.0 + sum(k * Ctx(v, u, a, p).num(path) for path, k in s.get("find_weight", {}).items()))

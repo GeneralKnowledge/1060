@@ -29,7 +29,7 @@ place = { name = "Ashford", lat = 51.146, lon = 0.875, region = "Kent", domesday
 realm = ["kingdom_of_england", "norman_england"]
 status = "generated"
 
-categories = ["conflict", "everyday", "relationships", "ambition", "politics", "military", "travel", "family", "crisis", "psychology"]
+categories = ["conflict", "everyday", "relationships", "ambition", "politics", "military", "travel", "family", "crisis", "psychology", "work"]
 world_tags = ["new_king", "foreign_king", "war", "danger", "battle", "levy", "peace", "foreign_news"]
 
 [params]
@@ -335,6 +335,148 @@ date = "1066-12"
 "world.foreign_lord" = "a foreign lord"
 "believe.realm_won" = "believes the English won"
 
+# ---------------------------------------------------------------- work (the Working Village)
+# Weekly work: demands from the world, choices by utility, places that gather people. Rough estimates,
+# inferred: a holding needs about 5 days of work per acre a year, most of it at ploughing, sowing and harvest.
+[work]
+field_days_per_acre = 5.0
+field_season = [2, 4, 10, 8, 4, 6, 8, 20, 10, 14, 10, 4]      # Jan..Dec shares of the farming year's work
+animal_days_per_head = 1.0
+house_repair_days = 8
+mill_repair_days = 14
+mill_capacity = 5             # households a week the miller can grind for
+mill_break_chance = 0.008     # a month
+multure = 0.0625              # the miller keeps a sixteenth
+smith_fee_kg = 25
+tool_wear_per_day = 0.0025
+tools_worn_below = 0.35
+worn_tools_efficiency = 0.75
+maimed_efficiency = 0.6
+crop_months = [4, 5, 6, 7, 8]
+stray_chance = 0.08
+untended_below = 0.3
+stray_damage_pm = 1.0
+full_at = 0.85             # rough estimates: 85% of the reckoned days counts as fully worked
+harvest_floor = 0.45          # share of a crop gathered even with no work recorded (neighbours, gleaning)
+labour_slack_days = 10
+recover_per_month = 0.5
+learn_per_week = 0.002
+noise = 0.3
+work_age = 10
+sick_below = 0.35
+meet_cap = 4
+weights = { need = 1.6, duty = 1.2, job = 0.5, persona = 0.4, company = 0.4, hunger = 0.8, fatigue = 0.6 }
+
+[[activity]]
+id = "fields"
+kind = "work"
+place = "holding"
+demand = "fields"
+who = ["not a.is_lord", "a.occupation != priest"]
+skill = "stewardship"
+effort = 0.05
+heavy = true
+feeds = true
+jobs = ["ceorl", "cottar", "housewife", "child", "maid"]
+appeal = { ambition = 0.2 }
+
+[[activity]]
+id = "demesne"
+kind = "duty"
+place = "demesne"
+demand = "demesne"
+who = ["not a.is_lord", "a.occupation != priest", "a.age >= 12"]
+duty = true
+effort = 0.05
+heavy = true
+feeds = true
+jobs = ["slave", "cottar"]
+appeal = { loyalty = 0.3 }
+
+[[activity]]
+id = "animals"
+kind = "work"
+place = "common"
+demand = "animals"
+who = ["not a.is_lord"]
+effort = 0.02
+jobs = ["child"]
+appeal = { social = 0.1 }
+
+[[activity]]
+id = "mend_house"
+kind = "work"
+place = "holding"
+demand = "repair"
+who = ["a.age >= 14", "not a.is_lord"]
+skill = "craft"
+effort = 0.05
+heavy = true
+
+[[activity]]
+id = "mill_works"
+kind = "work"
+place = "mill_works"
+demand = "repair_mill"
+who = ["a.age >= 14", "a.craft >= 0.35", "not a.is_lord"]
+skill = "craft"
+effort = 0.06
+heavy = true
+jobs = ["miller", "smith"]
+appeal = { morality = 0.2, social = 0.2 }
+
+[[activity]]
+id = "mill"
+kind = "work"
+place = "mill"
+who = ["a.occupation == miller"]
+jobs = ["miller"]
+base = 1.0
+effort = 0.03
+
+[[activity]]
+id = "smithy"
+kind = "work"
+place = "smithy"
+who = ["a.occupation == smith"]
+jobs = ["smith"]
+base = 1.0
+effort = 0.04
+skill = "craft"
+
+[[activity]]
+id = "church"
+kind = "work"
+place = "church"
+who = ["a.occupation == priest"]
+jobs = ["priest"]
+base = 1.0
+skill = "learning"
+
+[[activity]]
+id = "oversee"
+kind = "work"
+place = "demesne"
+who = ["a.is_lord"]
+base = 0.8
+skill = "stewardship"
+appeal = { ambition = 0.3, pride = 0.2 }
+
+[[activity]]
+id = "housework"
+kind = "work"
+place = "house"
+who = ["a.age >= 12"]
+base = 0.2
+jobs = ["housewife", "maid"]
+appeal = { social = -0.1 }
+
+[[activity]]
+id = "rest"
+kind = "rest"
+place = "house"
+base = -0.2
+
 # What a battle does to the men who were there. Directions only: each man moves by his own amount.
 [battle]
 maimed_share = 0.35
@@ -438,6 +580,7 @@ cooldown = 6
 
 [[situation]]
 id = "friction"
+meet = true
 category = "relationships"
 text = "{a} and {t} rub each other the wrong way."
 when = ["a.age >= 14"]
@@ -452,6 +595,7 @@ cooldown = 6
 
 [[situation]]
 id = "neighbourly"
+meet = true
 category = "everyday"
 text = "{t} needs a hand."
 when = ["a.age >= 14", "a.health >= 0.5"]
@@ -477,6 +621,7 @@ cooldown = 3
 
 [[situation]]
 id = "courtship"
+meet = true
 category = "relationships"
 text = "{a} has an eye on {t}."
 when = ["a.sex == m", "a.age >= 17", "a.age <= 45", "not a.married", "a.free"]
@@ -524,6 +669,7 @@ cooldown = 6
 
 [[situation]]
 id = "temptation"
+meet = true
 category = "relationships"
 text = "{a} is drawn to {t}."
 when = ["a.married", "a.age >= 16", "a.age <= 50"]
@@ -594,6 +740,30 @@ because = ["know.levy"]
 actions = ["answer_summons", "pay_substitute", "hide_from_summons"]
 urgency = 5.0
 other_named_only = true          # the lord only sends the summons; a busy lord does not hold it up
+
+[[situation]]
+id = "mill_queue"
+category = "work"
+trigger = "activity"         # made by the work loop, not detected
+text = "More people come to the mill than {a} can grind for this week; {t} is the last in line."
+actions = ["make_them_wait", "work_late"]
+urgency = 1.0
+
+[[situation]]
+id = "smith_credit"
+category = "work"
+trigger = "activity"
+text = "{t}'s ploughshare is worn through and {t} cannot pay {a} to mend it."
+actions = ["mend_on_credit", "mend_for_work", "refuse_until_paid"]
+urgency = 1.0
+
+[[situation]]
+id = "animals_in_crops"
+category = "work"
+trigger = "activity"
+text = "{a} finds {t}'s ox in the barley."
+actions = ["demand_compensation", "drive_it_back", "complain_to_lord"]
+urgency = 1.0
 
 [[situation]]
 id = "old_soldier"
@@ -714,6 +884,7 @@ cooldown = 6
 
 [[situation]]
 id = "gossip"
+meet = true
 category = "relationships"
 text = "{a} has noticed something about {t}."
 when = ["a.age >= 14"]
@@ -727,6 +898,7 @@ cooldown = 12
 
 [[situation]]
 id = "companionship"
+meet = true
 category = "relationships"
 text = "{a} and {t} find themselves talking."
 when = ["a.age >= 14"]
@@ -1208,6 +1380,54 @@ text = "{a} takes up shield and spear and goes with the fyrd."
 appeal = { loyalty = 1.0, courage = 0.7, pride = 0.4, "memany.fear" = -1.0, "a.young_children" = -0.2, "memany.pride" = 0.8, "memany.shame" = 0.4, "a.flag:maimed" = -1.5, "a.flag:lords_man" = 1.0 }
 base = 0.4
 effects = ["levy a", "unflag a summoned"]
+
+[action.make_them_wait]
+text = "{a} grinds for friends and family first; {t} must come back next week."
+appeal = { "rel.affection" = -1.0, morality = -0.3, stewardship = 0.2 }
+base = 0.2
+effects = ["rel.affection -= 0.08", "memory t grievance a 0.25"]
+
+[action.work_late]
+text = "{a} works into the night so that {t} need not come back."
+appeal = { morality = 0.5, social = 0.3, "rel.affection" = 0.5 }
+base = 0.0
+effects = ["a.stress += 0.05", "rel.affection += 0.04", "memory t gratitude a 0.15"]
+
+[action.mend_on_credit]
+text = "{a} mends it and will be paid after the harvest."
+appeal = { morality = 0.5, "rel.affection" = 1.0, "rel.trust" = 0.8, "owes.amount" = -0.3 }
+base = 0.0
+effects = ["debt t a 2 12", "rel.trust += 0.03", "memory t gratitude a 0.3"]
+
+[action.mend_for_work]
+text = "{a} mends it if {t} will work in the smithy's field for a week."
+appeal = { stewardship = 0.5, ambition = 0.3 }
+base = 0.1
+effects = ["debt t a 1 12", "memory t gratitude a 0.15"]
+
+[action.refuse_until_paid]
+text = "{a} will not touch it until {t} pays."
+appeal = { stewardship = 0.4, morality = -0.4, "rel.trust" = -0.8, "owed.amount" = 1.0 }
+base = 0.0
+effects = ["rel.affection -= 0.1", "memory t grievance a 0.3"]
+
+[action.demand_compensation]
+text = "{a} demands a sack of grain for the damage."
+appeal = { pride = 0.5, stewardship = 0.4, temperament = 0.3, "rel.affection" = -0.6 }
+base = 0.2
+effects = ["transfer food 1 t a", "rel.affection -= 0.05"]
+
+[action.drive_it_back]
+text = "{a} drives the ox back and says nothing more."
+appeal = { morality = 0.4, social = 0.4, "rel.affection" = 0.8, temperament = -0.4 }
+base = 0.0
+effects = ["rel.affection += 0.05", "memory t gratitude a 0.2"]
+
+[action.complain_to_lord]
+text = "{a} complains to the lord about {t}'s ox."
+appeal = { loyalty = 0.3, vengeance = 0.4, "rel.affection" = -0.8, "mem.grievance" = 1.0 }
+base = -0.3
+effects = ["t.standing -= 0.03", "rel.affection -= 0.12", "memory t grievance a 0.35"]
 
 [action.share_memories]
 text = "{a} and {t} go over it again: who stood, who ran, who did not come back."

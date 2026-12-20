@@ -353,3 +353,50 @@ def test_every_labour_short_after_a_loss_names_a_cause():
     for x in short:
         fact = next(c for c in x["causes"] if c["id"].startswith("fact:labour:"))
         assert fact["causes"], x["household"]
+
+
+def test_roster_drives_labour_over_seasons_and_debt_carries_the_cause():
+    """The economy reads the village's own people each harvest: a summons
+    takes labour for a season, return restores it, a death lasts and stays
+    cited, a child growing up adds labour; a loan after the shortage carries
+    the shortage and the death as causes, and so does migration with that debt."""
+    people = {"dad": {"age": 34}, "mum": {"age": 30}, "kid": {"age": 9}}
+    away, dead = {}, set()
+
+    def roster(hid, year):
+        if hid != target:
+            return None
+        return [{"person": p, "age": v["age"] + (year - 1065),
+                 **({"away_months": [8, 9], "cause": away[year]} if p == "dad" and year in away else {})}
+                for p, v in people.items() if p not in dead]
+
+    e = Economy(1, weather={(y, "england"): "normal" for y in range(1060, 1080)})
+    s = e.add(typical_village("v1", "T", 25))
+    h = next(x for x in s.households if x.cls == "villein")
+    target, h.land_acres = h.id, 40.0
+    e.roster = roster
+
+    def sown(sig):
+        return next(float(c["text"].split(" sows ")[1].split(" of ")[0]) for x in sig if x.get("household") == h.id
+                    for c in x["causes"] if c["id"].startswith("fact:holding:"))
+
+    def lab(sig):
+        return [x for x in sig if x["kind"] == "labour_short" and x["household"] == h.id]
+
+    base = sown(e.step_harvest(1065))
+    away[1066] = "v:summons:1066"
+    sig = e.step_harvest(1066)
+    assert sown(sig) < base and "v:summons:1066" in next(c for c in lab(sig)[0]["causes"] if c["id"].startswith("fact:labour"))["causes"]
+    assert sown(e.step_harvest(1067)) >= base - 0.1               # home again
+    dead.add("dad")
+    e.apply({"kind": "death", "household": h.id, "person": "dad", "cause": "v:death:dad"})
+    hit = [sown(e.step_harvest(y)) for y in (1068, 1069)]
+    assert all(x < base for x in hit)
+    sig = e.step_harvest(1070)
+    assert "v:death:dad" in next(c for c in lab(sig)[0]["causes"] if c["id"].startswith("fact:labour"))["causes"]
+    assert sown(e.step_harvest(1075)) > hit[0]                   # the child is grown
+    h.last_short = {"id": "sig:shortage:x:1070", "year": 1070, "causes": ["v:death:dad"]}
+    loan = e.apply({"kind": "lend", "from": "v1", "to": h.id, "amount": 100, "due_year": 1072, "year": 1070})
+    assert "v:death:dad" in loan["causes"] and "sig:shortage:x:1070" in loan["causes"]
+    mig = e.apply({"kind": "migrate", "household": h.id, "person": "kid"})
+    assert any("v:death:dad" in d["causes"] for d in mig["debts"])

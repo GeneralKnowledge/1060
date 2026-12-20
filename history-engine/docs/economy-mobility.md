@@ -125,6 +125,10 @@ A household sows the smaller of what its people and its oxen can manage, plus he
 
 Full Domesday load, normal 1066 harvest, typical: no household is labour-short at the start; 31.7% are short of a year's food (cash needs and small holdings, not labour). Lean: 41% labour-short, every household short of food.
 
+**Who works is read, not sent.** Set `economy.roster = fn(household_id, year)` returning the household's own people (`person, age, health, skill, away_months, cause`). The economy reads it at every harvest, so deaths, summons, migration and return, ageing and households forming or breaking up change the labour without a separate report. A harvest shortfall (`fact:labour:` causes) names the act that took the hands: a death, departure, levy, seized oxen, or a person away with a cause.
+
+**Debts carry their cause.** A loan records the borrower's latest shortage signal and what caused it (a failed harvest, a death that took a worker) in `Obligation.causes`; `debt_due` signals and a `migrate` action's `debts` list carry them on, so injury, then less labour, then debt, then migration is one traceable chain.
+
 Markets reached within a day use the graph's walking speed for the off-graph legs (settlement to its place, place to the market), so there is no second speed in the code.
 
 ## Slice acceptance criteria

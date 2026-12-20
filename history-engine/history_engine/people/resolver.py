@@ -154,6 +154,9 @@ def effect(v, e: str, c, rec):
     elif verb == "apprentice" and R(args[0]) and R(args[1]):    # apprentice <master> <youth>
         from . import knowhow
         knowhow.apprentice(v, R(args[0]), R(args[1]), rec)
+    elif verb == "offer" and R(args[0]):                        # offer <who>: an offering at their sacred place
+        from . import lore
+        lore.offer(v, R(args[0]), rec)
     elif verb == "self_teach" and R(args[0]):                   # self_teach <who>: works out a lost technique alone
         from . import knowhow
         knowhow.self_teach(v, R(args[0]), rec)
@@ -653,7 +656,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "tell_spouse", "help_fields", "apprentice", "self_teach", "occupation"}
+         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "tell_spouse", "help_fields", "apprentice", "self_teach", "offer", "occupation"}
 
 
 PROVENANCE_KINDS = ("evidence", "model", "invented")

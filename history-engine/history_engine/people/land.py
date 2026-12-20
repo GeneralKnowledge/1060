@@ -69,8 +69,8 @@ def settle(v, u: int, m: Month):
     month = ym(u)[1]
     by_res = defaultdict(list)
     for (rid, hid, y), d in sorted(m.days.items()):
-        by_res[rid].append((hid, d, y))
-    for rid, rows in sorted(by_res.items()):
+        by_res[(rid, y)].append((hid, d, y))
+    for (rid, yy), rows in sorted(by_res.items()):
         s = specs(v)[rid]
         stock = v.state.get(f"stock:{rid}", 0.0)
         if stock <= 0:
@@ -79,19 +79,25 @@ def settle(v, u: int, m: Month):
         total = sum(d for _, d, _ in rows)
         take = min(stock, total * rate)
         scale = take / (total * rate) if total * rate > 0 else 0.0
-        names = []
+        names, drove = [], []
         for hid in sorted({r[0] for r in rows}):
+            if yy == "food" and hid in v.houses and v.hattr(hid, "food") < s.get("lean_months", 2.0):
+                c = v.houses[hid]["cause"].get("food")         # a lean store sent them out: the record cites why
+                if c and c not in drove:
+                    drove.append(c)
             if hid not in v.houses:
                 continue
             head = v.head_of(hid)
             names.append(head.name if head else hid)
         rec = v.add_record(Record("", u, "economy", "work",
-                                  f"{s.get('verb', 'Work')} {s.get('where', 'in the ' + s['place'])}: "
+                                  f"{s.get(yy + '_verb') or s.get('verb', 'Work')} {s.get('where', 'in the ' + s['place'])}: "
                                   f"{', '.join(names[:4])}{' and others' if len(names) > 4 else ''}"
                                   + (f" ({s.get('thin_text', 'the stock is running low')})." if available(v, rid) < s.get("thin_below", 0.3) else "."),
-                                  None, None, [v.state.get(f"stock_record:{rid}", "start")],
-                                  involved=sorted({pid for (r, h, y), ps in m.people.items() if r == rid for pid in ps})))
+                                  None, None, [v.state.get(f"stock_record:{rid}", "start")] + drove[:6],
+                                  involved=sorted({pid for (r, h, y), ps in m.people.items() if r == rid and y == yy for pid in ps})))
         rec.cause_types[rec.cause[0]] = "environmental"
+        for c in drove[:6]:
+            rec.cause_types[c] = "economic"
         for hid, d, y in rows:
             if hid not in v.houses:
                 continue
@@ -101,7 +107,13 @@ def settle(v, u: int, m: Month):
                 h.extra["fuel"] = round(h.extra.get("fuel", 0.0) + d * scale, 1)
                 h.extra["fuel_record"] = rec.id
             elif y == "food":
+                lean = v.hattr(hid, "food") < s.get("lean_months", 2.0)
                 v.adjust(hid, round(got * s.get("kg", 1.0), 1), "food", rec.id)
+                if lean:          # what the lean household lives on now: hunger later goes back through this record
+                    v.houses[hid]["cause"]["food"] = rec.id
+            elif y in ("charcoal", "timber"):            # materials for a craft (craft.py), kept by the household
+                h.extra[y] = round(h.extra.get(y, 0.0) + d * scale * s.get(f"{y}_kg", 1.0), 1)
+                h.extra[f"{y}_record"] = rec.id
             elif y == "goods":
                 v.adjust(hid, round(got * s.get("sell_kg", s.get("kg", 1.0)), 1), "goods", rec.id)
             used = v.state.setdefault(f"used:{rid}:{ym(u)[0]}", {})

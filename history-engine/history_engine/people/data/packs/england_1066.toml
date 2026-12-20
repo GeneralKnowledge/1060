@@ -164,6 +164,7 @@ classes.cottar = { cottar = 1 }
 classes.slave = { slave = 1 }
 classes.priest = { priest = 1 }
 classes.smith = { smith = 1 }
+has_smithy = true        # model: Domesday seldom lists smiths; we give the village a forge (a head who is a smith)
 has_mill = true          # inferred: most Kentish manors in Domesday have a mill; Ashford's own entry not checked
 lord_occupation = "thegn"
 married_share = 0.85
@@ -248,6 +249,8 @@ verb = "Gathering wood for the fire"
 where = "in the wood"
 thin_text = "the deadwood is picked clean"
 thin_record = "The wood is picked clean of deadwood; fuel for the fire is hard to find."
+charcoal_kg = 8         # charcoal a day's burning makes (one day of the wood's stock)
+charcoal_verb = "Burning charcoal"
 
 [resource.wild_food]
 place = "common"
@@ -442,6 +445,7 @@ plough_fee_kg = 10        # grain an acre for the loan of a plough team (model)
 tool_wear_per_day = 0.0025
 tools_worn_below = 0.35
 worn_tools_efficiency = 0.75
+rough_below = 0.75        # a mend worse than this is a rough job
 maimed_efficiency = 0.6
 crop_months = [4, 5, 6, 7, 8]
 stray_chance = 0.08
@@ -590,6 +594,18 @@ who = ["a.age >= 8", "not a.is_lord", "a.occupation != priest"]
 effort = 0.03
 jobs = ["child", "housewife", "maid", "cottar"]
 appeal = { social = 0.1 }
+
+[[activity]]
+id = "burn_charcoal"       # for the forge (craft.py): the smith's household burns it from the village's wood
+kind = "work"
+place = "woodland"
+demand = "charcoal"
+resource = "wood"
+yields = "charcoal"
+who = ["a.age >= 12", "not a.is_lord", "a.occupation != priest"]
+effort = 0.04
+heavy = true
+jobs = ["smith"]
 
 [[activity]]
 id = "forage"              # nuts, berries, mushrooms and greens on the common and in the wood, in autumn
@@ -1163,7 +1179,7 @@ text = "{a}'s {t.daughter} {t} is ill."
 when = ["a.young_children >= 1"]
 find = "child"
 find_if = ["t.age < 12", "t.health < 0.75"]
-actions = ["fetch_wise_woman", "pray_for_child", "nurse_day_and_night"]
+actions = ["fetch_wise_woman", "pray_for_child", "leave_offering", "nurse_day_and_night"]
 urgency = 2.0
 chance = 0.5
 cooldown = 6
@@ -1215,8 +1231,14 @@ effects = ["h.food -= 2", "t.health += 0.25"]
 [action.pray_for_child]
 place = "church"
 text = "{a} prays at the church for {t}."
-appeal = { morality = 0.7, intellect = -0.3 }
+appeal = { morality = 0.7, intellect = -0.3, "lore.saint" = 0.8 }
 effects = ["t.health += 0.05", "a.stress += 0.05", "memory a faith - 0.3"]
+
+[action.leave_offering]
+text = "{a} leaves an offering for {t}."
+appeal = { "lore.spirit" = 2.0, intellect = -0.3, "lore.saint" = -0.5 }
+requires = ["lore.spirit >= 0.3"]
+effects = ["offer a", "a.stress -= 0.05"]
 
 [action.nurse_day_and_night]
 text = "{a} nurses {t} day and night."
@@ -2185,6 +2207,18 @@ watch_max = 0.2
 max = 0.9
 situation = "take_apprentice"
 
+# ---------------------------------------------------------------- production chains (craft.py)
+# What a piece of work uses, where it comes from, and how good it is. Mending a ploughshare: iron (bought at
+# market) and charcoal (burned from the wood). Model values.
+[chain.smithing]
+inputs = { iron = 0.5, charcoal = 4 }    # kg a mend uses
+keep = { charcoal = 24 }                 # the smith burns more when below this
+start = { iron = 3, charcoal = 24 }      # founding stock
+bought = { iron = { buy_kg = 3, price_kg = 6 } }      # kg bought at a time; grain kg a kg of iron costs
+made_by = { charcoal = { resource = "wood", demand = "charcoal" } }
+quality = [0.55, 1.0]                    # a mend's share condition, from a novice to a master smith
+place_word = "forge"
+
 [accident]               # serious farm accidents (Village.accidents); a model value, not a measured rate
 per_year = 0.02          # for a working adult, spread over the year by field_season
 health = 0.5
@@ -2228,7 +2262,7 @@ kind = "model"
 [provenance.population]
 kind = "evidence"
 source = "Domesday Book class shares (national, or the place's own entry when loaded)"
-keys = { married_share = "model", elder_share = "model", households = "model", has_mill = "evidence: most Domesday manors in Kent list a mill (not checked for this place)" }
+keys = { married_share = "model", elder_share = "model", households = "model", has_mill = "evidence: most Domesday manors in Kent list a mill (not checked for this place)", has_smithy = "model: smiths are seldom recorded in Domesday; a forge in or near most villages is our assumption" }
 [provenance.village_state]
 kind = "model"
 [provenance.economy]
@@ -2250,6 +2284,9 @@ kind = "model"
 kind = "model"
 [provenance.news]
 kind = "model"
+[provenance.chain]
+kind = "model"
+note = "iron and charcoal per mend, prices and stock levels are rough model values; that smiths bought bar iron and burned or bought charcoal is general medieval practice, not a source for this place"
 [provenance.resource]
 kind = "model"
 note = "stocks, yields and regrowth are rough model values; estovers (a commoner's customary right to wood) and the lord's right to game follow general English custom, not a source for this place"
@@ -2296,3 +2333,96 @@ note = "options are plausible medieval responses; appeal weights are ours"
 kind = "model"
 [provenance.activity]
 kind = "model"
+
+# ---------------------------------------------------------------- lore: traditions, sacred places, stories (lore.py)
+# Not doctrines: what places and happenings people may make something of, and the ways of reading a happening
+# that a household's upbringing leans to. The world's records keep what happened; stories are what people tell.
+# Readings: natural (it happened as things do), spirit (the place's own spirit), saint (God and His saints, as the
+# Church teaches), ancestor (the dead watching over the living). Which is true is never decided here.
+[lore]
+places = [
+  { kind = "spring", names = ["the Bright Well", "the Lady Well", "Wulfa's spring"] },
+  { kind = "stone", names = ["the Hoar Stone", "the Grey Stone", "the Long Stone"] },
+  { kind = "tree", names = ["the Gospel Oak", "the old yew", "the Hollow Ash"] },
+  { kind = "hill", names = ["the Barrow", "Gallows Hill", "the Lowe"] },
+]
+n_places = [2, 3]
+origins_per_place = [1, 2]
+origin_years_before = [15, 150]     # how long before the start the first happening at a place was
+generation_years = 25               # one retelling down a family line in the pre-history
+readings = ["natural", "spirit", "saint", "ancestor"]
+leaning = { saint = 0.45, spirit = 0.3, ancestor = 0.15, natural = 0.1 }   # a founding household's upbringing
+skeptic_intellect = 0.7             # a founder this sharp may read it as natural whatever the family says
+skeptic_chance = 0.4
+know_adult = 0.8                    # a founder knows the family's version of a place's story
+know_child = 0.4
+details = ["it was the eve of a feast", "a white hare was seen at the place", "the church bell rang with no one at the rope",
+           "a stranger was there and then gone", "the water was warm to the touch", "three crows sat watching",
+           "there was a smell of honey", "the dogs would not go near"]
+# retelling
+tell_chance = 0.015                 # a month, for each person met, scaled by the teller's sociability
+hearth_chance = 0.15                # a winter month (11-2): an elder tells a child at home
+drop_detail = 0.15                  # a detail forgotten in the retelling
+add_detail = 0.06                   # a detail added, scaled by the teller's sociability
+bend_to_belief = 0.5                # a teller sure of another reading tells it their way, scaled by their confidence
+accept_base = 0.35
+accept_trust = 0.5
+accept_kin = 0.2
+accept_same_reading = 0.3
+accept_against = 0.45               # how far a listener's own other reading holds against a new one
+accept_doubt_intellect = 0.4        # a sharp listener doubts readings beyond the natural
+offering_month = 5                  # May: offerings at the places, by those who hold to them
+offer_from = 0.5                    # confidence enough to go and leave an offering
+offering_kg = 0.5
+
+[lore.event.lost_child]
+places = ["spring", "tree", "hill", "stone"]
+what = "{who} is lost for two days and found alive near {place}"
+natural = "a shepherd finds the child and brings her home"
+spirit = "the spirit of {place} keeps the child and leads her home"
+saint = "the saint keeps the child from harm"
+ancestor = "the child's dead grandmother shows her the way home"
+
+[lore.event.dry_summer]
+places = ["spring"]
+what = "in a dry summer, when the other wells fail, {place} keeps running"
+natural = "the spring is fed from deep down"
+spirit = "the spirit of {place} gives water to those who honour it"
+saint = "the saint has blessed the water"
+ancestor = "the forefathers who dug it watch over it"
+
+[lore.event.lightning]
+places = ["tree", "hill"]
+what = "lightning fires the wood, and {place} stands while the trees beside it burn"
+natural = "the rain comes in time to save it"
+spirit = "the spirit of {place} turns the fire aside"
+saint = "God spares it as a sign"
+ancestor = "the dead buried near it protect it"
+
+[lore.event.recovery]
+places = ["spring", "stone", "tree"]
+what = "{who} is near death with fever and recovers after the family leaves an offering at {place}"
+natural = "the fever runs its course"
+spirit = "the spirit of {place} takes the offering and the fever with it"
+saint = "the saint hears the family's prayers"
+ancestor = "the dead plead for the living"
+
+[lore.event.light]
+places = ["hill", "stone"]
+what = "a light is seen moving over {place} at night"
+natural = "it is marsh light, or a man with a lantern"
+spirit = "the spirit of {place} walks abroad"
+saint = "it is a sign from heaven"
+ancestor = "the dead of the barrow are about"
+
+[lore.event.dream]
+places = ["hill", "stone", "tree", "spring"]
+what = "{who} dreams of a dead kinsman standing at {place}, and dies within the month"
+natural = "{who} is old and already sick"
+spirit = "the spirit of {place} calls {who} away"
+saint = "the dream is a warning to make a good end"
+ancestor = "the dead come to fetch their own"
+
+[provenance.lore]
+kind = "invented"
+note = "the kinds of sacred place, happening and reading are drawn loosely from English folk custom and church practice; all rates and shares are invented model values; no story is taken from a source"

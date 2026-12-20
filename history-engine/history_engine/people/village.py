@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import activity, econ, generator, knowhow, land, market, mind, resolver, work
+from . import activity, craft, econ, generator, knowhow, land, lore, market, mind, resolver, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -97,6 +97,7 @@ class Person:
     incomer: bool = False
     culture: str = "english"
     counters: dict = field(default_factory=dict)   # bookkeeping, not story: fatigue, how often a life event came
+    lore: dict = field(default_factory=dict)       # story -> what this person holds of it (lore.py)
     techniques: dict = field(default_factory=dict)  # name -> {proficiency, learned_from, since, record} (knowhow.py)
 
     def alive(self, u: int) -> bool:
@@ -184,6 +185,8 @@ class Ctx:
             return mind.recall(self.a, rest, self.t.id if self.t else None) if self.a else 0.0
         if head == "memany":
             return mind.recall(self.a, rest) if self.a else 0.0
+        if head == "lore":                        # how strongly the actor holds to a reading of the stories they know
+            return lore.strength(self.a, rest)[0] if self.a else 0.0
         if head == "rep":                         # what the actor believes of the other: their own view, never the truth
             return mind.reputation(v.pack, self.a, self.t.id, rest)[0] if (self.a and self.t) else 0.0
         try:
@@ -264,6 +267,8 @@ class Village:
         if self.pack.get("technique"):
             knowhow.found(self)
         land.found(self)
+        craft.found(self)
+        lore.found(self)
 
     # ---- identity and founding
 
@@ -1481,6 +1486,8 @@ class Village:
                 land.regrow(self, u)
             if self.pack.get("technique"):
                 knowhow.month(self, u)
+            if self.pack.get("chain"):
+                craft.month(self, u)
             if self.work is not None:
                 self.work.month(u)                   # the weeks' work, before Michaelmas reckons the year
             self.economy(u)
@@ -1490,6 +1497,7 @@ class Village:
             self.interactions(u)
             self.spread(u)
             self.talk(u)
+            lore.month(self, u)
             self.signs(u)
             self.births(u)
             self.mortality(u)

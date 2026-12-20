@@ -95,6 +95,9 @@ def provenance(v, path: str, a, t) -> tuple[str | None, str]:
             src = b["source"] + (f" from {v.people[b['from']].name}" if b.get("from") else "")
             return b["record"], f"acting on news heard {src}: {b['text']}" + ("" if b["true"] else " (which was wrong)")
         return None, ""
+    if head == "lore" and a:
+        from . import lore
+        return lore.strength(a, rest)[1], ""
     if head == "rep" and a and t:
         _, m = mind.reputation(v.pack, a, t.id, rest)
         return (m.record if m else None), ""
@@ -133,6 +136,8 @@ def cause_kind(path: str) -> str:
         return "economic"
     if head in ("know", "believe", "rep"):
         return "informational"
+    if head == "lore":
+        return "psychological"
     if head == "rel":
         return "social"
     if head in ("mem", "memany"):
@@ -153,7 +158,7 @@ def cause_kind(path: str) -> str:
 
 LIFE_STATE = {"married": "married#rec", "widowed": "widowed#rec", "children": "parent#rec",
               "young_children": "parent#rec"}
-PATH = re.compile(r"\b((?:a|t|h|th|world|village|know|believe|mem|memany|rel|owes|owed|rep)\.[a-z_:]+)")
+PATH = re.compile(r"\b((?:a|t|h|th|world|village|know|believe|mem|memany|rel|owes|owed|rep|lore)\.[a-z_:]+)")
 
 
 def circumstances(s: dict) -> list[str]:

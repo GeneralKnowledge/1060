@@ -25,7 +25,7 @@ from collections import Counter, defaultdict
 from .. import settlements as S
 from .personality import stable_rng
 from . import personality as P
-from . import knowhow, land
+from . import craft, knowhow, land
 
 
 def mind_need(v, hid):
@@ -94,6 +94,8 @@ class Work:
                 d[(hid, "fuel")] += need
             if h.get("quern", -9) >= u - 1:                # no miller: the household grinds its grain by hand
                 d[(hid, "housework")] += c.get("quern_days", 8)
+        for key, need in craft.demand(v, u).items():        # charcoal for the forge, burned from the wood
+            d[key] += need
         if v.cons.has("mill_broken", "mill"):
             d[("mill", "repair")] += c["mill_repair_days"] - self.v.state.get("mill_repair_done", 0.0)
         return d
@@ -396,18 +398,30 @@ class Work:
         from . import resolver
         from .village import Record
         v, c, C = self.v, self.cfg, self.v.cons
+        h_lack = {}
         for wk, here in enumerate(places_week):
             for pid in list(here.get("smithy", [])):
                 p = v.people[pid]
                 hid = p.household
                 if not C.has("tools_worn", hid):
                     continue
+                lacking = craft.missing(v, smith.household, "smithing")
+                if lacking:                                # a cold forge: no iron or no charcoal
+                    if not h_lack.get(hid):
+                        craft.lack_record(v, u, smith, p, "smithing", lacking)
+                        h_lack[hid] = 1
+                    continue
                 fee = c["smith_fee_kg"]
                 h = v.houses[hid]
                 can = h["food"] * v.pm - 3 * self._monthly_kg(hid) >= fee or h["silver"] * v.pm >= fee
                 if can:
-                    rec = v.add_record(Record("", u, "economy", "work", f"{smith.name} mends {p.name}'s ploughshare.",
-                                              smith.id, p.id, cause=[C.current("tools_worn", hid).record],
+                    q = craft.quality(v, smith, "smithing")
+                    rough = q < c.get("rough_below", 0.75)
+                    rec = v.add_record(Record("", u, "economy", "work", f"{smith.name} mends {p.name}'s ploughshare"
+                                              + (", a rough job that will not last." if rough else "."),
+                                              smith.id, p.id, cause=[C.current("tools_worn", hid).record]
+                                              + [x for x in (v.houses[smith.household].extra.get("iron_record"),
+                                                             v.houses[smith.household].extra.get("charcoal_record")) if x],
                                               involved=[smith.id, p.id]))
                     rec.technique = "smithing"
                     v.state["tech_used:smithing"] = (u, rec.id)
@@ -416,15 +430,17 @@ class Work:
                         C.resource(smith.household, "goods", fee, rec.id)
                     else:
                         C.act({"kind": "transfer", "from": hid, "to": smith.household, "amount": fee}, rec.id)
-                    self._mended(hid, rec.id)
+                    craft.use(v, smith.household, "smithing")
+                    self._mended(hid, rec.id, q)
                 else:
                     sit = self._situation("smith_credit", smith, p, [C.current("tools_worn", hid).record])
                     rec = resolver.resolve(v, sit, u) if sit else None
                     if rec and rec.action in ("mend_on_credit", "mend_for_work"):
-                        self._mended(hid, rec.id)
+                        craft.use(v, smith.household, "smithing")
+                        self._mended(hid, rec.id, craft.quality(v, smith, "smithing"))
 
-    def _mended(self, hid, rid):
-        self.v.houses[hid]["tools"] = 1.0
+    def _mended(self, hid, rid, quality=1.0):
+        self.v.houses[hid]["tools"] = quality          # a rough mend wears out sooner
         self.v.cons.close("tools_worn", hid, rid)
 
     def _situation(self, sid, actor, other, because):

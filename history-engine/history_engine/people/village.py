@@ -1018,7 +1018,7 @@ class Village:
             elif g["kind"] == "shortage" and g["months_left"] < 9:
                 short_hands = h["cause"].get("labour_year") == y and h["cause"].get("labour")
                 lab = [c for f in g.get("causes", []) if f["id"].startswith("fact:labour") for c in f.get("causes", [])]
-                cause = cause + [c for c in lab if c not in cause]
+                cause = cause + [c for c in lab if c not in cause and c.startswith(("v:", "fact:", "roll:"))]
                 r = self.add_record(Record("", u, "economy", "everyday",
                                            f"After the harvest, {name.name}'s household has food for about "
                                            f"{max(0, round(g['months_left']))} months.",

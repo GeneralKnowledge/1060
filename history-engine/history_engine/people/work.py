@@ -432,8 +432,9 @@ class Work:
                     continue
                 for p in ids:
                     others = [q for q in ids if q != p]
-                    if len(others) > cap:
-                        others = sorted(others, key=lambda q: stable_rng(self.v.seed, "meet", u, wk, p, q).random())[:cap]
+                    if len(others) > cap:              # in a crowd, people seek out friends and keep away from enemies
+                        others = sorted(others, key=lambda q: stable_rng(self.v.seed, "meet", u, wk, p, q).random()
+                                        - self._bond(p, q))[:cap]
                     for q in others:
                         if q not in self.met[p]:
                             self.met[p].add(q)
@@ -441,6 +442,16 @@ class Work:
                             n += 1
                             self.encounters[place.split(":")[0]] += 1
         return n
+
+    def _bond(self, p, q) -> float:
+        """How much p seeks out q in a crowd: liking and friendship draw them together, a grudge keeps them apart."""
+        from . import mind
+        v = self.v
+        a, b = v.people.get(p), v.people.get(q)
+        if a is None or b is None:
+            return 0.0
+        f, g = mind.strongest(a, "friendship", q), mind.strongest(a, "grievance", q)
+        return 0.5 * v.rel(p, q)["affection"] + 0.5 * (f.weight if f else 0.0) - 0.6 * (g.weight if g else 0.0)
 
     # ---- what the month's work did to the world
 

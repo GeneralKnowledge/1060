@@ -9,17 +9,13 @@ belief:levy
 belief:new_king
 belief:war
 chain:apprenticeship_wealth
-chain:injury_debt_migration
-chain:market_shortage_borrow
 chain:marriage_inheritance_dispute
 claim:king
 claim:levy
 claim:overseas
 flag:freed
 flag:talked_about
-flag:thief
 flag:veteran_of
-goal:family
 goal:grow up
 goal:quiet life
 goal:revenge
@@ -28,12 +24,3 @@ memory:dismissed
 memory:told
 memory:witnessed
 situation:mill_queue
-path:month
-secret:revenge_done
-secret:theft
-situation:feast
-situation:inheritance
-trait-change:intellect
-wiring:graph
-wiring:labour
-wiring:news

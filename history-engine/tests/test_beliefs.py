@@ -81,3 +81,13 @@ def test_a_false_sign_can_bring_an_innocent_to_be_confronted(runs):
     """Signs are seen where there is nothing; the one confronted answers from their own truth."""
     rs = [r for v in runs for r in v.records if r.situation == "suspicion" and r.action == "confront"]
     assert any(r.response == "protest" for r in rs), "nobody innocent is ever suspected"
+
+
+def test_friends_swear_at_the_court(runs):
+    """Oath-helpers: neighbours bound to the accused (or the accuser) by liking, kin or friendship swear for them,
+    and the one they stood by remembers it."""
+    sworn = [(v, r) for v in runs for r in v.records if r.action == "accuse_at_court" and " swear" in r.text]
+    assert sworn
+    names = {p.id for v, r in sworn for p in v.people.values() if p.name + " swear" in r.text or p.name + "," in r.text}
+    assert any(m.kind == "gratitude" and m.about in names
+               for v, r in sworn for pid in (r.actor, r.target) for m in v.people[pid].memories)

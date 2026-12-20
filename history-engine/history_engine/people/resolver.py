@@ -48,6 +48,8 @@ def resolve(v, sit, u: int):
                               why=f"{a.name} chose to {act['id'].replace('_', ' ')}: {why}.", acting_on=sit.acting_on,
                               involved=[x.id for x in (a, t) if x], cause_types=dict(sit.kinds)))
     a.flags["sit:" + sit.sid] = u
+    if act.get("place"):                         # where the choice takes them: who sees them there (the priest)
+        a.flags["at_" + act["place"]], a.flags["at_" + act["place"] + "#rec"] = u, rec.id
     # what moved the choice is a cause too: the marriage, the grudge, the friendship, the news that tipped it
     for w, path, x in sorted(detail.get("terms", []), key=lambda z: -z[0]):
         if w <= v.p.get("cause_term_min", 0.15):
@@ -316,6 +318,9 @@ def traces(v, thief, victim, u: int, rec):
             v.cons.memory(m, "saw_near_store", thief.id, rec.id, 0.6, f"saw {thief.name} about near the store")
             if m.id != victim.id:
                 v.cons.memory(victim, "saw_near_store", thief.id, rec.id, 0.4, f"{m.name} saw {thief.name} about")
+    if home and v.roll("trail", thief.id, victim.id, u) < k.get("trail_chance", 0.3) * (1.2 - thief.skills.get("intrigue", 0.5)):
+        # spilt grain, a trodden path: the trail leads to the thief's door
+        v.cons.memory(victim, "saw_near_store", thief.id, rec.id, 0.5, f"a trail of spilt grain leads toward {thief.name}'s house")
     for m in home:                                  # someone else who happened to be about
         others = sorted(x for x in met.get(m.id, ()) if x != thief.id and x in v.people and v.people[x].household != victim.household)
         if others and v.roll("trace_wrong", m.id, u) < k.get("wrong_chance", 0.25):
@@ -340,8 +345,34 @@ def moot(v, a, t, what: str, u: int, rec):
         (what in t.secrets and t.secrets[what].get("with") in {m.id for m in v.members(a.household)})
     pr = k.get("guilty", 0.7) if guilty else k.get("innocent", 0.15)
     pr += k.get("standing", 0.3) * (a.standing - t.standing) + (k.get("known_thief", 0.2) if t.flags.get("thief") else 0.0)
+    # oath-helpers: the accused clears himself with neighbours who will swear to his word, the accuser brings his
+    # own. Who swears is a matter of friendship, kin and liking, and of what each swearer thinks of the accused
+    # (a man they believe a thief finds no one to swear for him), never of the truth.
+    def swearers(for_p, against):
+        out = []
+        for m in sorted(v.living(u), key=lambda q: q.id):
+            if m.id in (a.id, t.id) or not m.present(u) or m.age(u) < 16:
+                continue
+            bond = v.rel(m.id, for_p.id)["affection"] + 0.5 * v.kin(m, for_p) + \
+                0.5 * bool(mind.strongest(m, "friendship", for_p.id))
+            doubt = mind.reputation(v.pack, m, for_p.id, "thief")[0] if for_p is t else 0.0
+            if bond - doubt - 0.5 * max(0.0, v.rel(m.id, against.id)["affection"]) >= k.get("oath_bond", 0.5):
+                out.append(m)
+        return out[: k.get("oath_max", 3)]
+    for_t, for_a = swearers(t, a), swearers(a, t)
+    pr += k.get("oath", 0.07) * (len(for_a) - len(for_t))
+    if for_t or for_a:
+        rec.text += "".join(f" {', '.join(m.name for m in xs)} swear{'s' if len(xs) == 1 else ''} for {who.name}."
+                            for xs, who in ((for_t, t), (for_a, a)) if xs)
+        rec.involved += [m.id for m in for_t + for_a if m.id not in rec.involved]
     pr = max(0.02, min(0.95, pr))
     convicted = v.roll("moot", a.id, t.id, u) < pr
+    for m in for_t:                                 # those who stood by him are remembered, by both sides
+        v.cons.memory(t, "gratitude", m.id, rec.id, 0.5, f"{m.name} swore for {t.name} at the court")
+        v.cons.memory(a, "grievance", m.id, rec.id, 0.2, f"{m.name} swore against {a.name}'s word")
+    for m in for_a:
+        v.cons.memory(a, "gratitude", m.id, rec.id, 0.4, f"{m.name} swore for {a.name} at the court")
+        v.cons.memory(t, "grievance", m.id, rec.id, 0.3, f"{m.name} swore against {t.name}")
     rec.outcome = (rec.outcome + "; " if rec.outcome else "") + \
         f"court: {'guilty' if guilty else 'innocent'}, convicted with chance {pr:.0%}: {'yes' if convicted else 'no'}"
     if convicted:

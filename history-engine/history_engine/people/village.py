@@ -724,9 +724,21 @@ class Village:
             return
         months_left = (self.pack["economy"]["harvest_month"] - ym(u)[1]) % 12 or 12
         give_now = pool / months_left
-        needy = sorted((self.hattr(hid, "food"), hid) for hid, h in self.houses.items()
-                       if self.members(hid) and h.hh.cls not in ("lord",) and self.hattr(hid, "food") < a.get("below", 0.5))
         priest = next((p for p in self.living(u) if p.occupation == "priest" and p.present(u)), None)
+        # the priest gives to the hunger he knows of: households he has seen lately (met at work, at the mill, or
+        # in church when they come to pray), not to every empty store in the village
+        seen = self.state.setdefault("priest_seen", {})
+        if priest is not None and self.work is not None:
+            for q in getattr(self.work, "met", {}).get(priest.id, ()):
+                if q in self.people:
+                    seen[self.people[q].household] = [u, seen.get(self.people[q].household, [0, "start"])[1]]
+        for p in self.living(u):
+            if p.flags.get("at_church", -99) == u and p.household in self.houses:
+                seen[p.household] = [u, p.flags.get("at_church#rec", "start")]
+        window = a.get("seen_months", 3)
+        needy = sorted((self.hattr(hid, "food"), hid) for hid, h in self.houses.items()
+                       if self.members(hid) and h.hh.cls not in ("lord",) and self.hattr(hid, "food") < a.get("below", 0.5)
+                       and (priest is None or u - seen.get(hid, [-99])[0] <= window))
         for food, hid in needy:
             if give_now < 1:
                 break
@@ -736,7 +748,8 @@ class Village:
                                          f"{priest.name if priest else 'The priest'} gives {head.name}'s household "
                                          f"alms from the tithe: {kg / self.pm:.1f} months' food.",
                                          priest.id if priest else None, head.id,
-                                         [self.state.get("alms_record", "start"), self.houses[hid]["cause"].get("food", "start")],
+                                         [self.state.get("alms_record", "start"), self.houses[hid]["cause"].get("food", "start")]
+                                         + [x for x in (seen.get(hid, [0, None])[1],) if x and x != "start"],
                                          involved=[head.id] + ([priest.id] if priest else [])))
             self.adjust(hid, kg, "food", rec.id)
             self.houses[hid]["cause"]["food"] = rec.id

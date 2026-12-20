@@ -1071,6 +1071,7 @@ requires = ["h.food >= 2"]
 effects = ["h.food -= 2", "t.health += 0.25"]
 
 [action.pray_for_child]
+place = "church"
 text = "{a} prays at the church for {t}."
 appeal = { morality = 0.7, intellect = -0.3 }
 effects = ["t.health += 0.05", "a.stress += 0.05", "memory a faith - 0.3"]
@@ -1500,6 +1501,7 @@ appeal = { social = 1.0, "mem.grief*social" = 2.5, "memany.friendship" = 0.6 }
 effects = ["a.stress -= 0.25", "heal a grief 0.5"]
 
 [action.turn_to_church]
+place = "church"
 text = "{a} spends long hours in the church."
 appeal = { morality = 0.8, intellect = -0.1 }
 effects = ["a.stress -= 0.2", "a.morality += 0.02", "heal a grief 0.4", "memory a faith - 0.5"]
@@ -1676,6 +1678,7 @@ text = "{a} shrugs: war is for lords."
 appeal = { courage = 0.5, intellect = -0.4, "memany.fear" = -0.8, "know.peace" = 0.8 }
 
 [action.pray]
+place = "church"
 text = "{a} prays, and waits."
 appeal = { morality = 0.6, courage = -0.2 }
 effects = ["a.stress -= 0.05", "memory a faith - 0.2"]
@@ -1873,6 +1876,10 @@ known_thief = 0.2        # already known as a thief
 fine_pm = 6.0            # the fine, in months of food, split between bot and wite
 standing_loss = 0.15
 false_loss = 0.08
+trail_chance = 0.3       # a theft leaves a trail to the thief's door (x 1.2 - intrigue); inferred
+oath = 0.07              # each oath-helper sworn for one side moves the odds (inferred)
+oath_bond = 0.5          # affection + kin/friendship, less doubt, needed to swear for someone
+oath_max = 3
 
 [learning]               # the same trouble back again: what was tried last time counts against itself
 window = 36              # months a try is remembered

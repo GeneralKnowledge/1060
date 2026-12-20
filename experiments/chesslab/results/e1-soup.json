@@ -1,0 +1,42 @@
+{
+ "plan": "results/e1-soup-plan.json (f5eefe7)",
+ "opponent": "D1 (g1-Gp)",
+ "rule": "stronger only if pooled CI above 0 and both seeds positive; Holm over 2",
+ "candidates": {
+  "X125": {
+   "seeds": {
+    "700001": [
+     -72.97,
+     17.08
+    ],
+    "700002": [
+     -70.44,
+     17.76
+    ]
+   },
+   "pooled": [
+    -71.7,
+    12.3
+   ],
+   "verdict": "weaker (CI below 0 on pooled)"
+  },
+  "SOUP": {
+   "seeds": {
+    "700001": [
+     1.39,
+     17.02
+    ],
+    "700002": [
+     -3.82,
+     17.68
+    ]
+   },
+   "pooled": [
+    -1.2,
+    12.3
+   ],
+   "verdict": "not demonstrated"
+  }
+ },
+ "note": "Neither candidate is stronger than D1, so Holm changes nothing. Extrapolation past D1 (t=1.25) is clearly weaker; averaging D1 with a second D1 run (different data order) gives no measurable change."
+}

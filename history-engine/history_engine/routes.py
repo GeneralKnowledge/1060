@@ -125,6 +125,16 @@ class Graph:
             return SEATS[polity]
         return self.nearest(*centroid) if centroid else None
 
+    def realm(self, node: str, year: int) -> list[str]:
+        """Polities whose Cliopatria border holds this place in `year` (derived,
+        inferred; can be several where borders overlap)."""
+        return [r["polity"] for r in self.nodes[node].get("realm", []) if r["from"] <= year <= r["to"]]
+
+    def landings(self, polity: str, year: int) -> list[str]:
+        """Coastal places inside a polity in `year`: candidate landing points
+        for an invasion by sea."""
+        return [n for n, d in self.nodes.items() if d.get("coastal") and polity in self.realm(n, year)]
+
     def _node(self, x) -> str:
         if isinstance(x, str):
             return x

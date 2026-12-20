@@ -13,7 +13,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "winchester": {
    "name": "Winchester",
@@ -23,7 +51,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "canterbury": {
    "name": "Canterbury",
@@ -33,7 +94,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "dover": {
    "name": "Dover",
@@ -43,7 +137,40 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "hastings": {
    "name": "Hastings",
@@ -53,7 +180,45 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1065
+    },
+    {
+     "polity": "duchy_of_normandy",
+     "from": 1066,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "pevensey": {
    "name": "Pevensey",
@@ -63,7 +228,45 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "duchy_of_normandy",
+     "from": 1066,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "southampton": {
    "name": "Southampton",
@@ -73,7 +276,40 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "chichester": {
    "name": "Chichester",
@@ -83,7 +319,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "lewes": {
    "name": "Lewes",
@@ -93,7 +362,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "rochester": {
    "name": "Rochester",
@@ -103,7 +405,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "sandwich": {
    "name": "Sandwich",
@@ -113,7 +448,40 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "oxford": {
    "name": "Oxford",
@@ -123,7 +491,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "wallingford": {
    "name": "Wallingford",
@@ -133,7 +529,35 @@
    "kind": "crossing",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "gloucester": {
    "name": "Gloucester",
@@ -143,7 +567,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "bristol": {
    "name": "Bristol",
@@ -153,7 +605,50 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "kingdom_of_gwent",
+     "from": 1000,
+     "to": 1055
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "kingdom_of_gwynedd",
+     "from": 1056,
+     "to": 1065
+    },
+    {
+     "polity": "kingdom_of_brycheiniog",
+     "from": 1066,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "bath": {
    "name": "Bath",
@@ -163,7 +658,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "exeter": {
    "name": "Exeter",
@@ -173,7 +696,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "worcester": {
    "name": "Worcester",
@@ -183,7 +734,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "hereford": {
    "name": "Hereford",
@@ -193,7 +772,50 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "kingdom_of_gwent",
+     "from": 1000,
+     "to": 1055
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "kingdom_of_gwynedd",
+     "from": 1056,
+     "to": 1065
+    },
+    {
+     "polity": "kingdom_of_brycheiniog",
+     "from": 1066,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "chester": {
    "name": "Chester",
@@ -203,7 +825,45 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    },
+    {
+     "polity": "kingdom_of_powys",
+     "from": 1099,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "shrewsbury": {
    "name": "Shrewsbury",
@@ -213,7 +873,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "lichfield": {
    "name": "Lichfield",
@@ -223,7 +911,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "leicester": {
    "name": "Leicester",
@@ -233,7 +949,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "northampton": {
    "name": "Northampton",
@@ -243,7 +987,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "cambridge": {
    "name": "Cambridge",
@@ -253,7 +1025,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "norwich": {
    "name": "Norwich",
@@ -263,7 +1068,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "ipswich": {
    "name": "Ipswich",
@@ -273,7 +1111,40 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "colchester": {
    "name": "Colchester",
@@ -283,7 +1154,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "thetford": {
    "name": "Thetford",
@@ -293,7 +1197,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "lincoln": {
    "name": "Lincoln",
@@ -303,7 +1240,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "stamford": {
    "name": "Stamford",
@@ -313,7 +1283,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "nottingham": {
    "name": "Nottingham",
@@ -323,7 +1326,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "derby": {
    "name": "Derby",
@@ -333,7 +1364,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "york": {
    "name": "York",
@@ -343,7 +1402,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "stamford_bridge": {
    "name": "Stamford Bridge",
@@ -353,7 +1445,45 @@
    "kind": "crossing",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "old_kingdom_of_norway",
+     "from": 1066,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "tadcaster": {
    "name": "Tadcaster",
@@ -363,7 +1493,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "riccall": {
    "name": "Riccall",
@@ -373,7 +1536,40 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "durham": {
    "name": "Durham",
@@ -383,7 +1579,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "bamburgh": {
    "name": "Bamburgh",
@@ -393,7 +1622,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "st_albans": {
    "name": "St Albans",
@@ -403,7 +1665,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "cirencester": {
    "name": "Cirencester",
@@ -413,7 +1703,35 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "doncaster": {
    "name": "Doncaster",
@@ -423,7 +1741,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "huntingdon": {
    "name": "Huntingdon",
@@ -433,7 +1784,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "salisbury": {
    "name": "Old Sarum",
@@ -443,7 +1827,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "tynemouth": {
    "name": "Tynemouth",
@@ -453,7 +1870,40 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "catterick": {
    "name": "Catterick",
@@ -463,7 +1913,40 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_england",
+     "from": 1000,
+     "to": 1014
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1015,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "kingdom_of_england",
+     "from": 1046,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "rouen": {
    "name": "Rouen",
@@ -473,7 +1956,25 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "duchy_of_normandy",
+     "from": 1000,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1146
+    },
+    {
+     "polity": "angevin_empire",
+     "from": 1147,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "caen": {
    "name": "Caen",
@@ -483,7 +1984,25 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "duchy_of_normandy",
+     "from": 1000,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1146
+    },
+    {
+     "polity": "angevin_empire",
+     "from": 1147,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "bayeux": {
    "name": "Bayeux",
@@ -493,7 +2012,25 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "duchy_of_normandy",
+     "from": 1000,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1146
+    },
+    {
+     "polity": "angevin_empire",
+     "from": 1147,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "dives": {
    "name": "Dives-sur-Mer",
@@ -503,7 +2040,25 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "duchy_of_normandy",
+     "from": 1000,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1146
+    },
+    {
+     "polity": "angevin_empire",
+     "from": 1147,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "saint_valery": {
    "name": "Saint-Valery-sur-Somme",
@@ -513,7 +2068,35 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "county_of_vermandois",
+     "from": 1000,
+     "to": 1150
+    },
+    {
+     "polity": "duchy_of_normandy",
+     "from": 1000,
+     "to": 1071
+    },
+    {
+     "polity": "kingdom_of_france",
+     "from": 1000,
+     "to": 1150
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1146
+    },
+    {
+     "polity": "angevin_empire",
+     "from": 1147,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "fecamp": {
    "name": "F\u00e9camp",
@@ -523,7 +2106,25 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "duchy_of_normandy",
+     "from": 1000,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1146
+    },
+    {
+     "polity": "angevin_empire",
+     "from": 1147,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "lillebonne": {
    "name": "Lillebonne",
@@ -533,7 +2134,25 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "duchy_of_normandy",
+     "from": 1000,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1146
+    },
+    {
+     "polity": "angevin_empire",
+     "from": 1147,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "barfleur": {
    "name": "Barfleur",
@@ -543,7 +2162,25 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "duchy_of_normandy",
+     "from": 1000,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1146
+    },
+    {
+     "polity": "angevin_empire",
+     "from": 1147,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "falaise": {
    "name": "Falaise",
@@ -553,7 +2190,25 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "duchy_of_normandy",
+     "from": 1000,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1146
+    },
+    {
+     "polity": "angevin_empire",
+     "from": 1147,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "evreux": {
    "name": "\u00c9vreux",
@@ -563,7 +2218,25 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "duchy_of_normandy",
+     "from": 1000,
+     "to": 1071
+    },
+    {
+     "polity": "norman_england",
+     "from": 1072,
+     "to": 1146
+    },
+    {
+     "polity": "angevin_empire",
+     "from": 1147,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "paris": {
    "name": "Paris",
@@ -573,7 +2246,15 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_france",
+     "from": 1000,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "boulogne": {
    "name": "Boulogne-sur-Mer",
@@ -583,7 +2264,20 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "county_of_flanders",
+     "from": 1000,
+     "to": 1150
+    },
+    {
+     "polity": "kingdom_of_france",
+     "from": 1000,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "wissant": {
    "name": "Wissant",
@@ -593,7 +2287,15 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "county_of_flanders",
+     "from": 1000,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "abbeville": {
    "name": "Abbeville",
@@ -603,7 +2305,20 @@
    "kind": "town",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "county_of_vermandois",
+     "from": 1000,
+     "to": 1150
+    },
+    {
+     "polity": "kingdom_of_france",
+     "from": 1000,
+     "to": 1150
+    }
+   ],
+   "coastal": false
   },
   "bruges": {
    "name": "Bruges",
@@ -613,7 +2328,20 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "county_of_flanders",
+     "from": 1000,
+     "to": 1150
+    },
+    {
+     "polity": "holy_roman_empire",
+     "from": 1010,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "bergen": {
    "name": "Bergen",
@@ -623,7 +2351,35 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "old_kingdom_of_norway",
+     "from": 1000,
+     "to": 1027
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1028,
+     "to": 1039
+    },
+    {
+     "polity": "old_kingdom_of_norway",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "viking_settlements",
+     "from": 1046,
+     "to": 1055
+    },
+    {
+     "polity": "old_kingdom_of_norway",
+     "from": 1056,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "nidaros": {
    "name": "Trondheim",
@@ -633,7 +2389,35 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "old_kingdom_of_norway",
+     "from": 1000,
+     "to": 1027
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1028,
+     "to": 1039
+    },
+    {
+     "polity": "old_kingdom_of_norway",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "viking_settlements",
+     "from": 1046,
+     "to": 1055
+    },
+    {
+     "polity": "old_kingdom_of_norway",
+     "from": 1056,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "orkney": {
    "name": "Birsay",
@@ -643,7 +2427,25 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "old_kingdom_of_norway",
+     "from": 1000,
+     "to": 1045
+    },
+    {
+     "polity": "viking_settlements",
+     "from": 1046,
+     "to": 1055
+    },
+    {
+     "polity": "old_kingdom_of_norway",
+     "from": 1056,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   },
   "ribe": {
    "name": "Ribe",
@@ -653,7 +2455,35 @@
    "kind": "port",
    "source": "wikidata",
    "status": "verified",
-   "spatial_resolution": "settlement (modern coordinates)"
+   "spatial_resolution": "settlement (modern coordinates)",
+   "realm": [
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1000,
+     "to": 1017
+    },
+    {
+     "polity": "north_sea_empire",
+     "from": 1018,
+     "to": 1039
+    },
+    {
+     "polity": "denmark_england",
+     "from": 1040,
+     "to": 1045
+    },
+    {
+     "polity": "viking_settlements",
+     "from": 1046,
+     "to": 1055
+    },
+    {
+     "polity": "kingdom_of_denmark",
+     "from": 1056,
+     "to": 1150
+    }
+   ],
+   "coastal": true
   }
  },
  "edges": [
@@ -1257,5 +3087,6 @@
    "mode": "coastal",
    "basis": "Irish Sea coast, inferred"
   }
- ]
+ ],
+ "realm_note": "realm: Cliopatria v0.2.2 polities whose border (point-in-polygon, 0.15 degree tolerance for coastal places) contains the place, by year, 1000-1150. Derived; status inferred."
 }

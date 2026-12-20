@@ -49,3 +49,11 @@ def test_every_traveller_can_move_somewhere():
     gr = g()
     for t in SPEEDS:
         assert len(gr.reach("london" if t != "ship" else "sandwich", t, 1066, 6, days=30)) > 1, t
+
+
+def test_realm_and_landing_points_by_year():
+    gr = g()
+    assert gr.realm("york", 1066) == ["kingdom_of_england"]
+    assert "norman_england" in gr.realm("london", 1080)
+    lands = gr.landings("kingdom_of_england", 1066)
+    assert {"pevensey", "riccall", "dover"} <= set(lands) and "york" not in lands

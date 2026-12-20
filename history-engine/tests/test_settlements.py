@@ -1,0 +1,123 @@
+import json
+
+from history_engine.settlements import Economy, PARAMS, GOOD_WHEN_HIGH, build_settlement, from_domesday, param, typical_village
+
+
+def village(seed=1, pick="typical"):
+    e = Economy(seed=seed, pick=pick)
+    s = e.add(typical_village("v1", "Testham", 25))
+    return e, s
+
+
+def test_every_param_has_range_basis_and_direction():
+    for name, ((lo, mid, hi), what, basis) in PARAMS.items():
+        assert lo <= mid <= hi and what and basis
+        assert name in GOOD_WHEN_HIGH
+    assert param("yield_kg_per_acre", "lean") < param("yield_kg_per_acre", "easy")
+    assert param("grain_need_kg_per_person", "lean") > param("grain_need_kg_per_person", "easy")
+
+
+def test_village_is_not_artificially_prosperous():
+    e, s = village()
+    sig = e.step_harvest(1066)
+    short = {e.household(x["household"]).cls for x in sig if x["kind"] == "shortage"}
+    assert {"bordar", "cottar"} <= short                   # smallholders are short even in a normal year
+    for pick in ("lean", "easy"):
+        e2, _ = village(pick=pick)
+        assert e2.step_harvest(1066)
+    lean = sum(x["kind"] == "shortage" for x in village(pick="lean")[0].step_harvest(1066))
+    easy = sum(x["kind"] == "shortage" for x in village(pick="easy")[0].step_harvest(1066))
+    assert lean > len([x for x in sig if x["kind"] == "shortage"]) > easy
+
+
+def test_signals_have_stable_ids_and_causes():
+    a, _ = village()
+    b, _ = village()
+    sa, sb = a.step_harvest(1067), b.step_harvest(1067)
+    assert [x["id"] for x in sa] == [x["id"] for x in sb]
+    assert len({x["id"] for x in sa}) == len(sa)
+    for x in sa:
+        assert x["causes"] and all(c["id"] and c["text"] for c in x["causes"])
+        assert x["causes"][0]["id"] == "fact:harvest:england:1067"
+
+
+def test_weather_shared_across_timelines_by_world_seed():
+    a, b, c = Economy(seed=7), Economy(seed=7), Economy(seed=8)
+    years = range(1000, 1100)
+    qa = [a.harvest_quality(y, "england")["quality"] for y in years]
+    assert qa == [b.harvest_quality(y, "england")["quality"] for y in years]
+    assert qa != [c.harvest_quality(y, "england")["quality"] for y in years]
+    assert {"failure", "poor", "normal", "good"} <= set(qa)
+    d = Economy(seed=7, weather={(1066, "england"): "failure"})
+    assert d.harvest_quality(1066, "england")["how"] == "given"
+
+
+def test_debt_chain_lend_due_repay():
+    e, s = village()
+    e.step_harvest(1066)
+    poor = next(h for h in s.households if h.cls == "bordar")
+    rich = next(h for h in s.households if h.cls == "villein")
+    before = rich.store_kg
+    r = e.apply({"kind": "lend", "from": rich.id, "to": poor.id, "amount": 300, "due_year": 1067})
+    assert rich.store_kg == before - 300
+    sig = e.step_harvest(1067)
+    due = [x for x in sig if x["kind"] == "debt_due" and x["obligation"] == r["effect"]["obligation"]]
+    assert due and due[0]["creditor"] == rich.id and due[0]["overdue_months"] == 0
+    e.apply({"kind": "forgive", "household": poor.id, "obligation": r["effect"]["obligation"]})
+    assert not [x for x in e.step_harvest(1068) if x["kind"] == "debt_due" and x.get("obligation") == r["effect"]["obligation"]]
+
+
+def test_rent_arrears_in_a_failed_year():
+    e = Economy(seed=1, pick="lean", weather={(1066, "england"): "failure"})
+    e.add(typical_village("v1", "Testham", 25))
+    sig = e.step_harvest(1066)
+    assert not [x for x in sig if x["kind"] == "debt_due"]      # arrears fall due next Michaelmas
+    unpaid = [x for x in sig if x["kind"] == "rent_unpaid"]
+    assert unpaid and all(x["creditor"] == "lord" for x in unpaid)
+    h = e.household(unpaid[0]["household"])
+    assert any(o.kind == "arrears" for o in h.obligations)
+    later = [x for x in e.step_harvest(1067) if x["kind"] == "debt_due" and x["household"] == h.id]
+    assert later and later[0]["overdue_months"] == 0
+
+
+def test_households_people_and_actions():
+    e, s = village()
+    h = e.create_household("v1", "villein", ["p:1", "p:2"], land_acres=10)
+    assert h.id == "v1:h026" and h.mouths() == 2 and h.status == "generated"
+    e.move_person("p:2", h.id, s.households[0].id)
+    assert h.people == ["p:1"] and "p:2" in s.households[0].people
+    h.goods_kg = 100
+    assert e.apply({"kind": "sell_goods", "household": h.id})["effect"]["grain_kg"] == 60
+    e.apply({"kind": "forage", "settlement": "v1", "share": 0.5, "fields_damaged": 0.3})
+    sig = e.step_harvest(1066)
+    assert any(c["id"] == "fact:damage:v1:1066" for x in sig if x["kind"] != "lord_income" for c in x["causes"])
+    e.apply({"kind": "migrate", "person": "p:1", "household": h.id})
+    assert h not in s.households
+    try:
+        e.apply({"kind": "nonsense"})
+        assert False
+    except ValueError:
+        pass
+
+
+def test_from_domesday_keeps_recorded_counts(tmp_path):
+    p = tmp_path / "records.jsonl"
+    rows = [
+        {"subject": "dom:place:1", "predicate": "households", "object": 12,
+         "data": {"by_class": {"villagers": 8, "smallholders": 3, "slaves": 1}}},
+        {"subject": "dom:place:1", "predicate": "ploughlands", "object": 4},
+        {"subject": "dom:place:1", "predicate": "held_by", "object": "Count Robert"},
+        {"subject": "dom:place:2", "predicate": "households", "object": 3},
+    ]
+    p.write_text("\n".join(json.dumps(r) for r in rows))
+    [s] = from_domesday(str(p), ["1"])
+    assert len(s.households) == 12 and s.holder == "Count Robert" and s.status == "verified"
+    tenant = sum(h.land_acres for h in s.households)
+    assert abs(tenant + s.demesne_acres - 4 * 120) < 2
+    assert s.recorded["households"] == 12
+
+
+def test_build_settlement_ids_stable():
+    a = build_settlement("x", "X", {"villein": 3, "bordar": 2}, seed=3)
+    b = build_settlement("x", "X", {"villein": 3, "bordar": 2}, seed=3)
+    assert [h.id for h in a.households] == [h.id for h in b.households] == [f"x:h00{i}" for i in range(1, 6)]

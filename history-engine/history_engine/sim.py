@@ -383,6 +383,15 @@ class Succession:
         acc = self._seat(pid, chosen, year, [claims[chosen], cause], "is chosen to rule")
         rivals = [q for q in pressing if self.truce.get((q, pid), 0) <= year]
         rng.shuffle(rivals)
+        # one calendar for the year: each invader's day of setting out, and the invasions in the order they land
+        days, host_since, host_free = {}, None, None
+        if P["strength"] == "units" and self.travel and self.pack["rules"].get("campaign") and P["calendar"]:
+            lands = {}
+            for q in rivals:
+                days[q] = campaign.set_out(self.pack["rules"], rng)
+                j = self.travel.invasion(cands[q]["base"], pid, year=year, month=campaign.month_of(days[q])) if cands[q]["base"] in res.alive else None
+                lands[q] = days[q] + ((j or {}).get("days") or 0)
+            rivals.sort(key=lambda q: lands[q])
         fought, last_war = 0, None
         worn = 1.0                       # what earlier battles this year have left of the defending host's condition
         host_at = None                   # where the defending host stands after its last battle this year
@@ -417,9 +426,13 @@ class Succession:
                 rules = self.pack["rules"]
                 # the calendar: when the invader sets out, how long news, gathering and the march take
                 cal = None
-                if self.travel and rules.get("campaign") and P["calendar"]:
-                    month = rng.choice(rules["campaign"]["months"])
-                    cal = campaign.plan(rules, self.travel, base, pid, year, month, host_at or pid, self.commander(holder)["boldness"])
+                if q in days:
+                    if home is None or self.king[pid] != home[0]:          # a new host, not yet gathered
+                        host_since, host_free, host_at = None, None, None
+                    cal = campaign.plan(rules, self.travel, base, pid, year, campaign.month_of(days[q]), host_at or pid,
+                                        self.commander(holder)["boldness"], days[q], host_since, host_free)
+                    if cal:
+                        host_since, host_free = cal["host_since_day"], cal["battle_day"]
                 place, point = self.meeting_place(base, pid, cal["set_out_month"] if cal else None)
                 if home is None or self.king[pid] != home[0]:
                     home, worn = [holder, self.raise_home(pid, year, holder, hold, rng, point, cal)], 1.0
@@ -431,6 +444,12 @@ class Succession:
                     km = self.distance(base, pid)
                     supply = max(rules["supply_floor"], 1 - rules["supply_loss"] * km / rules["supply_km"])
                 att = self.raise_expedition(base, pid, q, year, c, rng, supply, cal)
+                if cal:
+                    self.forage(att, cal, pid, year, point, war)
+                gone = {}
+                if cal:                                 # men whose term is over have drifted home before the fight
+                    gone = {"attacker": recruitment.go_home(self.pack, att, cal["attacker_days_in_field"]),
+                            "defender": recruitment.go_home(self.pack, home[1], cal["defender_days_in_field"])}
                 terrain, ground = self.battle_ground(place, pid, home[1], att, rng)
                 before = {"attacker": dict(att.units), "defender": dict(home[1].units)}
                 result = military.fight(self.pack, att, home[1], terrain, rng)
@@ -445,6 +464,7 @@ class Succession:
                                         "units": {u: round(n) for u, n in before[side].items()},
                                         "by_levy": {k: round(v) for k, v in m["by_levy"].items()},
                                         "too_poor_to_arm": round(m["too_poor_to_arm"]),
+                                        **({"gone_home": {k: round(v) for k, v in gone[side].items()}} if gone.get(side) else {}),
                                         "losses_by_settlement": recruitment.losses_by_settlement(m, before[side], army.units)}
                         m["contingents"] = [{**x, "men": x["men"] * (army.units.get(x["unit"], 0) / before[side][x["unit"]]
                                                                      if before[side].get(x["unit"]) else 0)} for x in m["contingents"]]
@@ -639,6 +659,35 @@ class Succession:
         rules, month = self.pack["rules"], (cal or {}).get("set_out_month")
         return self._host(self.name(q), culture, self.rows(base, year), "expedition",
                           lambda levy, row: share * campaign.field_share(rules, levy, month), self.commander(q), supply)
+
+    def forage(self, att, cal, pid, year, point, cause):
+        """An invader out longer than his food lasts lives off the country round
+        his landing. Where the settlement layer keeps stores, he takes them
+        from the named places within reach, and what they do not hold he goes
+        without: his supply is worked out again from what was really found.
+        Without such a layer the pack's monthly share stands."""
+        C = self.pack["rules"]["campaign"]
+        if not cal["days_short"] or point is None or not hasattr(self.settlements, "apply"):
+            return
+        near = [r for r in self.rows(pid, year) if not r.get("stand_in") and r.get("lon") is not None
+                and military_km(point, (r["lon"], r["lat"])) <= C["forage_km"]]
+        if not near:
+            return
+        asked = att.men * C["ration_kg"] * cal["days_short"]
+        held = {r["id"]: max(0.0, (r.get("store_kg") or 0) + (r.get("lord_store_kg") or 0)) for r in near}
+        total, taken = sum(held.values()), {}
+        for sid in sorted(held):                    # each place is asked in proportion to what it holds
+            want = asked * held[sid] / total if total else 0.0
+            if want >= 1:
+                got = self.settlements.apply({"kind": "forage", "settlement": sid, "kg": want, "cause": cause}) or {}
+                taken[sid] = got.get("taken_kg", 0.0)
+        found = min(1.0, sum(taken.values()) / asked) if asked else 0.0
+        rules = self.pack["rules"]
+        supply = max(rules["supply_floor"], 1 - C["supply_loss_per_day"] * cal["days_short"] * (1 - found))
+        cal.update({"foraged": {"asked_kg": round(asked), "taken_kg": round(sum(taken.values())), "found": round(found, 3),
+                                "from": {k: round(v) for k, v in taken.items() if v >= 1}},
+                    "attacker_supply": round(supply, 3)})
+        att.supply = supply
 
     def commander(self, q):
         prof = self.commanders.get(q)

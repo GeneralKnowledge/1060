@@ -134,3 +134,35 @@ def outcomes(pack: dict, groups: list, before: dict, after: dict, result: dict, 
                     "fled": round((g["men"] - lost) * a["scatter_if_routed"], 1) if routed else 0.0,
                     "morale_end": result["morale"][side], "routed": routed, "ground": ground})
     return out
+
+
+def go_home(pack: dict, army, days: float) -> dict:
+    """Men whose term of service is over drift home. A levy with `term_days`
+    loses a share of its men for every day the host has been out beyond it
+    (`rules.campaign.leave_per_day_over_term`); a levy without a term stays.
+    They are not casualties: nothing is written back to their settlements.
+    Applied to the same host again later, only the further loss is taken.
+    Returns men gone home by levy."""
+    m = getattr(army, "muster", None)
+    rate = (pack["rules"].get("campaign") or {}).get("leave_per_day_over_term")
+    if not m or not rate:
+        return {}
+    levies = {l["name"]: l for l in institution(pack, m["culture"])["levies"]}
+    kept = m.setdefault("kept", {})                  # share of each levy still with the host
+    gone: dict[str, float] = {}
+    for c in m["contingents"]:
+        term = levies[c["levy"]].get("term_days")
+        if term is None or days <= term:
+            continue
+        share = max(0.0, 1 - rate * (days - term))
+        left = c["men"] * (1 - share / kept.get(c["levy"], 1.0)) if kept.get(c["levy"], 1.0) > 0 else 0.0
+        if left <= 0:
+            continue
+        c["men"] -= left
+        army.units[c["unit"]] = max(0.0, army.units.get(c["unit"], 0.0) - left)
+        m["by_levy"][c["levy"]] = m["by_levy"].get(c["levy"], 0.0) - left
+        gone[c["levy"]] = gone.get(c["levy"], 0.0) + left
+    for name in gone:
+        kept[name] = max(0.0, 1 - rate * (days - levies[name]["term_days"]))
+    m["men"] = sum(army.units.values())
+    return gone

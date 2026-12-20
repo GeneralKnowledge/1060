@@ -33,5 +33,46 @@
   "games": 2000
  },
  "verdict": "PASSED predeclared rule: big teacher credited (pooled interval above 0, both seeds positive)",
- "caveat": "C1 vs original (secondary) still running; if C1 is weaker than the original, part of the margin reflects the control's own damage"
+ "caveat": "C1 vs original (secondary) still running; if C1 is weaker than the original, part of the margin reflects the control's own damage",
+ "c1_vs_original": {
+  "seeds": {
+   "400001": {
+    "elo_c1_vs_k0": -93.2,
+    "err": 19.43,
+    "ptnml_k0_side": [
+     31,
+     52,
+     186,
+     86,
+     145
+    ]
+   },
+   "400002": {
+    "elo_c1_vs_k0": -81.73,
+    "err": 19.36,
+    "ptnml_k0_side": [
+     40,
+     48,
+     184,
+     97,
+     131
+    ]
+   }
+  },
+  "pooled": {
+   "elo_c1_vs_k0": -87.4,
+   "err": 13.7,
+   "ptnml_k0_side": [
+    71,
+    100,
+    370,
+    183,
+    276
+   ]
+  },
+  "book": "/tmp/clw/book/UHO_distill_disjoint.epd",
+  "nodes": 20000,
+  "pairs_per_seed": 500,
+  "reading": "C1 (same procedure, teacher = original net own 5k-node search scores) is clearly weaker than the original. So D1 vs C1 (+114) overstates the teacher effect; the clean teacher-benefit estimate vs the original is D1 vs K0 = +54 +/- 13. The procedure with own-search labels costs ~87 Elo; cause not diagnosed (label conversion or target type)."
+ }
 }

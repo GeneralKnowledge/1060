@@ -233,7 +233,7 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
                                         if isinstance(x, SCALAR) or x is None})
     news = {wid: {"id": wid, "text": w["text"], "short": w.get("short", ""), "claims": w.get("claims", {}),
                   "status": w.get("status", ""), "record": w.get("record"),
-                  "rumour": (w.get("rumour") or {}).get("text", ""), "happened": fmt(w["unit"]),
+                  "rumour": (w.get("rumour") or {}).get("text", ""), "happened": fmt(w["unit"]), "unit": w["unit"],
                   "arrives": fmt(w["arrives"]), "channel": w.get("channel", "")}
             for wid, w in v.news.items()}
     roots = sorted({c for r in records for c in r["cause"] if c not in by})

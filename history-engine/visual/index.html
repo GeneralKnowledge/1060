@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The living village</title>
-<meta name="claude:search" content="An interactive top-down map of a small medieval village whose residents move between fields, houses, the church and the lord's demesne week by week, read from a running history simulation. Click any resident to inspect their state, memories, beliefs versus what really happened, relationships and decisions, and follow a chronicle whose every line traces back to a simulation record. A village life simulator viewer, like a colony sim inspector.">
+<meta name="claude:search" content="An illustrated, interactive map of a small medieval village whose residents go about their week as a running history simulation decides, with fenced household crofts, fields, church and common. Select any resident to see who they are, their life, what they believe against what really happened, and the consequences of their decisions; follow rumours through the population and read a chronicle whose every entry traces to simulation records. A village life simulator viewer, like a colony sim inspector.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Alegreya+Sans+SC:wght@700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#161a15;--panel:#1f251e;--line:#343d32;--ink:#ece6d6;--dim:#a9a693;--ochre:#e0a83e;--madder:#d0573f;--woad:#7fb0de;--moss:#8fb26b}
+:root{color-scheme:dark;--bg:#161a15;--panel:#1f251e;--line:#343d32;--ink:#ece6d6;--dim:#aaa794;--ochre:#e0a83e;--madder:#d0573f;--woad:#7fb0de;--moss:#8fb26b}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
@@ -17,63 +17,73 @@ button{background:#2b3329;border:1px solid var(--line);border-radius:8px;min-hei
 button:hover{border-color:var(--ochre)}
 button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ochre);outline-offset:2px}
 button[aria-pressed=true]{background:var(--ochre);color:#1b1a12;border-color:var(--ochre)}
-header{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:end;padding:14px max(2vw,16px) 10px;border-bottom:1px solid var(--line)}
-h1{font:700 clamp(26px,3.4vw,40px)/1.05 "Alegreya Sans SC",serif;margin:0;letter-spacing:.01em}
+header{display:flex;flex-wrap:wrap;gap:6px 26px;align-items:end;padding:10px max(1.5vw,16px) 8px;border-bottom:1px solid var(--line)}
+h1{font:700 clamp(24px,2.8vw,36px)/1.05 "Alegreya Sans SC",serif;margin:0}
 .when{font-size:20px;font-weight:700;color:var(--ochre)}
 .run{color:var(--dim);font-size:14px}
-.stats{display:flex;flex-wrap:wrap;gap:4px 22px;margin-left:auto}
-.stat b{display:block;font-size:24px;line-height:1.1}
+.stats{display:flex;flex-wrap:wrap;gap:2px 20px;margin-left:auto}
+.stat b{display:block;font-size:22px;line-height:1.1}
 .stat span{font-size:13px;color:var(--dim)}
-main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(320px,1fr);gap:0;min-height:calc(100% - 90px)}
+main{display:grid;grid-template-columns:minmax(0,7fr) minmax(330px,3fr);align-items:start}
 @media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}}
 #mapwrap{position:relative;border-right:1px solid var(--line)}
+#mapbox{position:relative}
 svg#map{display:block;width:100%;height:auto;background:#6d7f4a;touch-action:manipulation}
-.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(2vw,16px)}
+#legend{position:absolute;left:10px;top:10px;background:#161a15e8;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px;max-width:min(330px,70%);display:none}
+#legend .sw{display:inline-block;width:12px;height:12px;border-radius:6px;margin-right:6px;vertical-align:-1px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(1.5vw,16px)}
 .controls input[type=range]{flex:1 1 200px;accent-color:var(--ochre);min-height:40px}
 .controls select{background:#2b3329;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 8px}
-.note{font-size:13px;color:var(--dim);padding:0 max(2vw,16px) 12px}
-aside{display:flex;flex-direction:column;max-height:100%}
-.card{padding:14px 18px;border-bottom:1px solid var(--line)}
-.pname{font-size:26px;font-weight:800;line-height:1.1;margin:0}
+.note{font-size:13px;color:var(--dim);padding:0 max(1.5vw,16px) 12px;max-width:110ch}
+aside{display:flex;flex-direction:column}
+.card{padding:12px 16px;border-bottom:1px solid var(--line)}
+.pname{font-size:25px;font-weight:800;line-height:1.1;margin:0}
 .psub{color:var(--dim)}
-.doing{margin-top:6px;font-size:17px}
+.doing{margin-top:6px;font-size:16px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .tabs button{min-height:36px}
-.pane{padding:8px 18px 16px;overflow:auto;max-height:46vh}
+.pane{padding:6px 16px 14px;overflow:auto;max-height:52vh}
 @media(max-width:980px){.pane{max-height:none}}
 h3{font-size:14px;color:var(--dim);margin:14px 0 4px;font-weight:700}
 .row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:14px}
 .bar{height:8px;background:#2e352c;border-radius:4px;position:relative;overflow:hidden}
 .bar i{position:absolute;top:0;bottom:0;left:0;background:var(--moss);border-radius:4px}
-.bar.mid i{left:50%}
 .bar.neg i{background:var(--madder)}
-.item{padding:8px 0;border-top:1px solid #2a3128;font-size:15px}
+.item{padding:7px 0;border-top:1px solid #2a3128;font-size:15px}
 .item:first-child{border-top:0}
 .tag{display:inline-block;font-size:13px;padding:0 7px;border-radius:9px;background:#2e352c;color:var(--dim);margin-right:4px}
 .tag.bad{background:#4a2620;color:#f2b9a9}.tag.good{background:#263a24;color:#bfe0a4}.tag.blue{background:#1f3347;color:#bcd8f2}
 .src{font-size:13px;color:var(--dim)}
-a.rec,button.rec{color:var(--woad);background:none;border:0;padding:0;min-height:0;text-decoration:underline;cursor:pointer;font-size:13px}
-.truth{border-left:3px solid var(--woad);padding-left:10px;margin:6px 0}
-.chron{border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0;flex:1}
-.chron .head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:12px 18px 6px}
+button.rec{color:var(--woad);background:none;border:0;padding:0;min-height:0;text-decoration:underline;cursor:pointer;font-size:inherit;text-align:left}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid #2a3128;font-size:14px}
+.vs>div{padding:6px 8px;border-radius:8px;background:#232a22}
+.vs .real{border-left:3px solid var(--woad)}
+.vs .wrong{border-left:3px solid var(--madder)}
+.vs .ok{border-left:3px solid var(--moss)}
+.vs .none{border-left:3px solid #555}
+.vs b{display:block;font-size:12px;color:var(--dim)}
+.spread{display:flex;height:14px;border-radius:4px;overflow:hidden;background:#2e352c}
+.spread i{display:block;height:100%}
+.chron{border-top:1px solid var(--line);display:flex;flex-direction:column}
+.chron .head{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 16px 4px}
 .chron h2{font-size:18px;margin:0 auto 0 0}
-.chron .list{overflow:auto;padding:0 18px 18px;max-height:40vh}
+.chron .list{overflow:auto;padding:0 16px 16px;max-height:44vh}
 @media(max-width:980px){.chron .list{max-height:none}}
 .mon{font-weight:800;color:var(--ochre);margin:12px 0 2px}
 .ev{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px solid #2a3128;border-radius:0;padding:7px 0;min-height:0;font-size:15px}
 .ev:hover{background:#252c23}
 .ev.sel{background:#2d2a1c}
+.ev .hl{font-weight:800;display:block}
 .k{font-size:12px;font-weight:700;margin-right:6px;padding:0 6px;border-radius:7px;background:#2e352c;color:var(--dim)}
-.k.world{background:#1f3347;color:#bcd8f2}.k.death{background:#4a2620;color:#f2b9a9}
-dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;max-width:min(720px,94vw);width:100%;padding:0}
+.k.world{background:#1f3347;color:#bcd8f2}.k.death{background:#4a2620;color:#f2b9a9}.k.story{background:#3b3216;color:#f0d699}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;max-width:min(760px,94vw);width:100%;padding:0}
 dialog::backdrop{background:#000a}
 dialog .in{padding:18px 20px;max-height:80vh;overflow:auto}
 dialog h2{margin:0 0 4px;font-size:20px;line-height:1.25}
-.chain{border-left:2px solid var(--line);margin-left:6px;padding-left:12px}
-.empty{color:var(--dim);font-size:15px;padding:8px 0}
+.chain{border-left:2px solid var(--line);padding-left:12px;font-size:14px}
+.empty{color:var(--dim);font-size:15px;padding:6px 0}
 .svgt{font-family:"Alegreya Sans",sans-serif;pointer-events:none}
-.person{cursor:pointer}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.person,.croft{cursor:pointer}
 </style>
 </head>
 <body>
@@ -87,23 +97,27 @@ dialog h2{margin:0 0 4px;font-size:20px;line-height:1.25}
 </header>
 <main>
   <section id="mapwrap">
-    <svg id="map" viewBox="0 0 1200 760" role="img" aria-label="Map of the village; residents are drawn where the simulation put them this week"></svg>
+    <div id="mapbox">
+      <svg id="map" viewBox="0 0 1200 760" role="img" aria-label="Map of the village; residents are drawn at the place the simulation put them this week"></svg>
+      <div id="legend"></div>
+    </div>
     <div class="controls">
       <button id="play" aria-label="Play">Play</button>
       <button id="back" aria-label="Previous week">◀ Week</button>
       <button id="fwd" aria-label="Next week">Week ▶</button>
       <input id="scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Week of the window">
       <select id="speed" aria-label="Speed"><option value="0.5">Slow</option><option value="1" selected>Normal</option><option value="2.5">Fast</option></select>
+      <button id="follow" aria-pressed="false">Follow selected</button>
     </div>
-    <p class="note" id="mapnote">Which place each resident is at in each week, and what they are doing there, is the engine's own weekly work loop (4 weeks of 6 working days a month). Where a figure stands inside a place is laid out for display. River, woodland, roads and the neighbouring places are drawn scenery: the engine has no woodland, market or travel yet, and the neighbours are Domesday 1086 places at their real bearing and distance, not simulated.</p>
+    <p class="note">Simulated, drawn from the engine: residents, households and their crofts, land strips (width by acres), the demesne, common, smithy, church, mill, who is where each week (4 weeks of 6 working days a month), deaths, wounds, worn tools and food stores. Scenery, drawn but not simulated: the river, woodland and roads, the season's colours, and the neighbouring places (Domesday 1086 places at their real bearing and distance). Where a figure stands inside a place is laid out by the viewer.</p>
   </section>
   <aside>
-    <div class="card" id="pcard"><p class="empty">Select a resident on the map.</p></div>
+    <div class="card" id="pcard"><p class="empty">Select a resident or a household on the map.</p></div>
     <div class="pane" id="pane"></div>
     <div class="chron">
       <div class="head">
         <h2>Village chronicle</h2>
-        <button id="f-sel" aria-pressed="false">Selected person only</button>
+        <button id="f-sel" aria-pressed="false">Selected only</button>
         <button id="f-every" aria-pressed="false">Everyday talk</button>
       </div>
       <div class="list" id="chron"></div>

@@ -690,6 +690,86 @@ any = []
 # ---------------------------------------------------------------- acceptance scenarios
 # A scenario can happen to an NPC with no player only if every capability it needs is at least "causal".
 # These are not scripted stories: the check asks only whether the world could produce them, and names the gaps.
+# ---------------------------------------------------------------- 13. rank and rule (emperor-and-beggar test)
+# Power as capabilities: what holding land, stores, an office or followers lets someone decide. Each rank is the same
+# kind of person; these are the decisions a shortage asks of the ranks above the household. Most have no pack action
+# yet, so they read MISSING until the village and regional threads build them (docs/people_capabilities.md, section 9).
+[[capability]]
+id = "ruler_policy"
+area = "Rank and rule"
+name = "A ruler answers a shortage: relief, tax remission, requisition, an export ban, or nothing"
+expect = "rare"
+any = [{ action = "^(order_relief|remit_tax|requisition|ban_export|open_granary|ignore_reports)$" }]
+
+[[capability]]
+id = "official_report"
+area = "Rank and rule"
+name = "An official reports local conditions upward, or conceals them"
+expect = "rare"
+any = [{ action = "^(report_up|send_report|conceal_report|understate_report)$" }]
+
+[[capability]]
+id = "order_resolved"
+area = "Rank and rule"
+name = "Someone given an order decides whether to carry it out"
+expect = "occasional"
+any = [{ action = "^(answer_summons|pay_substitute|hide_from_summons|obey_order|refuse_order|delay_order)$" }]
+
+[[capability]]
+id = "commander_supply"
+area = "Rank and rule"
+name = "A commander feeds his men: buys, requisitions, forages or lets them go"
+any = [{ action = "^(buy_supplies|requisition_grain|forage_army|disband)$" }]
+
+[[capability]]
+id = "lord_surplus"
+area = "Rank and rule"
+name = "A lord decides what the manor's surplus does in a hard year: sell, hoard, lend, remit rent"
+any = [{ action = "^(sell_demesne_grain|hoard_grain|lend_to_tenants|remit_render|press_for_render)$" }]
+
+[[capability]]
+id = "mill_terms"
+area = "Rank and rule"
+name = "A miller sets the terms of the mill in a hard year: toll, credit, or closing"
+any = [{ action = "^(raise_toll|grind_on_credit|close_mill)$" }]
+
+[[capability]]
+id = "landless_life"
+area = "Rank and rule"
+name = "Live with no household: beg, seek alms, wander"
+any = [{ action = "^(beg|seek_alms|wander)$" }, { text = "(begs at|wanders the roads)" }]
+
+# ---------------------------------------------------------------- added for the Village Completeness Pass (2026-12-20)
+[[capability]]
+id = "self_taught"
+area = "Carried know-how"
+name = "Work out a lost technique without a teacher, slowly, from a working example or by trial"
+any = [{ action = "^(work_it_out|teach_self|study_example)$" }, { text = "works out how" }]
+
+[[capability]]
+id = "newcomer_accepted"
+area = "Community life"
+name = "A newcomer becomes an accepted, trusted resident"
+any = [{ action = "^(welcome_newcomer|vouch_for)$" }, { text = "(no longer a stranger|counted among the village)" }]
+
+[[capability]]
+id = "rise_in_station"
+area = "Pursue status and power"
+name = "A household grows wealthy and is treated differently for it"
+any = [{ action = "^(buy_land|take_on_servant|build_hall)$" }, { text = "(rises in the world|counted among the better)" }]
+
+[[capability]]
+id = "lose_land"
+area = "Pursue status and power"
+name = "A family loses its land"
+any = [{ situation = "^dispossessed$" }, { text = "loses (his|her|their) (land|holding)" }]
+
+[[capability]]
+id = "building_changes"
+area = "Community life"
+name = "A building changes owner or purpose"
+any = [{ action = "^(take_over_building|convert_building)$" }, { text = "(mill|house|croft|barn|smithy) (passes to|is given to|stands empty|is turned into)" }]
+
 [[scenario]]
 id = "second_son"
 name = "The second son who kills his brother over the inheritance, flees to the forest and robs to eat"
@@ -890,3 +970,80 @@ id = "theft_needs_knowledge"
 name = "A person visits a household and learns where the stores are, versus the visit never happens"
 how = "spec"
 needs = "a visit or work record that gives knowledge of a store, which the theft then cites as its cause"
+
+[[scenario]]
+id = "emperor_and_beggar"
+name = "A severe grain shortage felt by every rank, from the ruler to a beggar, with nothing scripted after the weather"
+needs = ["ruler_policy", "official_report", "order_resolved", "commander_supply", "merchant", "lord_surplus", "mill_terms", "landless_life", "petition", "go_hungry", "beg_borrow_barter", "famine_epidemic", "hear_news", "misinterpret"]
+
+# Village Completeness Pass acceptance (100-150 people, 30 years): 14 scenarios, intention to continuation
+
+[[scenario]]
+id = "vcp_child_trade"
+name = "A child learns a trade"
+needs = ["apprentice", "learn_technique", "practise_skill", "independent_practice"]
+
+[[scenario]]
+id = "vcp_knowledge_lost"
+name = "A skilled worker dies and their knowledge is lost"
+needs = ["craft", "carry_technique", "lose_technique", "bereavement"]
+
+[[scenario]]
+id = "vcp_self_taught"
+name = "Someone learns the missing skill on their own"
+needs = ["lose_technique", "self_taught", "practise_skill", "independent_practice"]
+
+[[scenario]]
+id = "vcp_gathering"
+name = "A poor household survives by gathering and fishing"
+needs = ["go_hungry", "forage", "fish", "gather_fuel", "hunt"]
+
+[[scenario]]
+id = "vcp_merchant"
+name = "A merchant arrives and changes the local economy"
+needs = ["merchant", "market", "make_sell", "visit"]
+
+[[scenario]]
+id = "vcp_livestock_theft"
+name = "Livestock is stolen for profit"
+needs = ["livestock_theft", "theft_gain", "investigate_punish"]
+
+[[scenario]]
+id = "vcp_feud"
+name = "A feud grows out of a dispute"
+needs = ["fight_insult", "friends_enemies", "feud_revenge", "court"]
+
+[[scenario]]
+id = "vcp_newcomer"
+name = "A newcomer becomes a respected resident"
+needs = ["newcomer_accepted", "reputation", "trustworthiness", "renown"]
+
+[[scenario]]
+id = "vcp_wealth"
+name = "A household grows wealthy and changes its social position"
+needs = ["make_sell", "acquire_land", "rise_in_station", "renown"]
+
+[[scenario]]
+id = "vcp_land_lost"
+name = "A family loses its land"
+needs = ["fall_into_debt", "lose_land", "seek_work_away"]
+
+[[scenario]]
+id = "vcp_new_life"
+name = "Someone leaves and makes a new life elsewhere"
+needs = ["seek_work_away", "run_away", "acquire_land", "recognised"]
+
+[[scenario]]
+id = "vcp_shortage"
+name = "A shortage hits rich and poor households differently"
+needs = ["go_hungry", "famine_epidemic", "beg_borrow_barter", "market"]
+
+[[scenario]]
+id = "vcp_building"
+name = "A building changes owner or purpose"
+needs = ["building_changes", "inheritance_dispute", "acquire_land"]
+
+[[scenario]]
+id = "vcp_institution"
+name = "An institution develops collective power"
+needs = ["guild", "petition", "rebel", "office"]

@@ -366,6 +366,8 @@ class Probe:
         self.enemies, self.bonds = set(), set()
         self.tech = {}                                            # year -> {technique: [holders present]}
         self.offer = Counter()                                    # (situation, action) -> times offered
+        self.rank_sits = defaultdict(Counter)                     # rank -> situation -> times offered
+        self.rank_acts = defaultdict(set)                         # rank -> actions ever offered
         self.offer_people = defaultdict(set)                      # (situation, action) -> people offered it                   # ever: rivalry 0.4+ / affection 0.5+ or married
         self.choices = []                                         # (situation, action, actor standing)
         self.truth_reads = Counter()                              # (path, phase): another person's secret read
@@ -516,7 +518,10 @@ class Probe:
         def resolve_(v, sit, u):
             probe.decisions += 1
             probe.cf_by_sit[sit.sid] += 1
+            rk = _rank(v, sit.actor)
+            probe.rank_sits[rk][sit.sid] += 1
             for o in sit.options:
+                probe.rank_acts[rk].add(o["id"])
                 probe.offer[(sit.sid, o["id"])] += 1
                 probe.offer_people[(sit.sid, o["id"])].add(sit.actor.id)
             if probe.cf_every and (probe.cf_by_sit[sit.sid] <= probe.cf_floor or probe.decisions % probe.cf_every == 0):
@@ -1344,6 +1349,13 @@ def person_years(v):
     return tot / 12
 
 
+def _rank(v, p) -> str:
+    """Who someone is in the village's order: the manor's lord, a landless person, or their occupation."""
+    if v.state.get("lord") == p.id:
+        return "manor lord"
+    return p.occupation or "none"
+
+
 def run_one(args):
     scenario, seed, end, offline, cf_every, busy_rule = args[:6]
     cf_floor = args[6] if len(args) > 6 else T["cf_floor"]
@@ -1408,6 +1420,8 @@ def run_one(args):
         "debts": debt_causes(v),
         "capabilities": capabilities(v, load_capabilities(), probe=probe),
         "society": society(v, probe),
+        "ranks": {r: {"offers": sum(c.values()), "situations": dict(c), "actions": sorted(probe.rank_acts[r])}
+                  for r, c in probe.rank_sits.items()},
         "interactions": interactions(v, load_capabilities(part="interaction"), probe),
         "knowledge": knowledge(v, probe),
         "causes": causes_typed(v),
@@ -2089,6 +2103,25 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
             row(f"society:{k}", "society", "society", st,
                 f"{got} of {n} ({100 * got / n:.0f}%) {label}; of the {n - got} without it, {sh} were observed under 20 years",
                 SOCIETY_UNMEASURABLE.get(k, ""), rate=round(got / n, 3))
+    # decision space by rank: power should widen what someone can decide, not narrow it
+    rk_s, rk_a, rk_n = defaultdict(set), defaultdict(set), Counter()
+    for r in runs:
+        for k, x in (r.get("ranks") or {}).items():
+            rk_s[k].update(x["situations"])
+            rk_a[k].update(x["actions"])
+            rk_n[k] += x["offers"]
+    if rk_s:
+        order = sorted(rk_s, key=lambda k: (-len(rk_s[k]), k))
+        row("society:decision_space", "society", "society", "INFO",
+            "; ".join(f"{k} {len(rk_s[k])} situations/{len(rk_a[k])} actions ({rk_n[k]} offers)" for k in order),
+            "kinds of situation and of action ever offered, by rank (manor lord, else occupation)")
+        lord = len(rk_s.get("manor lord", ()))
+        common = [len(rk_s[k]) for k in rk_s if k not in ("manor lord", "thegn", "priest", "child", "none")]
+        if lord and common:
+            med = statistics.median(common)
+            row("society:power_widens_choice", "society", "society", "WARN" if lord < med else "PASS",
+                f"the manor lord was offered {lord} kinds of situation; the median commoner rank {med:g}",
+                "power as capabilities: holding land, stores and an office should add decisions (emperor-and-beggar test)")
     # interactions between capabilities
     idefs = {d["id"]: d for d in load_capabilities(part="interaction")} if runs and "interactions" in runs[0] else {}
     for k, d in idefs.items():

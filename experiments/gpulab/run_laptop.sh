@@ -130,6 +130,28 @@ if [ -f "$PK_JSON" ] && [ -f "$CHESSLAB/nnuec/deploy.py" ]; then
 else
   log "packed-row runs skipped (no packed_sets.json or chess lab without nnuec/deploy.py)"
 fi
+# self-play (R3): CPU baseline on this laptop first (short: ~10 s per thread count, nothing else running),
+# then the GPU, cohorts 1 and 2, with in-run CPU re-checks; record_hash must equal the CPU's (Gate A)
+if [ ! -f "$OUT/STATUS" ]; then
+  gcc -O3 -march=native -pthread -o "$OUT/sp_cpu" "$HERE/pascal/selfplay.c" -lm
+  gcc -O3 -march=native -pthread -I"$LLMASM/pascal" -DSP_GPU -o "$OUT/sp_gpu" "$HERE/pascal/selfplay.c" -lm
+  SPG="1 4 16 64 256 1024"; NC=$(nproc); [ "$NC" -gt 4 ] && NC=4
+  log "self-play CPU baseline (threads 1 and $NC)"
+  : > "$OUT/selfplay_cpu_laptop.jsonl"
+  for t in 1 $NC; do
+    [ -f "$OUT/STATUS" ] && break
+    THREADS=$t STEPS=200 timeout 300 "$OUT/sp_cpu" "$OUT/in/real.gnue" -- $SPG >> "$OUT/selfplay_cpu_laptop.jsonl" & echo $! > "$JOB_PID_FILE"
+    wait "$(cat "$JOB_PID_FILE")" || { RC=$?; log "sp_cpu exit $RC"; }; rm -f "$JOB_PID_FILE"
+  done
+  : > "$OUT/selfplay_gpu.jsonl"
+  for c in 1 2; do
+    [ -f "$OUT/STATUS" ] && break
+    log "self-play GPU, cohorts $c"
+    COHORTS=$c GEN_THREADS=$NC SP_VERIFY=8 STEPS=200 NVP_WAIT_US=0 timeout 600 "$OUT/sp_gpu" "$OUT/in/real.gnue" \
+      "$HERE/pascal/nnue_kernels.cubin" -- $SPG >> "$OUT/selfplay_gpu.jsonl" & echo $! > "$JOB_PID_FILE"
+    wait "$(cat "$JOB_PID_FILE")" || { RC=$?; log "sp_gpu exit $RC"; }; rm -f "$JOB_PID_FILE"
+  done
+fi
 cleanup
 journalctl -k --since "@$START" --no-pager 2>/dev/null | grep -i xid | tee -a "$OUT/run.log" || true
 [ -f "$OUT/STATUS" ] || echo "FINISHED rc=$RC (non-zero = kernel error or output mismatches)" > "$OUT/STATUS"
@@ -140,6 +162,8 @@ python3 "$HERE/compare.py" --cpu "$HERE/results/cpu_cloud4.json" --pascal "$OUT/
   --packed "$OUT"/nnue_pascal_pk-*.json \
   --search "$HERE/results/search_probe_cloudcpu.json" --tables "$HERE/results/poker_tables_cloudcpu.json" \
   --md "$OUT/REPORT.md" > "$OUT/compare.json" || true
+python3 "$HERE/selfplay_compare.py" --cpu "$OUT/selfplay_cpu_laptop.jsonl" --label "GTX 1060" --gpu "$OUT/selfplay_gpu.jsonl" \
+  --md "$OUT/SELFPLAY.md" 2> "$OUT/selfplay_gates.json" >/dev/null && cat "$OUT/SELFPLAY.md" >> "$OUT/REPORT.md" || true
 { echo; echo "## Provenance"; echo; sed 's/^/    /' "$OUT/PROVENANCE"; } >> "$OUT/REPORT.md"
 cat "$OUT/REPORT.md"
 log "done: $OUT (send REPORT.md, nnue_pascal_*.json, STATUS, temps.log tail)"

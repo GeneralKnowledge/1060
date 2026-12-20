@@ -444,6 +444,12 @@ class Succession:
                     km = self.distance(base, pid)
                     supply = max(rules["supply_floor"], 1 - rules["supply_loss"] * km / rules["supply_km"])
                 att = self.raise_expedition(base, pid, q, year, c, rng, supply, cal)
+                if cal:
+                    self.forage(att, cal, pid, year, point, war)
+                gone = {}
+                if cal:                                 # men whose term is over have drifted home before the fight
+                    gone = {"attacker": recruitment.go_home(self.pack, att, cal["attacker_days_in_field"]),
+                            "defender": recruitment.go_home(self.pack, home[1], cal["defender_days_in_field"])}
                 terrain, ground = self.battle_ground(place, pid, home[1], att, rng)
                 before = {"attacker": dict(att.units), "defender": dict(home[1].units)}
                 result = military.fight(self.pack, att, home[1], terrain, rng)
@@ -458,6 +464,7 @@ class Succession:
                                         "units": {u: round(n) for u, n in before[side].items()},
                                         "by_levy": {k: round(v) for k, v in m["by_levy"].items()},
                                         "too_poor_to_arm": round(m["too_poor_to_arm"]),
+                                        **({"gone_home": {k: round(v) for k, v in gone[side].items()}} if gone.get(side) else {}),
                                         "losses_by_settlement": recruitment.losses_by_settlement(m, before[side], army.units)}
                         m["contingents"] = [{**x, "men": x["men"] * (army.units.get(x["unit"], 0) / before[side][x["unit"]]
                                                                      if before[side].get(x["unit"]) else 0)} for x in m["contingents"]]
@@ -635,9 +642,13 @@ class Succession:
             return campaign.field_share(rules, levy, month)
 
         def factors(levy, row):
-            if "expedition" in levy["service"]:           # owed service: the realm's, as far as it can concentrate
-                return turnout * readiness * campaign.field_share(rules, levy, month)
-            # a local levy defends its own district: only the settlements near the fighting come
+            if "expedition" in levy["service"]:
+                if cal is None:                           # no calendar: owed service is the realm's, as far as it can concentrate
+                    return turnout * readiness
+                if levy.get("kept"):                      # kept men are with their lord and march the day he does
+                    return turnout
+                # owed service has to be summoned and walk in like any other: a commander who marches at once leaves the far shires behind
+            # a local levy likewise: only the settlements the summons reaches in time, along the march
             if row.get("stand_in") or point is None or row.get("lon") is None:
                 return turnout * season(levy) * min(1.0, (math.pi * reach ** 2 + 2 * reach * march) / max(math.pi * radius ** 2, 1e-9))
             return turnout * season(levy) if km_to_march((row["lon"], row["lat"]), start, point) <= reach else 0.0
@@ -652,6 +663,35 @@ class Succession:
         rules, month = self.pack["rules"], (cal or {}).get("set_out_month")
         return self._host(self.name(q), culture, self.rows(base, year), "expedition",
                           lambda levy, row: share * campaign.field_share(rules, levy, month), self.commander(q), supply)
+
+    def forage(self, att, cal, pid, year, point, cause):
+        """An invader out longer than his food lasts lives off the country round
+        his landing. Where the settlement layer keeps stores, he takes them
+        from the named places within reach, and what they do not hold he goes
+        without: his supply is worked out again from what was really found.
+        Without such a layer the pack's monthly share stands."""
+        C = self.pack["rules"]["campaign"]
+        if not cal["days_short"] or point is None or not hasattr(self.settlements, "apply"):
+            return
+        near = [r for r in self.rows(pid, year) if not r.get("stand_in") and r.get("lon") is not None
+                and military_km(point, (r["lon"], r["lat"])) <= C["forage_km"]]
+        if not near:
+            return
+        asked = att.men * C["ration_kg"] * cal["days_short"]
+        held = {r["id"]: max(0.0, (r.get("store_kg") or 0) + (r.get("lord_store_kg") or 0)) for r in near}
+        total, taken = sum(held.values()), {}
+        for sid in sorted(held):                    # each place is asked in proportion to what it holds
+            want = asked * held[sid] / total if total else 0.0
+            if want >= 1:
+                got = self.settlements.apply({"kind": "forage", "settlement": sid, "kg": want, "cause": cause}) or {}
+                taken[sid] = got.get("taken_kg", (got.get("effect") or {}).get("taken_kg", 0.0))
+        found = min(1.0, sum(taken.values()) / asked) if asked else 0.0
+        rules = self.pack["rules"]
+        supply = max(rules["supply_floor"], 1 - C["supply_loss_per_day"] * cal["days_short"] * (1 - found))
+        cal.update({"foraged": {"asked_kg": round(asked), "taken_kg": round(sum(taken.values())), "found": round(found, 3),
+                                "from": {k: round(v) for k, v in taken.items() if v >= 1}},
+                    "attacker_supply": round(supply, 3)})
+        att.supply = supply
 
     def commander(self, q):
         prof = self.commanders.get(q)

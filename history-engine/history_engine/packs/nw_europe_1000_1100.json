@@ -123,7 +123,10 @@
     0.2,
     0.1,
     0.0
-   ]
+   ],
+   "leave_per_day_over_term": 0.05,
+   "ration_kg": 1.0,
+   "forage_km": 30
   }
  },
  "units": {
@@ -554,7 +557,8 @@
       "heavy_infantry",
       "armoured_levy"
      ],
-     "note": "Housecarls kept by the king and earls. Estimates of their number run to a few thousand; the rate is inferred to give that order."
+     "note": "Housecarls kept by the king and earls. Estimates of their number run to a few thousand; the rate is inferred to give that order.",
+     "kept": true
     },
     {
      "name": "five-hide service",
@@ -572,7 +576,9 @@
       "armoured_levy",
       "levy_infantry"
      ],
-     "note": "Domesday for Berkshire records one soldier from every five hides, the hides paying for him. Hides are converted at about a pound of annual value each, a common rule of thumb. These were landed men serving for two months, not professionals, so they are rated as armoured part-time soldiers."
+     "note": "Domesday for Berkshire records one soldier from every five hides, the hides paying for him. Hides are converted at about a pound of annual value each, a common rule of thumb. These were landed men serving for two months, not professionals, so they are rated as armoured part-time soldiers.",
+     "term_days": 60,
+     "term_note": "Term: the Berkshire custom gives two months' service."
     },
     {
      "name": "general levy",
@@ -593,7 +599,9 @@
       "levy_infantry"
      ],
      "bow_share": 0.08,
-     "note": "Free men's duty to defend their own district. The rate is a guess; few archers are attested."
+     "note": "Free men's duty to defend their own district. The rate is a guess; few archers are attested.",
+     "term_days": 60,
+     "term_note": "Term taken to be the same two months as the landed service; inferred."
     }
    ]
   },
@@ -616,7 +624,9 @@
       "heavy_cavalry",
       "heavy_infantry"
      ],
-     "note": "Household and enfeoffed knights maintained from land. The value behind one knight is inferred from later knights' fees, scaled down for the 11th century."
+     "note": "Household and enfeoffed knights maintained from land. The value behind one knight is inferred from later knights' fees, scaled down for the 11th century.",
+     "term_days": 40,
+     "term_note": "Term: the customary forty days, attested later than this period; inferred here."
     },
     {
      "name": "household foot",
@@ -634,7 +644,8 @@
       "armoured_levy",
       "levy_infantry"
      ],
-     "note": "Mailed foot maintained by lords alongside their knights; rated as armoured part-time soldiers."
+     "note": "Mailed foot maintained by lords alongside their knights; rated as armoured part-time soldiers.",
+     "kept": true
     },
     {
      "name": "foot and archers",
@@ -656,7 +667,9 @@
       "levy_infantry"
      ],
      "bow_share": 0.5,
-     "note": "Hired and levied foot; archers are prominent in accounts of the 1066 army."
+     "note": "Hired and levied foot; archers are prominent in accounts of the 1066 army.",
+     "term_days": 40,
+     "term_note": "Term taken to be the same forty days; inferred."
     }
    ]
   },
@@ -679,7 +692,8 @@
       "heavy_infantry",
       "levy_infantry"
      ],
-     "note": "The king's and magnates' retainers."
+     "note": "The king's and magnates' retainers.",
+     "kept": true
     },
     {
      "name": "ship levy",
@@ -724,7 +738,8 @@
       "armoured_levy",
       "levy_infantry"
      ],
-     "note": "Used where no institution is described."
+     "note": "Used where no institution is described.",
+     "kept": true
     },
     {
      "name": "levy",

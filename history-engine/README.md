@@ -437,8 +437,20 @@ arrives whole and unhurried at each landing (26,000 men against 9,600), the
 two invasions never overlap in time, a levy can be kept out without limit,
 and the defender never chooses to come quickly with only part of his host.
 
-Not built: two invasions on one calendar (a host caught far away by a second
-landing), a term of service after which levies go home, the choice between
+**One calendar for the year.** Invasions of one realm in one year are now
+ordered by the day they land. A host already in the field does not gather
+again, can only turn to a new landing once it is free and has heard of it,
+and its days in the field keep counting, while the later invader waits
+ashore. On the same stand-in 1066 case this gives Harold 195, William 4,
+Edgar 1: the English host reaches the second fight after about 51 days out
+(supply 0.92) but still 25,000 strong.
+
+**On real Domesday rows** (routes branch, 12,047 places, 200 seeds, before the
+shared calendar): levies beside the battle only, William 107 / Harold 93;
+levies along the march, Harold 113 / William 87; with the calendar, Harold
+158 / William 42, Harold's host 11,662 against William's 9,145.
+
+Not built: a term of service after which levies go home, the choice between
 marching at once with household troops and waiting for the levy, weather on
 individual days, foraging that strips named settlements, sieges, ships.
 

@@ -304,7 +304,7 @@ def test_better_armour_for_the_levy_changes_who_holds_the_realm(tmp_path):
         path.write_text(json.dumps(pack))
         n = 0
         for seed in range(60):
-            s = Succession(people(), PRESS, ["alba"], seed, {"strength": "units", "pack": str(path), "recruit": "shares"},
+            s = Succession(people(), PRESS, ["alba"], seed, {"strength": "units", "pack": str(path), "recruit": "shares", "calendar": False},
                            travel=Travel(Shore(), w), geography=one_biome("downland", "steep"))
             s.population = lambda pid, year: (280000 if pid == "cora" else 600000, "generated")    # evenly matched armies
             res = run(anchors, w, [Intervention("1", 1030, "kill_person", "Q3")], sim=s)

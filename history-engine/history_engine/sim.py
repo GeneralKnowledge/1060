@@ -383,6 +383,15 @@ class Succession:
         acc = self._seat(pid, chosen, year, [claims[chosen], cause], "is chosen to rule")
         rivals = [q for q in pressing if self.truce.get((q, pid), 0) <= year]
         rng.shuffle(rivals)
+        # one calendar for the year: each invader's day of setting out, and the invasions in the order they land
+        days, host_since, host_free = {}, None, None
+        if P["strength"] == "units" and self.travel and self.pack["rules"].get("campaign") and P["calendar"]:
+            lands = {}
+            for q in rivals:
+                days[q] = campaign.set_out(self.pack["rules"], rng)
+                j = self.travel.invasion(cands[q]["base"], pid, year=year, month=campaign.month_of(days[q])) if cands[q]["base"] in res.alive else None
+                lands[q] = days[q] + ((j or {}).get("days") or 0)
+            rivals.sort(key=lambda q: lands[q])
         fought, last_war = 0, None
         worn = 1.0                       # what earlier battles this year have left of the defending host's condition
         host_at = None                   # where the defending host stands after its last battle this year
@@ -417,9 +426,13 @@ class Succession:
                 rules = self.pack["rules"]
                 # the calendar: when the invader sets out, how long news, gathering and the march take
                 cal = None
-                if self.travel and rules.get("campaign") and P["calendar"]:
-                    month = rng.choice(rules["campaign"]["months"])
-                    cal = campaign.plan(rules, self.travel, base, pid, year, month, host_at or pid, self.commander(holder)["boldness"])
+                if q in days:
+                    if home is None or self.king[pid] != home[0]:          # a new host, not yet gathered
+                        host_since, host_free, host_at = None, None, None
+                    cal = campaign.plan(rules, self.travel, base, pid, year, campaign.month_of(days[q]), host_at or pid,
+                                        self.commander(holder)["boldness"], days[q], host_since, host_free)
+                    if cal:
+                        host_since, host_free = cal["host_since_day"], cal["battle_day"]
                 place, point = self.meeting_place(base, pid, cal["set_out_month"] if cal else None)
                 if home is None or self.king[pid] != home[0]:
                     home, worn = [holder, self.raise_home(pid, year, holder, hold, rng, point, cal)], 1.0

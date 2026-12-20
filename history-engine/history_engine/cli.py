@@ -277,6 +277,13 @@ def cmd_selfrun(a):
                 print(f"  foraged ({len(fo)} battles with foraging, medians): asked {med2([f['asked_kg'] for f in fo]):,.0f} kg, "
                       f"taken {med2([f['taken_kg'] for f in fo]):,.0f} kg, found {med2([f['found'] for f in fo]):.2f}, "
                       f"places {med2([len(f.get('from', {})) for f in fo]):g}")
+            bl: dict = {}
+            for b in battles:
+                for lv, n in ((b.get("raised") or {}).get("defender", {}).get("by_levy") or {}).items():
+                    bl.setdefault(lv, []).append(n)
+            if bl:
+                print(f"  defender by levy (medians over battles that raised it): "
+                      f"{ {k: round(med2(v)) for k, v in sorted(bl.items())} }")
             for side in ("attacker", "defender"):
                 gh = [sum(b["raised"][side]["gone_home"].values()) for b in battles
                       if (b.get("raised") or {}).get(side, {}).get("gone_home")]

@@ -141,6 +141,7 @@ class Household:
     store_kg: float = 0.0
     goods_kg: float = 0.0              # surplus sold into coin, animals and goods (grain equivalent)
     workers: float | None = None       # full field workers; None = members x worker_share
+    reported: float | None = None      # this year's work_done (full-worker equivalents on its own land); used once
     crew: list | None = None           # [{person, capacity, away_months}] from the village; replaces the head count
     labour0: float | None = None       # own sown-acre capacity at the first harvest (sets the outside help's scale)
     help_acres: float | None = None    # sown acres kin, neighbours and hired hands work while labour0 is there
@@ -497,6 +498,9 @@ class Economy:
                     h.store_kg = 0.0
                 arable = h.land_acres * (1 - fallow)
                 fc = self.field_capacity(h, s, arable)
+                if h.reported is not None:
+                    self._undo.append((h, "reported", h.reported))
+                    h.reported = None                 # a report covers one year
                 own, own_acres = fc["workers"], fc["own_acres"]
                 if h.labour0 is None and h.cls != "slave":
                     # the household as counted (its crew, else its head count, not a work_done report)
@@ -667,9 +671,9 @@ class Economy:
             # days of field work actually done this year (People & Journeys' weekly work)
             if "household" in action:
                 h = self.household(action["household"])
-                self._undo.append((h, "workers", h.workers))
-                h.workers = float(action["field_days"]) / (param("acres_per_worker", self.pick) * DAYS_PER_ACRE)
-                eff["workers"] = round(h.workers, 2)
+                self._undo.append((h, "reported", h.reported))
+                h.reported = float(action["field_days"]) / (param("acres_per_worker", self.pick) * DAYS_PER_ACRE)
+                eff["workers"] = round(h.reported, 2)
             else:
                 s = self.settlements[action["settlement"]]
                 self._undo.append((s, "demesne_days", s.demesne_days))
@@ -784,29 +788,37 @@ class Economy:
 
     def field_capacity(self, h: Household, s: Settlement, arable: float, head_count: bool = False) -> dict:
         """Sown acres the household can manage on its own this year (model).
-        Labour is the smaller of ploughing-season and harvest-season workers
+        A work_done report for the year wins over the crew and the head count
+        (the days are taken as worked on its own land, so no week-work is
+        taken off and no season split is applied); the oxen cap still applies.
+        Otherwise labour is the smaller of ploughing-season and harvest-season workers
         (a crew member away in either counts less), less a villein's week-work
         on the demesne (the same days are not counted twice), with diminishing
         returns. Ploughing needs oxen: a household's share of a team of eight
         ploughs its share of a ploughland; without oxen only spade work."""
         pk = self.pick
         wshare = param("worker_share", pk)
+        reported = False
         if head_count:
             w_pl = w_hv = h.mouths() * wshare
+        elif h.reported is not None:          # days actually worked on its own land: season, absences and health are in them
+            w_pl = w_hv = h.reported
+            reported = True
         else:
             w_pl, w_hv = h.labour(wshare, PLOUGH_MONTHS), h.labour(wshare, HARVEST_MONTHS)
         w = min(w_pl, w_hv)
-        ww = param("week_work_days", pk) / 6 if (h.cls == "villein" and s.holder) else 0.0
+        ww = param("week_work_days", pk) / 6 if (h.cls == "villein" and s.holder and not reported) else 0.0
         net = max(0.0, w - ww)
         lab_acres = param("acres_per_worker", pk) * net ** param("labour_returns", pk) if net else 0.0
         fallow = param("fallow_share", pk)
         plough = (h.livestock / TEAM_OXEN) * param("acres_per_ploughland", pk) * (1 - fallow) + param("hand_acres", pk) * net
         own = min(lab_acres, plough)
         limit = "labour" if lab_acres <= plough else "oxen"
-        txt = (f"{w:.2f} workers (ploughing {w_pl:.2f}, harvest {w_hv:.2f})"
+        txt = ((f"{w:.2f} workers from the field days reported" if reported else
+                f"{w:.2f} workers (ploughing {w_pl:.2f}, harvest {w_hv:.2f})")
                + (f", {ww:.2f} of them on the lord's demesne" if ww else "")
                + f": labour for {lab_acres:.1f} acres, {h.livestock:g} oxen for {plough:.1f}; {limit} limits it")
-        return {"workers": round(w, 3), "net_workers": round(net, 3), "labour_acres": round(lab_acres, 1),
+        return {"workers": round(w, 3), "reported": reported, "net_workers": round(net, 3), "labour_acres": round(lab_acres, 1),
                 "plough_acres": round(plough, 1), "own_acres": round(own, 1), "limit": limit, "text": txt,
                 "arable": round(arable, 1)}
 

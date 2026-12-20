@@ -301,3 +301,16 @@ def test_away_at_harvest_and_oxen_limit():
         {"kind": "seize_livestock", "household": h.id, "to": "v1", "head": 2}))
     assert seized < kept
     assert any(x["kind"] == "labour_short" and x["limit"] == "oxen" for x in sig)
+
+
+def test_work_done_wins_over_crew_for_one_year_and_oxen_still_cap():
+    e = Economy(1)
+    s = e.add(typical_village("v1", "T", 25))
+    h = next(x for x in s.households if x.cls == "villein")
+    h.livestock = 1
+    e.apply({"kind": "crew", "household": h.id, "people": [{"capacity": 1}, {"capacity": 1}]})
+    e.apply({"kind": "work_done", "household": h.id, "field_days": 600})
+    fc = e.field_capacity(h, s, 100)
+    assert fc["reported"] and fc["workers"] == 10 and fc["limit"] == "oxen"
+    e.step_harvest(1066)
+    assert h.reported is None and not e.field_capacity(h, s, 100)["reported"]   # next year: the crew again

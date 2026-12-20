@@ -388,6 +388,27 @@ class Graph:
         self.adj[e.a].append((e.b, e.id))
         self.adj[e.b].append((e.a, e.id))
 
+    @classmethod
+    def shared(cls, evidence_dir: str | None = None) -> "Graph":
+        """The one road-and-river map every simulation travels on: the curated
+        seed plus whatever the evidence adapter has built (Gough roads,
+        navigable rivers with their obstruction records). `evidence_dir`
+        defaults to $HISTORY_EVIDENCE or build/evidence. `g.loaded` lists the
+        layers that went in, so a run can say what map it used."""
+        evdir = evidence_dir or os.environ.get("HISTORY_EVIDENCE") or "build/evidence"
+        g = cls.load()
+        g.loaded = ["seed"]
+        tg = os.path.join(evdir, "gough", "travel_graph.json")
+        if os.path.exists(tg):
+            g.add_gough(tg)
+            g.loaded.append("gough")
+        rg = os.path.join(evdir, "inland", "river_graph.json")
+        if os.path.exists(rg):
+            rec = os.path.join(evdir, "inland", "records.jsonl")
+            g.add_rivers(rg, records=rec if os.path.exists(rec) else None)
+            g.loaded.append("rivers")
+        return g
+
     # -- lookup -----------------------------------------------------------
     def nearest(self, lon: float, lat: float) -> str:
         return min(self.nodes, key=lambda n: km_between((lon, lat), (self.nodes[n]["lon"], self.nodes[n]["lat"])))
@@ -570,10 +591,11 @@ def main(argv=None):
     ap.add_argument("--closed", nargs="*", default=[])
     ap.add_argument("--gough", help="merge the Gough Map travel_graph.json from the evidence adapter")
     ap.add_argument("--rivers", help="merge navigable rivers (river_graph.json from the evidence adapter)")
+    ap.add_argument("--evidence", help="evidence adapter folder: load the shared map (seed + Gough + rivers) from it")
     ap.add_argument("--bench", action="store_true", help="run the permanent benchmark journeys")
     ap.add_argument("--reach", type=float, help="list places reachable from A within this many days")
     a = ap.parse_args(argv)
-    g = Graph.load()
+    g = Graph.shared(a.evidence) if a.evidence else Graph.load()
     if a.gough:
         print(json.dumps(g.add_gough(a.gough)))
     if a.rivers:

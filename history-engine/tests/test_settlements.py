@@ -189,3 +189,24 @@ def test_restore_undoes_forage():
     e.apply({"kind": "forage", "settlement": "v1", "kg": 1000, "fields_damaged": 0.2})
     e.restore()
     assert (s.lord_store_kg, [h.store_kg for h in s.households]) == before and s.damaged_share == 0
+
+
+def test_losing_workers_cuts_the_harvest():
+    def run(lost):
+        e = Economy(1, weather={(y, "england"): "normal" for y in range(1060, 1075)})
+        s = e.add(typical_village("v1", "T", 25))
+        e.step_harvest(1065)
+        h = next(x for x in s.households if x.cls == "villein")
+        for _ in range(lost):
+            e.apply({"kind": "join_retinue", "household": h.id})
+        sig = []
+        for y in range(1066, 1070):
+            sig += e.step_harvest(y)
+        return h, [x for x in sig if x.get("household") == h.id]
+    h0, s0 = run(0)
+    h2, s2 = run(2)
+    assert not [x for x in s0 if x["kind"] == "labour_short"]
+    short = [x for x in s2 if x["kind"] == "labour_short"]
+    assert short and short[0]["unsown_acres"] > 0
+    assert any(c["id"].startswith("fact:labour:") for c in short[0]["causes"])
+    assert h2.store_kg + h2.goods_kg < h0.store_kg + h0.goods_kg        # fewer mouths, but worse off

@@ -192,7 +192,8 @@ def cmd_selfrun(a):
         geo = Geography.load()
         try:                                    # the transport graph, when this checkout has it
             from .routes import Graph
-            graph = Graph.load()
+            graph = Graph.shared(a.evidence)       # seed + Gough roads + rivers, whatever is built
+            print(f"route map: {'+'.join(graph.loaded)} ({len(graph.nodes)} places, {len(graph.edges)} links)")
             travel = Travel(graph, world)
         except ImportError:
             graph = None
@@ -397,6 +398,7 @@ def main(argv=None):
     sr.add_argument("--pack", default="nw_europe_1000_1100", help="content pack for the battle engine")
     sr.add_argument("--recruit", default="settlements", choices=["settlements", "shares"],
                     help="settlements = armies raised from settlements by the pack's institutions; shares = fixed culture proportions of a population levy")
+    sr.add_argument("--evidence", help="evidence adapter folder (default $HISTORY_EVIDENCE or build/evidence): the shared route map")
     sr.add_argument("--domesday", help="evidence adapter folder for Domesday (build/evidence/dom): raise armies from its settlements")
     sr.add_argument("--warmup", type=int, default=10, help="harvests run before --year so stores and goods build up")
     sr.add_argument("--calendar", default="on", choices=["on", "off"],

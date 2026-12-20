@@ -898,17 +898,9 @@ def compare(before: dict, after: dict) -> dict:
 def _routes_graph(evdir: str | None = None):
     try:
         from .routes import Graph
-        g = Graph.load()
+        return Graph.shared(evdir) if evdir else Graph.load()
     except FileNotFoundError:
         return None
-    tg = os.path.join(evdir, "gough", "travel_graph.json") if evdir else None
-    if tg and os.path.exists(tg):
-        g.add_gough(tg)
-    rg = os.path.join(evdir, "inland", "river_graph.json") if evdir else None
-    if rg and os.path.exists(rg):
-        rec = os.path.join(evdir, "inland", "records.jsonl")
-        g.add_rivers(rg, records=rec if os.path.exists(rec) else None)
-    return g
 
 
 def main(argv=None):

@@ -38,6 +38,9 @@ PARAMS = {
     "demesne_share": ((0.25, 0.33, 0.45), "share of a manor's arable in demesne", "Domesday demesne ploughs vs men's ploughs"),
     "acres_per_ploughland": ((60, 120, 160), "arable acres per Domesday ploughland or team", "the notional 120-acre carucate"),
     "ox_price_kg_grain": ((150, 250, 400), "grain equivalent of one ox", "ox about 2-3 shillings, wheat a few pence a bushel"),
+    "worker_share": ((0.35, 0.45, 0.55), "share of a household's people who can do full field work", "adults of working age"),
+    "acres_per_worker": ((8, 12, 16), "sown acres one full worker can plough, sow and reap in a year, sharing a team",
+                         "model estimate; a 30-acre virgate (18 sown) kept by two adults"),
     "storage_loss": ((0.1, 0.15, 0.25), "share of grain carried over a year lost to rot, rats and damp", "general estimates for barn storage"),
     "cash_needs_kg": ((150, 300, 500), "grain a household sells each year for clothes, iron, salt, geld and fees",
                       "Dyer's peasant budgets (c.1300, applied earlier as an inference)"),
@@ -57,7 +60,7 @@ PARAMS = {
 GOOD_WHEN_HIGH = {"grain_need_kg_per_person": -1, "yield_kg_per_acre": 1, "seed_kg_per_acre": -1, "fallow_share": -1,
                   "household_size": -1, "tithe_share": -1, "render_share": -1, "week_work_days": -1,
                   "demesne_share": -1, "acres_per_ploughland": 1, "ox_price_kg_grain": 1, "storage_loss": -1,
-                  "cash_needs_kg": -1, "store_cap_years": 1, "resale_share": 1, "goods_wear": -1, "wage_kg_per_day": 1, "hired_days": 1, "lord_reserve_years": 1}
+                  "cash_needs_kg": -1, "store_cap_years": 1, "worker_share": 1, "acres_per_worker": 1, "resale_share": 1, "goods_wear": -1, "wage_kg_per_day": 1, "hired_days": 1, "lord_reserve_years": 1}
 HOLDING = {"villein": (15, 30, 40), "free": (10, 20, 40), "bordar": (3, 5, 10), "cottar": (1, 2, 5),
            "slave": (0, 0, 0), "priest": (10, 15, 30), "smith": (2, 5, 10), "lord": (0, 0, 0)}
 LIVESTOCK = {"villein": (1, 2, 4), "free": (1, 2, 4), "bordar": (0, 1, 2), "cottar": (0, 0, 1), "slave": (0, 0, 0),
@@ -111,10 +114,14 @@ class Household:
     livestock: float = 0.0             # oxen
     store_kg: float = 0.0
     goods_kg: float = 0.0              # surplus sold into coin, animals and goods (grain equivalent)
+    workers: float | None = None       # full field workers; None = members x worker_share
     people: list = field(default_factory=list)   # People & Journeys person ids
     obligations: list = field(default_factory=list)
     status: str = "inferred"
     basis: str = ""
+
+    def labour(self, share: float) -> float:
+        return self.workers if self.workers is not None else self.mouths() * share
 
     def mouths(self) -> float:
         """People eating from this store. With a person list the count follows
@@ -134,6 +141,7 @@ class Settlement:
     demesne_acres: float = 0.0
     lord_store_kg: float = 0.0
     damaged_share: float = 0.0         # fields damaged this year (foraging, war)
+    labour0: float | None = None       # demesne labour (villeins' and slaves' workers) when first harvested
     households: list = field(default_factory=list)
     recorded: dict = field(default_factory=dict)    # source figures kept as given
     source: str = ""
@@ -380,7 +388,8 @@ class Economy:
     # -- the year ---------------------------------------------------------------
     def step_harvest(self, year: int) -> list[dict]:
         """One harvest (at Michaelmas). Signals: shortage (months of food left),
-        surplus, rent_unpaid, debt_due (with overdue months), lord_income."""
+        surplus, rent_unpaid, debt_due (with overdue months), labour_short (acres left unsown for want of
+        workers), lord_income, lord_short."""
         pk = self.pick
         need = param("grain_need_kg_per_person", pk)
         yld, seedkg = param("yield_kg_per_acre", pk), param("seed_kg_per_acre", pk)
@@ -388,6 +397,7 @@ class Economy:
         loss, cash = param("storage_loss", pk), param("cash_needs_kg", pk)
         wage, days = param("wage_kg_per_day", pk), param("hired_days", pk)
         wear = param("goods_wear", pk)
+        wshare, per_worker = param("worker_share", pk), param("acres_per_worker", pk)
         out = []
         for s in self.settlements.values():
             w = self.harvest_quality(year, s.region)
@@ -396,7 +406,11 @@ class Economy:
             dfact = [{"id": f"fact:damage:{s.id}:{year}", "text": f"{round(100 * dmg)}% of fields damaged"}] if dmg else []
             mult = w["mult"] * (1 - dmg)
             s.lord_store_kg -= max(s.lord_store_kg, 0.0) * loss
-            s.lord_store_kg += round(s.demesne_acres * (1 - fallow) * (yld * mult - seedkg) * (1 - tithe), 1)
+            lab_now = sum(h.labour(wshare) for h in s.households if h.cls in ("villein", "slave"))
+            if s.labour0 is None:
+                s.labour0 = lab_now
+            lab = min(1.0, lab_now / s.labour0) if s.labour0 else 1.0     # labour services and slaves work the demesne
+            s.lord_store_kg += round(s.demesne_acres * lab * (1 - fallow) * (yld * mult - seedkg) * (1 - tithe), 1)
             for h in s.households:
                 mouths = h.mouths()
                 eat = mouths * need
@@ -415,14 +429,22 @@ class Economy:
                 hungry = h.store_kg < 0
                 if hungry:
                     h.store_kg = 0.0
-                sown = h.land_acres * (1 - fallow)
+                arable = h.land_acres * (1 - fallow)
+                can = h.labour(wshare) * per_worker if h.cls != "slave" else arable
+                sown = min(arable, can)
                 gross = sown * yld * mult
                 h.store_kg += gross - sown * seedkg - (gross * tithe if h.cls != "slave" else 0.0)
                 facts = [wfact, *dfact,
                          {"id": f"fact:holding:{h.id}:{year}", "text": f"{h.id} sows {round(sown, 1)} of {h.land_acres} acres ({h.cls})"},
+                         *([{"id": f"fact:labour:{h.id}:{year}",
+                             "text": f"only {h.labour(wshare):.1f} workers: {round(arable - sown, 1)} acres left unsown"}]
+                           if sown < arable - 0.05 else []),
                          {"id": f"fact:mouths:{h.id}:{year}", "text": f"{mouths:g} people need {round(mouths * need)} kg a year"}]
                 if hungry:
                     facts.append({"id": f"fact:hungry:{h.id}:{year - 1}", "text": "ran out of food before this harvest"})
+                if sown < arable - 0.05:
+                    out.append(self._sig("labour_short", h, s, year, arable - sown, facts,
+                                         workers=round(h.labour(wshare), 2), unsown_acres=round(arable - sown, 1)))
                 # render at Michaelmas
                 if s.holder and h.cls not in ("slave", "lord"):
                     due = sown * yld * render         # fixed by custom from a normal year, not a share of this one
@@ -486,7 +508,7 @@ class Economy:
         """kinds: lend {from, to, amount, due_year, due_month?}, repay {household, obligation, amount},
         forgive {household, obligation}, seize_livestock {household, to, head},
         seize_land {household, to (settlement lord), acres}, sell_livestock {household, head}, sell_goods {household, amount?},
-        transfer {from, to, amount}, migrate {person, household}, join_retinue {person, household},
+        transfer {from, to, amount}, migrate {person, household, worker?=True}, join_retinue {person, household, worker?=True},
         forage {settlement, share | kg, fields_damaged?, cause?}, levy_losses {settlement, men, people?: {household: person}}
         (one man per household, free men and villeins first, never the last mouth). `from`/`to` may be a household or a settlement
         (its lord's store). Returns the action with an id and its effect, both under
@@ -549,6 +571,8 @@ class Economy:
             eff["grain_kg"] = round(got, 1)
         elif k in ("migrate", "join_retinue"):
             h = self.household(action["household"])
+            if action.get("worker", True):
+                h.workers = max(0.0, h.labour(param("worker_share", self.pick)) - 1)
             if action.get("person") in h.people:
                 h.people.remove(action["person"])
                 h.members = float(len(h.people))
@@ -574,6 +598,8 @@ class Economy:
                         continue
                     self._undo.append((h, "members", h.members))
                     self._undo.append((h, "people", list(h.people)))
+                    self._undo.append((h, "workers", h.workers))
+                    h.workers = max(0.0, h.labour(param("worker_share", self.pick)) - 1)     # the men taken are workers
                     if h.people:
                         person = action.get("people", {}).get(h.id)
                         if person in h.people:

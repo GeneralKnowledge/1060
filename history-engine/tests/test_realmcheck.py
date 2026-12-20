@@ -45,3 +45,14 @@ def test_holding_judged_per_seed_not_pooled():
     rows = _rows({"ladder": {"summary": summ, "runs": runs, "seeds": [1, 2, 3], "paired_start_identical": True}})
     assert rows["realm:holding_adds_options:B"]["status"] == "PASS"
     assert rows["realm:holding_changes_life:B"]["status"] == "PASS"
+
+
+def test_collective_stages_need_real_effects():
+    ds = [{"peak": 1, "league_acts": [], "outcome": "broken by the captain", "informer": "x", "informer_was": "organiser"}] * 8
+    ds += [{"peak": 3, "league_acts": ["conceal_together"], "outcome": "the captain conceded", "better_off": True}] * 2
+    rows = {r["feature"]: r["status"] for r in rc.judge_collective({"dossiers": {"A": ds}})}
+    assert rows["collective:organisation:A"] == "WARN"          # 2 of 10 got a second member
+    assert rows["collective:information_security:A"] == "WARN"  # captain heard of 8 of 10
+    assert rows["collective:enforcement:A"] == "PASS"           # 2 wins in 10
+    assert rows["collective:collective_action:A"] == "WARN"     # too few leagues to compare
+    assert rows["collective:durable_power:A"] == "WARN"         # no paired comparison

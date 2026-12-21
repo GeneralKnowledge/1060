@@ -908,7 +908,7 @@ cooldown = 12
 id = "prosperous"
 category = "ambition"
 text = "{a}'s barn holds more than the household can eat in a year."
-when = ["a.is_head", "not a.is_lord", "h.surplus >= 12", "h.land >= 4"]
+when = ["a.is_head", "not a.is_lord", "h.surplus >= 12"]   # a cottar or a craftsman with a full barn may buy land too (user 2026-12-21)
 because = ["h.food"]
 actions = ["buy_land", "keep_the_grain"]
 urgency = 0.5
@@ -2338,7 +2338,7 @@ note = "thresholds are ours; the idea (a name is many separate views alike) is t
 
 [reeve]                   # Village.choose_reeve: the lord picks, on his own view of each head of household
 age = [25, 60]
-not = ["priest", "thegn", "knight", "slave", "retainer", "smith", "miller"]
+not = ["priest", "thegn", "knight", "slave", "retainer"]   # a respected smith or miller may be asked too (user 2026-12-21)
 weigh = { reliable = 2.0, skilled = 0.8, well_off = 0.8, devout = 0.3, thief = -3.0, poacher = -2.0, cheat = -2.5, violent = -1.0, bad_neighbour = -1.0 }
 standing = 1.0
 tries = 2                 # men asked in turn, if the first declines

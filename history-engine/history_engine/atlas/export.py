@@ -45,6 +45,11 @@ MISSING = [
 
 
 # with the living region (realm step 4) the first three gaps are closed by the simulation; these remain
+# looks the renderer adds everywhere; none of them is simulated
+RENDER_LOOKS = ["trees, crop rows, water ripples, light, season colour",
+                "hedges, trodden yards, kitchen gardens and river banks (the simulation has none of these)",
+                "chimney smoke (shown only for a house the simulation says is lived in; the smoke itself is drawn)",
+                "the faded paper edge of the map"]
 MISSING_LIVING = [
     {"what": "positions, routes and hours within a week",
      "now": "the simulation records each person's settlement every week and puts them at the market, on a road or at "
@@ -289,11 +294,10 @@ def export(seed: int = 1, layout_seed: int | None = None, pack: str | Path | Non
                  "renderer_derived": (["positions inside a building, field, road or village", "walking between two "
                                        "known places (never drawn: no route is shown)", "people in their settlement "
                                        "with no record that week are drawn at home", "the palisade's posts (how much "
-                                       "stands follows the recorded labour)", "trees, crop rows, water ripples, light, "
-                                       "season colour"] if getattr(w, "liv", None) is not None else
+                                       "stands follows the recorded labour)", *RENDER_LOOKS] if getattr(w, "liv", None) is not None else
                                       ["positions inside a building, field or road", "walking between two known "
                                        "places", "anyone not located by a record this month (draw them at home, "
-                                       "labelled not simulated)", "trees, crop rows, water ripples, light, season colour"])},
+                                       "labelled not simulated)", *RENDER_LOOKS])},
     })
     months_doc = {"schema": SCHEMA, "realm_seed": seed, "layout_seed": layout["seed"],
                   "months": {str(u): months[u] for u in sorted(months)}}

@@ -3,8 +3,9 @@ extends Node3D
 ## draws them. It never decides what happens: every change on screen comes from a month record or state.
 ## Renderer-only things (trees in a wood, crop colour, where someone stands inside a place) are labelled so.
 
-const GROUND_COL := {"g": Color(0.36, 0.47, 0.22), "f": Color(0.18, 0.30, 0.13), "a": Color(0.55, 0.47, 0.26),
-	"w": Color(0.32, 0.50, 0.66), "s": Color(0.45, 0.42, 0.28), "m": Color(0.50, 0.45, 0.35)}
+const GROUND_COL := {"g": Color(0.34, 0.42, 0.20), "f": Color(0.25, 0.32, 0.15), "a": Color(0.40, 0.37, 0.22),
+	"w": Color(0.27, 0.37, 0.38), "s": Color(0.42, 0.41, 0.26), "m": Color(0.45, 0.40, 0.29)}
+const PAPER := Color(0.88, 0.83, 0.70)
 const NOTABLE := ["raid", "livestock_stolen", "grain_raided", "robbed_on_road", "raid_repelled", "death", "left",
 	"household_ended", "protection_offered", "protection_widened", "protection_ended", "possession_changed",
 	"ownership_changed", "ruling", "hurt", "right_claimed", "office_filled", "entity_formed", "fortification_begun",
@@ -22,6 +23,16 @@ var W := 6000.0
 var H := 4500.0
 var objs := {}            # id -> object dict
 var nodes := {}           # id -> Node3D (buildings)
+var puff_tex: Texture2D
+var detail_tex: Texture2D
+var terrain_mat: ShaderMaterial
+var field_mats: Array = []
+var tree_mms: Array = []
+var hedge_mesh: BoxMesh
+var hedge_root: MultiMeshInstance3D
+var hedges: Array = []
+var smokes := {}
+var season_month := -1
 var forts := {}           # building id -> Node3D palisade (only from the simulation's fortification records)
 var people := {}          # id -> person dict
 var pnodes := {}          # id -> Node3D (seeded figure)
@@ -153,71 +164,139 @@ func _ready() -> void:
 
 func _light() -> void:
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, -35, 0)
-	sun.light_energy = 0.85
+	sun.rotation_degrees = Vector3(-38, -42, 0)
+	sun.light_color = Color(1.0, 0.92, 0.78)
+	sun.light_energy = 0.75
 	sun.shadow_enabled = true
+	sun.shadow_opacity = 0.75
 	sun.directional_shadow_max_distance = 900.0
 	add_child(sun)
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.62, 0.70, 0.78)
+	e.background_color = PAPER
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.75, 0.78, 0.85)
+	e.ambient_light_color = Color(0.66, 0.70, 0.80)
 	e.ambient_light_energy = 0.35
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_exposure = 1.05
+	e.adjustment_enabled = true
+	e.adjustment_saturation = 0.85
+	e.adjustment_contrast = 1.04
 	env.environment = e
 	add_child(env)
 
 
+func _detail_tex() -> Texture2D:
+	## Seamless value noise for close-up detail in every shader (renderer-only).
+	if detail_tex == null:
+		var n := FastNoiseLite.new()
+		n.seed = 7
+		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n.frequency = 0.02
+		n.fractal_octaves = 4
+		var img := n.get_seamless_image(256, 256)
+		img.convert(Image.FORMAT_RGB8)
+		img.generate_mipmaps()
+		detail_tex = ImageTexture.create_from_image(img)
+	return detail_tex
+
+
+func _shader_mat(path: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load(path)
+	m.set_shader_parameter("detail", _detail_tex())
+	return m
+
+
 func _terrain() -> void:
+	## Ground cells and height are world-generated; the blend, relief shading, detail and paper edge are the
+	## renderer's (terrain.gdshader).
 	var t: Dictionary = world["terrain"]
 	var nx := int(t["nx"])
 	var ny := int(t["ny"])
+	var cell := float(t["cell"])
 	var img := Image.create(nx, ny, false, Image.FORMAT_RGB8)
+	var wood := Image.create(nx, ny, false, Image.FORMAT_L8)
 	var rx := RegEx.new()
 	rx.compile("([a-z])(\\d+)")
 	for j in ny:
 		var i := 0
 		for m in rx.search_all(t["ground"][j]):
-			var c: Color = GROUND_COL.get(m.get_string(1), Color.MAGENTA)
-			for k in int(m.get_string(2)):
-				var n := (hash(Vector2i(i, j)) % 1000) / 1000.0 * 0.06 - 0.03
-				img.set_pixel(i, ny - 1 - j, Color(c.r + n, c.g + n, c.b + n))
+			var k := m.get_string(1)
+			var c: Color = GROUND_COL.get(k, Color.MAGENTA)
+			for q in int(m.get_string(2)):
+				img.set_pixel(i, j, c)
+				wood.set_pixel(i, j, Color(1, 1, 1) if k == "f" else Color(0, 0, 0))
 				i += 1
+	var hb := Marshalls.base64_to_raw(t["height_u8"])
+	var shade := Image.create(nx, ny, false, Image.FORMAT_L8)
+	var amp := 60.0
+	var ldir := Vector3(-0.55, 0.65, 0.52).normalized()
+	for j in ny:
+		for i in nx:
+			var h0 := float(hb[j * nx + i]) / 255.0 * amp
+			var hx := float(hb[j * nx + mini(i + 1, nx - 1)]) / 255.0 * amp - float(hb[j * nx + maxi(i - 1, 0)]) / 255.0 * amp
+			var hy := float(hb[mini(j + 1, ny - 1) * nx + i]) / 255.0 * amp - float(hb[maxi(j - 1, 0) * nx + i]) / 255.0 * amp
+			# image row j is layout row j (y = j * cell, world z = -y), so the slope along z is -hy
+			var nrm := Vector3(-hx / (2.0 * cell), 1.0, hy / (2.0 * cell)).normalized()
+			var v := clampf(0.55 + 1.6 * (nrm.dot(ldir) - ldir.y) + 0.12 * (h0 / amp - 0.5), 0.0, 1.0)
+			shade.set_pixel(i, j, Color(v, v, v))
+	for im in [img, wood, shade]:
+		im.resize(nx * 4, ny * 4, Image.INTERPOLATE_CUBIC)
 	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(W, H)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = ImageTexture.create_from_image(img)
-	mat.roughness = 1.0
+	mesh.size = Vector2(W * 2.2, H * 2.2)
+	var mat := _shader_mat("res://shaders/terrain.gdshader")
+	mat.set_shader_parameter("ground_tex", ImageTexture.create_from_image(img))
+	mat.set_shader_parameter("wood_tex", ImageTexture.create_from_image(wood))
+	mat.set_shader_parameter("shade_tex", ImageTexture.create_from_image(shade))
+	mat.set_shader_parameter("map_size", Vector2(W, H))
+	mat.set_shader_parameter("paper", PAPER)
+	terrain_mat = mat
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mat
-	_tag(mi, "atlas:terrain", "ground type per cell is world-generated; colour noise is renderer-only")
+	_tag(mi, "atlas:terrain", "ground type per cell is world-generated; blending, relief shading, detail and the paper edge are renderer-only")
 	add_child(mi)
 
 
-func _strip(points: Array, width: float, col: Color, h: float) -> MeshInstance3D:
+func _strip(points: Array, width: float, mat: Material, h: float) -> MeshInstance3D:
+	## A ribbon along a polyline with UVs: x across (0..1), y along (in widths), mitred at the joints.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var pts: Array[Vector3] = []
 	for p in points:
 		pts.append(P(p[0], p[1], h))
-	for i in range(pts.size() - 1):
-		var a := pts[i]
-		var b := pts[i + 1]
-		var d := (b - a).normalized()
+	var along := 0.0
+	var prev_l := Vector3.ZERO
+	var prev_r := Vector3.ZERO
+	var prev_v := 0.0
+	for i in range(pts.size()):
+		var d := Vector3.ZERO
+		if i > 0:
+			d += (pts[i] - pts[i - 1]).normalized()
+		if i < pts.size() - 1:
+			d += (pts[i + 1] - pts[i]).normalized()
+		d = d.normalized()
 		var n := Vector3(-d.z, 0, d.x) * width / 2.0
-		st.set_normal(Vector3.UP)
-		st.add_vertex(a - n); st.add_vertex(b - n); st.add_vertex(b + n)
-		st.add_vertex(a - n); st.add_vertex(b + n); st.add_vertex(a + n)
+		var l := pts[i] - n
+		var r := pts[i] + n
+		if i > 0:
+			along += pts[i].distance_to(pts[i - 1]) / width
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(0, prev_v)); st.add_vertex(prev_l)
+			st.set_uv(Vector2(0, along)); st.add_vertex(l)
+			st.set_uv(Vector2(1, along)); st.add_vertex(r)
+			st.set_uv(Vector2(0, prev_v)); st.add_vertex(prev_l)
+			st.set_uv(Vector2(1, along)); st.add_vertex(r)
+			st.set_uv(Vector2(1, prev_v)); st.add_vertex(prev_r)
+		prev_l = l
+		prev_r = r
+		prev_v = along
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.roughness = 0.9
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	return mi
 
@@ -225,9 +304,18 @@ func _strip(points: Array, width: float, col: Color, h: float) -> MeshInstance3D
 func _ribbons() -> void:
 	for o in world["objects"]:
 		if o["kind"] == "river":
-			_tag(_strip(o["points"], float(o["width"]), Color(0.30, 0.48, 0.62), 0.15), o["id"])
+			var bank := _shader_mat("res://shaders/strip.gdshader")
+			bank.set_shader_parameter("col", Color(0.24, 0.34, 0.17))
+			bank.set_shader_parameter("ruts", 0.0)
+			bank.set_shader_parameter("soft", 0.75)
+			_tag(_strip(o["points"], float(o["width"]) * 5.0, bank, 0.12), o["id"], "lush banks: renderer-only")
+			_tag(_strip(o["points"], float(o["width"]), _shader_mat("res://shaders/water.gdshader"), 0.18), o["id"])
 		elif o["kind"] == "road":
-			_tag(_strip(o["points"], 6.0 - 2.5 * float(o["wild"]), Color(0.52, 0.42, 0.30), 0.25), o["id"])
+			var m := _shader_mat("res://shaders/strip.gdshader")
+			var wild := float(o["wild"])
+			m.set_shader_parameter("col", Color(0.60, 0.50, 0.36).lerp(Color(0.46, 0.42, 0.30), wild))
+			m.set_shader_parameter("ruts", 1.0 - 0.6 * wild)
+			_tag(_strip(o["points"], 7.0 - 3.0 * wild, m, 0.25), o["id"])
 
 
 func _parcels() -> void:
@@ -242,19 +330,49 @@ func _parcels() -> void:
 		for i in range(c.size()):
 			area += float(c[i][0]) * float(c[(i + 1) % c.size()][1]) - float(c[(i + 1) % c.size()][0]) * float(c[i][1])
 		var order := [0, 1, 2, 0, 2, 3] if area < 0.0 else [0, 2, 1, 0, 3, 2]
+		var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
 		for idx in order:
+			st.set_uv(uvs[idx])
 			st.add_vertex(P(c[idx][0], c[idx][1], 0.1))
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
-		var mat := StandardMaterial3D.new()
-		var tone := (hash(o["id"]) % 100) / 100.0
-		mat.albedo_color = Color(0.50 + 0.1 * tone, 0.44 + 0.08 * tone, 0.24 + 0.05 * tone)
+		var tone := float(hash(o["id"]) % 100) / 100.0
 		if o["kind"] == "market_place":
-			mat.albedo_color = Color(0.47, 0.40, 0.31)   # open trodden ground: stalls are not simulated, so none drawn
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mi.material_override = mat
-		_tag(mi, o["id"])
+			var mm := _shader_mat("res://shaders/yard.gdshader")   # open trodden ground: no stalls are simulated
+			mm.set_shader_parameter("col", Color(0.56, 0.47, 0.34))
+			mm.set_shader_parameter("seed", tone * 5.0)
+			mi.material_override = mm
+		else:
+			var fm := _shader_mat("res://shaders/field.gdshader")
+			var w0 := Vector2(c[0][0], c[0][1]).distance_to(Vector2(c[1][0], c[1][1]))
+			fm.set_shader_parameter("rows", w0 / 2.5)
+			fm.set_shader_parameter("tone", tone)
+			field_mats.append(fm)
+			mi.material_override = fm
+			_hedge(c)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_tag(mi, o["id"], "crop rows and season colour are renderer-only; the parcel, holder and acres are simulated")
 		add_child(mi)
+
+
+func _hedge(c: Array) -> void:
+	## Hedges along a field's edges: renderer-only, so they are drawn low and plain.
+	if hedge_mesh == null:
+		hedge_mesh = BoxMesh.new()
+		hedge_mesh.size = Vector3(1, 1, 1)
+		var hm := StandardMaterial3D.new()
+		hm.albedo_color = Color(0.22, 0.32, 0.14)
+		hm.roughness = 1.0
+		hedge_mesh.material = hm
+		hedge_root = MultiMeshInstance3D.new()
+		_tag(hedge_root, "", "renderer-only: hedges along field edges")
+		add_child(hedge_root)
+	for i in range(c.size()):
+		var a := P(c[i][0], c[i][1])
+		var b := P(c[(i + 1) % c.size()][0], c[(i + 1) % c.size()][1])
+		var mid := (a + b) / 2.0 + Vector3(0, 0.7, 0)
+		var basis := Basis(Vector3.UP, atan2(-(b - a).z, (b - a).x)) * Basis.from_scale(Vector3(a.distance_to(b), 1.4, 1.3))
+		hedges.append(Transform3D(basis, mid))
 
 
 func _kit_name(o: Dictionary) -> String:
@@ -290,6 +408,56 @@ func _buildings() -> void:
 		_tag(n, o["id"], "building model chosen by household kind (renderer-only look)")
 		add_child(n)
 		nodes[o["id"]] = n
+		if o["kind"] == "house":
+			_croft(o)
+	_finish_hedges()
+
+
+func _croft(o: Dictionary) -> void:
+	## Trodden yard and a small kitchen garden behind each house. Both renderer-only: the simulation has no
+	## gardens, so nothing grows or is eaten from them.
+	_hedge([])
+	var a := float(o["angle"])
+	var at := P(o["pos"][0], o["pos"][1])
+	var b := Basis(Vector3.UP, a)
+	var sd := float(hash(o["id"]) % 997) / 97.0
+	var yard := MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2(22, 22)
+	yard.mesh = q
+	var ym := _shader_mat("res://shaders/yard.gdshader")
+	ym.set_shader_parameter("seed", sd)
+	yard.material_override = ym
+	yard.position = at + Vector3(0, 0.06, 0)
+	yard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tag(yard, "", "renderer-only: trodden yard round a house")
+	add_child(yard)
+	var gw := 9.0 + fmod(sd, 1.0) * 4.0
+	var gd := 7.0
+	var off := b * Vector3(0, 0, -(8.0 + gd / 2.0))
+	var corners := []
+	for c in [Vector2(-gw, -gd), Vector2(gw, -gd), Vector2(gw, gd), Vector2(-gw, gd)]:
+		var w := at + off + b * Vector3(c.x / 2.0, 0, c.y / 2.0)
+		corners.append(w)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+	for idx in [0, 1, 2, 0, 2, 3]:
+		st.set_uv(uvs[idx])
+		st.add_vertex(corners[idx] + Vector3(0, 0.12, 0))
+	var g := MeshInstance3D.new()
+	g.mesh = st.commit()
+	var gm := _shader_mat("res://shaders/field.gdshader")
+	gm.set_shader_parameter("rows", gw / 1.8)
+	gm.set_shader_parameter("crop", Color(0.52, 0.56, 0.32))
+	gm.set_shader_parameter("growth", 0.45)
+	gm.set_shader_parameter("tone", fmod(sd, 1.0))
+	gm.set_shader_parameter("soil", Color(0.42, 0.32, 0.22))
+	g.material_override = gm
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tag(g, "", "renderer-only: kitchen garden (not simulated)")
+	add_child(g)
 
 
 func _first_mesh(n: Node) -> MeshInstance3D:
@@ -302,50 +470,213 @@ func _first_mesh(n: Node) -> MeshInstance3D:
 	return null
 
 
+func _add_prim(st: SurfaceTool, m: PrimitiveMesh, at: Vector3) -> void:
+	## Copies a primitive into st with st's current colour (append_from keeps no colour).
+	var a := m.get_mesh_arrays()
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var nr: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	for i in a[Mesh.ARRAY_INDEX]:
+		st.set_normal(nr[i])
+		st.add_vertex(v[i] + at)
+
+
+func _tree_meshes() -> Array:
+	## Three low-poly tree shapes built here (renderer-only); colours come per instance.
+	var out := []
+	for kind in ["oak", "birch", "pine"]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var trunk := CylinderMesh.new()
+		trunk.top_radius = 0.25 if kind != "oak" else 0.4
+		trunk.bottom_radius = 0.4 if kind != "oak" else 0.6
+		trunk.height = 4.0
+		trunk.radial_segments = 5
+		trunk.rings = 1
+		st.set_color(Color(0.35, 0.26, 0.18) if kind != "birch" else Color(0.85, 0.83, 0.78))
+		_add_prim(st, trunk, Vector3(0, 2, 0))
+		var leaf := Color(1, 1, 1)
+		if kind == "pine":
+			for k in 3:
+				var cone := CylinderMesh.new()
+				cone.top_radius = 0.0
+				cone.bottom_radius = 3.6 - k * 0.9
+				cone.height = 5.0
+				cone.radial_segments = 7
+				cone.rings = 1
+				st.set_color(leaf.darkened(0.15 * k))
+				_add_prim(st, cone, Vector3(0, 5.0 + k * 3.0, 0))
+		else:
+			var blobs := [[Vector3(0, 8.5, 0), 4.2], [Vector3(1.8, 7.0, 0.8), 3.0], [Vector3(-1.5, 7.3, -1.2), 3.1]]
+			if kind == "birch":
+				blobs = [[Vector3(0, 9.5, 0), 2.6], [Vector3(0.6, 7.6, 0.5), 2.2]]
+			for bl in blobs:
+				var sp := SphereMesh.new()
+				sp.radius = bl[1]
+				sp.height = bl[1] * 1.8
+				sp.radial_segments = 7
+				sp.rings = 3
+				st.set_color(leaf)
+				_add_prim(st, sp, bl[0])
+		var m := st.commit()
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true
+		mat.vertex_color_is_srgb = true
+		mat.disable_receive_shadows = true   # crowns shadowing each other read as black blots from above
+		mat.roughness = 1.0
+		m.surface_set_material(0, mat)
+		out.append(m)
+	return out
+
+
 func _trees() -> void:
 	## Renderer-only: woodland cells are world data; which tree stands where is decided here, by hash.
 	var t: Dictionary = world["terrain"]
-	var nx := int(t["nx"])
 	var cell := float(t["cell"])
-	var kinds := ["kit_tree_oak_a", "kit_tree_oak_b", "kit_tree_birch", "kit_tree_pine_a", "kit_tree_apple"]
-	var spots := {}
+	var per := int(args.get("trees", "3"))
+	var meshes := _tree_meshes()
+	var spots := [[], [], []]
 	var rx := RegEx.new()
 	rx.compile("([a-z])(\\d+)")
-	var limit := int(args.get("trees", "1400"))
-	var count := 0
 	for j in int(t["ny"]):
 		var i := 0
 		for m in rx.search_all(t["ground"][j]):
 			var n := int(m.get_string(2))
 			if m.get_string(1) == "f":
 				for k in n:
-					var h := hash(Vector2i(i + k, j))
-					if (i + k) % 2 == 0 and j % 2 == 0 and h % 3 == 0 and count < limit:
-						var kind: String = kinds[h % 4]
-						if not spots.has(kind):
-							spots[kind] = []
-						spots[kind].append(P((i + k + 0.5 + (h % 7) / 10.0) * cell, (j + 0.5) * cell))
-						count += 1
+					for q in per:
+						var h := hash(Vector3i(i + k, j, q))
+						var kind := 0 if h % 10 < 6 else (1 if h % 10 < 8 else 2)
+						var x := (i + k + float(h % 97) / 97.0) * cell
+						var y := (j + float((h / 97) % 89) / 89.0) * cell
+						spots[kind].append([P(x, y), 1.15 + float((h / 9000) % 70) / 100.0, h])
 			i += n
-	for kind in spots:
-		var src := kit.get_node_or_null(kind)
-		if src == null:
-			continue
-		var mi := _first_mesh(src)
-		if mi == null:
-			continue
+	var greens := [Color(0.24, 0.34, 0.13), Color(0.30, 0.38, 0.15), Color(0.21, 0.31, 0.14), Color(0.36, 0.40, 0.17)]
+	for kind in 3:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mi.mesh
+		mm.use_colors = true
+		mm.mesh = meshes[kind]
 		mm.instance_count = spots[kind].size()
 		for idx in spots[kind].size():
-			var s: float = 1.6 + (idx % 5) * 0.15
-			var b: Basis = Basis(Vector3.UP, idx * 1.7).scaled(Vector3(s, s, s))
-			mm.set_instance_transform(idx, Transform3D(b * mi.transform.basis, spots[kind][idx]))
+			var sp: Array = spots[kind][idx]
+			var s: float = sp[1]
+			mm.set_instance_transform(idx, Transform3D(Basis(Vector3.UP, float(sp[2] % 628) / 100.0).scaled(Vector3(s, s * (0.9 + float(sp[2] % 30) / 100.0), s)), sp[0]))
+			var g: Color = greens[int(sp[2]) % greens.size()]
+			if kind == 2:
+				g = Color(0.15, 0.26, 0.17)
+			mm.set_instance_color(idx, g)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		_tag(mmi, "", "renderer-only: individual trees inside world-generated woodland cells")
 		add_child(mmi)
+		tree_mms.append(mmi)
+
+
+func _finish_hedges() -> void:
+	if hedge_root == null:
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = hedge_mesh
+	mm.instance_count = hedges.size()
+	for i in hedges.size():
+		mm.set_instance_transform(i, hedges[i])
+	hedge_root.multimesh = mm
+
+
+const SEASON := {
+	# month: [grass tint, crop colour, crop growth]; a look that follows the simulated month, not a simulated crop
+	1: [Color(0.86, 0.84, 0.74), Color(0.42, 0.40, 0.28), 0.05], 2: [Color(0.88, 0.88, 0.76), Color(0.42, 0.42, 0.28), 0.08],
+	3: [Color(0.95, 1.0, 0.82), Color(0.40, 0.52, 0.24), 0.18], 4: [Color(0.97, 1.0, 0.86), Color(0.38, 0.50, 0.22), 0.4],
+	5: [Color(0.98, 1.0, 0.86), Color(0.38, 0.50, 0.20), 0.65], 6: [Color(1.0, 1.0, 0.84), Color(0.46, 0.52, 0.20), 0.85],
+	7: [Color(1.02, 1.02, 0.80), Color(0.66, 0.62, 0.26), 0.95], 8: [Color(1.05, 0.98, 0.76), Color(0.80, 0.66, 0.30), 1.0],
+	9: [Color(1.02, 0.96, 0.76), Color(0.74, 0.66, 0.42), 0.3], 10: [Color(0.98, 0.92, 0.74), Color(0.45, 0.40, 0.26), 0.06],
+	11: [Color(0.92, 0.88, 0.74), Color(0.40, 0.48, 0.26), 0.12], 12: [Color(0.86, 0.84, 0.74), Color(0.40, 0.44, 0.27), 0.12]}
+
+
+func _season() -> void:
+	var mo := unit % 12 + 1
+	if mo == season_month:
+		return
+	season_month = mo
+	var s: Array = SEASON[mo]
+	if terrain_mat:
+		terrain_mat.set_shader_parameter("season_tint", Vector3(s[0].r, s[0].g, s[0].b))
+	for fm in field_mats:
+		fm.set_shader_parameter("crop", s[1])
+		fm.set_shader_parameter("growth", s[2])
+	var leaf: Color = Color(1, 1, 1) if mo in [4, 5, 6, 7, 8, 9] else (Color(1.15, 0.92, 0.6) if mo in [10, 11] else Color(0.85, 0.8, 0.65))
+	for mmi in tree_mms:
+		mmi.material_overlay = null
+		(mmi.multimesh.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color = leaf
+
+
+func _puff_tex() -> Texture2D:
+	## A soft round puff for smoke (renderer-only).
+	if puff_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 0.9))
+		g.set_color(1, Color(1, 1, 1, 0.0))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.width = 64
+		t.height = 64
+		puff_tex = t
+	return puff_tex
+
+
+func _smoke(bid: String, on: bool) -> void:
+	## Chimney smoke only from a house the simulation says is lived in (occupancy derived from its household).
+	## The smoke itself is renderer-only.
+	if not on:
+		if smokes.has(bid):
+			smokes[bid].emitting = false
+		return
+	if smokes.has(bid):
+		smokes[bid].emitting = true
+		return
+	var o: Dictionary = objs[bid]
+	var p := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(1.6, 1.6)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _puff_tex()
+	q.material = m
+	p.mesh = q
+	p.amount = 10
+	p.lifetime = 5.0
+	p.preprocess = 5.0
+	p.use_fixed_seed = true          # same smoke for the same house, so a screenshot repeats exactly
+	p.seed = hash(bid) & 0x7fffffff
+	if args.has("shot"):
+		p.speed_scale = 0.0          # still frame: smoke held at its preprocessed state
+	p.direction = Vector3(0.25, 1, 0.1)
+	p.spread = 8.0
+	p.gravity = Vector3(0.35, 0.25, 0.1)
+	p.initial_velocity_min = 0.8
+	p.initial_velocity_max = 1.3
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 1.6
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.5))
+	sc.add_point(Vector2(1, 2.6))
+	p.scale_amount_curve = sc
+	var g := Gradient.new()
+	g.set_color(0, Color(0.85, 0.84, 0.82, 0.55))
+	g.set_color(1, Color(0.9, 0.9, 0.9, 0.0))
+	p.color_ramp = g
+	var h := 10.0 if o["kind"] == "hall" else 7.0
+	p.position = P(o["pos"][0], o["pos"][1], h)
+	_tag(p, bid, "renderer-only smoke, shown only while the house is lived in")
+	add_child(p)
+	smokes[bid] = p
 
 
 func _camera() -> void:
@@ -469,6 +800,9 @@ func _apply() -> void:
 		var bs: Dictionary = st_build.get(bid, {})
 		var frac := 1.0 if bs.get("fortified", false) else (float(bs["work"][0]) / float(bs["work"][1]) if bs.get("work") != null else 0.0)
 		_fort(bid, frac, bs.get("fortified", false))
+		if objs[bid]["kind"] in ["house", "hall"]:
+			_smoke(bid, occ == "lived in" and int(bs.get("at_home", 1)) > 0)
+	_season()
 	_people()
 	_events()
 	_watches()
@@ -1018,19 +1352,25 @@ func _ui() -> void:
 	## and only one panel (info or this week's records) shows at a time, above a row of buttons.
 	ui_layer = CanvasLayer.new()
 	add_child(ui_layer)
+	var th := _theme()
 	ui_top = PanelContainer.new()
+	ui_top.theme = th
 	ui_layer.add_child(ui_top)
 	ui_month = Label.new()
 	ui_month.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ui_top.add_child(ui_month)
 	ui_right = PanelContainer.new()
+	ui_right.theme = th
 	ui_layer.add_child(ui_right)
 	ui_info = _rich(ui_right)
 	_set_info(_gaps_text())
 	ui_bottom = PanelContainer.new()
+	ui_bottom.theme = th
 	ui_layer.add_child(ui_bottom)
 	ui_events = _rich(ui_bottom)
 	var barp := PanelContainer.new()
+	barp.theme = th
+	barp.add_theme_stylebox_override("panel", _box(Color(0.13, 0.10, 0.07, 0.92), 0, 0.0))
 	ui_layer.add_child(barp)
 	ui_bar = HFlowContainer.new()
 	barp.add_child(ui_bar)
@@ -1048,6 +1388,59 @@ func _ui() -> void:
 	_btn("Panel", "Show info, this week's records, or neither", func(): _cycle_panel())
 	get_viewport().size_changed.connect(_layout)
 	_layout()
+
+
+func _box(bg: Color, radius: int, border: float) -> StyleBoxFlat:
+	var b := StyleBoxFlat.new()
+	b.bg_color = bg
+	b.set_corner_radius_all(radius)
+	if border > 0.0:
+		b.set_border_width_all(int(border))
+		b.border_color = Color(0.72, 0.58, 0.32, 0.75)
+	b.content_margin_left = 10
+	b.content_margin_right = 10
+	b.content_margin_top = 7
+	b.content_margin_bottom = 7
+	b.shadow_color = Color(0, 0, 0, 0.25)
+	b.shadow_size = 4 if radius > 0 else 0
+	return b
+
+
+func _theme() -> Theme:
+	## The look of panels and buttons: dark walnut panels, a thin gilt edge, parchment text and Alegreya type
+	## (SIL Open Font Licence, fonts/OFL.txt). Renderer-only.
+	var t := Theme.new()
+	var serif: FontFile = load("res://fonts/Alegreya.ttf")
+	var sans: FontFile = load("res://fonts/AlegreyaSans-Regular.ttf")
+	var bold: FontFile = load("res://fonts/AlegreyaSans-Bold.ttf")
+	t.default_font = sans
+	t.default_font_size = 16
+	var ink := Color(0.95, 0.90, 0.78)
+	t.set_stylebox("panel", "PanelContainer", _box(Color(0.14, 0.11, 0.08, 0.86), 7, 1.0))
+	t.set_font("normal_font", "RichTextLabel", sans)
+	t.set_font("bold_font", "RichTextLabel", bold)
+	t.set_font("italics_font", "RichTextLabel", serif)
+	t.set_color("default_color", "RichTextLabel", ink)
+	t.set_font_size("normal_font_size", "RichTextLabel", 16)
+	t.set_font_size("bold_font_size", "RichTextLabel", 16)
+	t.set_font("font", "Label", serif)
+	t.set_font_size("font_size", "Label", 17)
+	t.set_color("font_color", "Label", Color(0.98, 0.92, 0.76))
+	t.set_font("font", "Button", bold)
+	t.set_font_size("font_size", "Button", 15)
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		t.set_color(k, "Button", ink)
+	t.set_stylebox("normal", "Button", _box(Color(0.30, 0.22, 0.14, 0.95), 6, 1.0))
+	t.set_stylebox("hover", "Button", _box(Color(0.40, 0.30, 0.18, 0.95), 6, 1.0))
+	t.set_stylebox("pressed", "Button", _box(Color(0.52, 0.38, 0.18, 0.95), 6, 1.0))
+	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	var grab := StyleBoxFlat.new()
+	grab.bg_color = Color(0.72, 0.58, 0.32, 0.7)
+	grab.set_corner_radius_all(3)
+	t.set_stylebox("grabber", "VScrollBar", grab)
+	t.set_stylebox("grabber_highlight", "VScrollBar", grab)
+	t.set_stylebox("scroll", "VScrollBar", StyleBoxEmpty.new())
+	return t
 
 
 func _rich(parent: Control) -> RichTextLabel:
@@ -1102,12 +1495,12 @@ func _layout() -> void:
 			rows += 1
 			x = 0.0
 		x += m.x + sep
-	var bar_h := rows * (row_h + sep) + 8.0
+	var bar_h := rows * (row_h + sep) + 16.0
 	barp.position = Vector2(0, v.y - bar_h)
 	barp.size = Vector2(v.x, bar_h)
-	ui_top.position = Vector2(4, 4)
-	ui_top.size = Vector2(v.x - 8, 0)
-	ui_top.custom_minimum_size.x = v.x - 8
+	ui_top.position = Vector2(6, 6)
+	ui_top.size = Vector2(v.x - 12, 0)
+	ui_top.custom_minimum_size.x = v.x - 12
 	var top_h: float = ui_top.get_combined_minimum_size().y
 	if _narrow():
 		var h := (v.y - bar_h - top_h - 12) * 0.5
@@ -1118,10 +1511,10 @@ func _layout() -> void:
 		ui_bottom.visible = panel_mode == "events"
 		covered_px = (bar_h + (h if panel_mode != "none" else 0.0) - top_h) * ui_scale
 	else:
-		ui_right.position = Vector2(v.x - 410, top_h + 10)
-		ui_right.size = Vector2(405, v.y - bar_h - top_h - 16)
-		ui_bottom.position = Vector2(4, v.y - bar_h - 196)
-		ui_bottom.size = Vector2(v.x - 425, 190)
+		ui_right.position = Vector2(v.x - 384, top_h + 10)
+		ui_right.size = Vector2(378, v.y - bar_h - top_h - 18)
+		ui_bottom.position = Vector2(6, v.y - bar_h - 156)
+		ui_bottom.size = Vector2(minf(v.x - 400, 720), 148)
 		ui_right.visible = panel_mode != "none"
 		ui_bottom.visible = panel_mode != "none"
 		covered_px = 0.0
@@ -1266,6 +1659,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if not args.has("shot"):
+		RenderingServer.global_shader_parameter_set("clock", Time.get_ticks_msec() / 1000.0)
 	var pan := Vector3.ZERO
 	if Input.is_key_pressed(KEY_A): pan.x -= 1
 	if Input.is_key_pressed(KEY_D): pan.x += 1

@@ -1,0 +1,17 @@
+{
+ "id": "policy-v1",
+ "frozen": "2026-12-19",
+ "evidence": "core eval tier (1,030 items, now development evidence) + Track 1 dev; never the held-out items",
+ "rule": "per task, the cheapest measured configuration (plain K0 at 4x budgets) unless another beats it by >= 3.0 points on core; where an independent objective checker exists, add the checker layer measured in Track 1",
+ "tasks": {
+  "gsm8k":        {"mode": "single", "system": false, "think": false, "reuse": "K0", "why": "K0 93.3 best on core (tools 83.3, think 92.0)"},
+  "math500":      {"mode": "single", "system": false, "think": false, "reuse": "K0", "why": "K0 85.8 = tools 85.8 > think 85.0"},
+  "mbppplus":     {"mode": "until_pass", "k": 8, "temperature": 0.7, "checker": "code_visible", "system": true, "think": false, "reuse": "K0-sys.v3", "why": "tools+repair 77.0 (+9.0, +10/-1); Track 1 dev: visible-test pick 67.5 vs first 60.0; candidate 0 = arm C's greedy answer"},
+  "mmlupro_stem": {"mode": "single", "system": false, "think": true, "reuse": "K0-think", "why": "think 80.0 (+3.0) vs K0 77.0"},
+  "mmlupro_know": {"mode": "single", "system": false, "think": false, "reuse": "K0", "why": "think 67.0 only +2.0 vs K0 65.0"},
+  "zebra":        {"mode": "sample_check", "k": 8, "temperature": 0.7, "checker": "zebra", "system": false, "think": false, "why": "Track 1 dev: clue checker over 8 samples 92.5 vs first 52.5 (core: tools 78.3, think 76.7); checker proved exact by Z3 on 199/200 held-out puzzles"},
+  "ifeval":       {"mode": "single", "system": false, "think": true, "reuse": "K0-think", "why": "think 80.7 (+4.0) vs K0 76.7"},
+  "trivia":       {"mode": "single", "system": false, "think": false, "reuse": "K0", "why": "K0 42.0 best (tools 34.0, think 40.7)"},
+  "hotpot":       {"mode": "single", "system": true, "think": false, "reuse": "K0-sys.v3", "why": "tools 59.0 = think 59.0 (+5.0 vs K0), tools far cheaper"}
+ }
+}

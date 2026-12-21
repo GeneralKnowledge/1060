@@ -1,0 +1,152 @@
+{
+ "$id": "workbench.schema.json",
+ "title": "workbench/0.1 (draft, not yet a shared contract): run journal events of the recursive solver",
+ "description": "One event per change to a run. Events chain per run: prev_hash is the previous event's hash (64 zeros for seq 1), hash = sha256 of the canonical JSON (sorted keys, no spaces, UTF-8) of the event without 'hash'. Required data keys per type are listed in journal.EVENTS and checked by the reducer.",
+ "$defs": {
+  "run_id": {
+   "type": "string",
+   "pattern": "^run_[A-Za-z0-9_-]{4,80}$"
+  },
+  "event": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "run_id",
+    "seq",
+    "at_ms",
+    "type",
+    "actor",
+    "data",
+    "prev_hash",
+    "hash"
+   ],
+   "properties": {
+    "schema": {
+     "const": "workbench/0.1"
+    },
+    "run_id": {
+     "$ref": "#/$defs/run_id"
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "at_ms": {
+     "$ref": "common.schema.json#/$defs/time_ms"
+    },
+    "type": {
+     "enum": [
+      "acceptance_set",
+      "agent_assigned",
+      "agent_registered",
+      "agent_released",
+      "artifact_created",
+      "attempt_finished",
+      "attempt_started",
+      "decomposed",
+      "dependency_blocked",
+      "dependency_dropped",
+      "dependency_failed",
+      "dependency_resolved",
+      "diagnosis",
+      "evaluation",
+      "finding_published",
+      "intervention",
+      "limit_reached",
+      "model_call",
+      "progress",
+      "question_answered",
+      "question_asked",
+      "run_created",
+      "run_finished",
+      "stall_detected",
+      "subtask_requested",
+      "task_accepted",
+      "task_cancelled",
+      "task_completed",
+      "task_created",
+      "task_failed",
+      "task_paused",
+      "task_rejected",
+      "task_reopened",
+      "task_requeued",
+      "task_resumed",
+      "task_retried",
+      "task_started",
+      "tool_call"
+     ]
+    },
+    "actor": {
+     "$ref": "common.schema.json#/$defs/actor"
+    },
+    "task_id": {
+     "$ref": "common.schema.json#/$defs/activity_id"
+    },
+    "data": {
+     "type": "object"
+    },
+    "prev_hash": {
+     "$ref": "common.schema.json#/$defs/sha256"
+    },
+    "hash": {
+     "$ref": "common.schema.json#/$defs/sha256"
+    }
+   }
+  },
+  "acceptance": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "criteria",
+    "checks",
+    "level"
+   ],
+   "description": "A task's definition of done.",
+   "properties": {
+    "criteria": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 2000
+    },
+    "checks": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "kind",
+       "spec"
+      ],
+      "properties": {
+       "kind": {
+        "enum": [
+         "test",
+         "command",
+         "source_check",
+         "editorial",
+         "feasibility",
+         "review",
+         "assert",
+         "person"
+        ]
+       },
+       "spec": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+       }
+      }
+     }
+    },
+    "level": {
+     "enum": [
+      "unverified",
+      "reviewed",
+      "verified"
+     ]
+    }
+   }
+  }
+ }
+}

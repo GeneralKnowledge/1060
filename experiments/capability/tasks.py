@@ -198,40 +198,138 @@ def extract_code(text):
     return text
 
 
-def _limits():
-    import resource
-    resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
-    resource.setrlimit(resource.RLIMIT_FSIZE, (16 << 20, 16 << 20))
-    resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
-    resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
+def _user_threads():
+    """Threads owned by this real uid right now: RLIMIT_NPROC counts all of them, not just the child's, so the
+    cap must sit above the user's current count (a fixed 64 made clone() fail with EAGAIN on the laptop)."""
+    uid, n = os.getuid(), 0
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                with open(f"/proc/{d}/status") as f:
+                    st = f.read()
+                if f"\nUid:\t{uid}\t" in st:
+                    n += int(st.split("\nThreads:\t", 1)[1].split("\n", 1)[0])
+            except (OSError, IndexError, ValueError):
+                pass
+    return n
+
+
+def _limits_for(nproc):
+    def f():
+        import resource
+        # 4 GiB address space: one MBPP+ reference test (item 255) peaks at 2.2 GB resident, and NumPy/OpenBLAS
+        # reserve address space per thread (10 gold solutions hit MemoryError at 2 GiB on the 12-thread laptop)
+        resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (16 << 20, 16 << 20))
+        resource.setrlimit(resource.RLIMIT_NPROC, (nproc, nproc))
+        resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
+    return f
+
+
+class SandboxError(RuntimeError):
+    """bubblewrap is missing or does not isolate: model-written code must not run (no rlimits-only fallback)."""
+
+
+_SANDBOX = None   # None = not checked yet, else (ok, detail)
+
+
+def _bwrap_cmd(d, cmd):
+    return ["bwrap", "--ro-bind", "/usr", "/usr", "--ro-bind", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64",
+            "--ro-bind-try", "/bin", "/bin", "--ro-bind-try", "/etc/alternatives", "/etc/alternatives",
+            "--ro-bind", sys.prefix, sys.prefix, "--ro-bind-try", sys.base_prefix, sys.base_prefix,
+            "--bind", d, d, "--proc", "/proc", "--dev", "/dev",
+            "--unshare-all", "--die-with-parent", "--new-session", "--chdir", d, *cmd]
+
+
+SANDBOX_PROBE = r"""
+import os, socket, sys
+bad = []
+secret = sys.argv[1]
+if os.path.exists(secret):
+    bad.append("host file outside the sandbox is visible")
+try:
+    open("/usr/.cap_probe", "w"); bad.append("/usr is writable")
+except OSError:
+    pass
+home = os.path.expanduser("~")
+allowed = set(sys.argv[2:])          # only the path down to a venv kept under home may appear
+if home not in ("/", "") and os.path.isdir(home) and set(os.listdir(home)) - allowed:
+    bad.append("home directory is visible")
+try:
+    socket.create_connection(("1.1.1.1", 53), timeout=2); bad.append("network reachable")
+except OSError:
+    pass
+print("SANDBOX_OK" if not bad else "SANDBOX_BAD: " + "; ".join(bad))
+"""
+
+
+def sandbox_check():
+    """Proves bubblewrap isolates before any model code runs: a host file is invisible, /usr read-only, home hidden,
+    no network. Cached; returns (ok, detail)."""
+    global _SANDBOX
+    if _SANDBOX is not None:
+        return _SANDBOX
+    import shutil
+    if shutil.which("bwrap") is None:
+        _SANDBOX = (False, "bubblewrap is not installed (sudo apt install bubblewrap)")
+        return _SANDBOX
+    with tempfile.TemporaryDirectory() as host, tempfile.TemporaryDirectory() as d:
+        secret = Path(host) / "host_secret"
+        secret.write_text("x")
+        f = Path(d) / "probe.py"
+        f.write_text(SANDBOX_PROBE)
+        try:
+            home = Path(os.path.expanduser("~")).resolve()
+            pre = Path(sys.prefix).resolve()
+            allow = [pre.relative_to(home).parts[0]] if pre.is_relative_to(home) and pre != home else []
+            p = subprocess.run(_bwrap_cmd(d, [sys.executable, "-I", str(f), str(secret), *allow]), cwd=d,
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=30,
+                               env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": os.path.expanduser("~")})
+            out = p.stdout.decode(errors="replace").strip()
+            err = p.stderr.decode(errors="replace").strip()
+        except subprocess.TimeoutExpired:
+            out, err = "", "probe timed out"
+    if out.endswith("SANDBOX_OK"):
+        _SANDBOX = (True, "bubblewrap isolates (host files hidden, /usr read-only, no home, no network)")
+    else:
+        last = err.splitlines()[-1] if err else "no output"
+        _SANDBOX = (False, (out if out.startswith("SANDBOX_BAD") else "bwrap failed: " + last)[:300])
+    return _SANDBOX
+
+
+def exec_python(code, timeout=30, python=None):
+    """Runs untrusted model code: always under bubblewrap (no network, read-only system, no home, own temp dir),
+    plus -I and rlimits. Raises SandboxError when the sandbox is missing or fails its check: there is no fallback.
+    Returns (returncode or None on timeout, stdout, stderr)."""
+    ok, why = sandbox_check()
+    if not ok:
+        raise SandboxError(why)
+    python = python or sys.executable
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "t.py"
+        f.write_text(code)
+        cmd = _bwrap_cmd(d, [python, "-I", str(f)])
+        try:
+            env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1",
+                   "MKL_NUM_THREADS": "1"}
+            p = subprocess.run(cmd, cwd=d, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, env=env,
+                               preexec_fn=_limits_for(_user_threads() + 64))
+        except subprocess.TimeoutExpired:
+            return None, "", f"timed out after {timeout} s"
+        return p.returncode, p.stdout.decode(errors="replace"), p.stderr.decode(errors="replace")
 
 
 def run_python(code, timeout=30, python=None):
-    """Runs untrusted model code: own temp dir, -I, rlimits, no stdin; under bubblewrap (no network, read-only
-    system, no home) when bwrap is installed. Returns (passed, reason)."""
+    """Returns (passed, reason): passed = exit 0 and the random end marker printed (so exit() early can't pass)."""
     import secrets
-    python = python or sys.executable
-    with tempfile.TemporaryDirectory() as d:
-        mark = "__TESTS_DONE_" + secrets.token_hex(16) + "__"
-        f = Path(d) / "t.py"
-        f.write_text(code + f"\nprint({mark!r})\n")
-        cmd = [python, "-I", str(f)]
-        bwrap = os.environ.get("CAP_BWRAP", "auto")
-        if bwrap != "0" and subprocess.run(["sh", "-c", "command -v bwrap"], capture_output=True).returncode == 0:
-            cmd = ["bwrap", "--ro-bind", "/usr", "/usr", "--ro-bind", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64",
-                   "--ro-bind-try", "/bin", "/bin", "--ro-bind-try", "/etc/alternatives", "/etc/alternatives",
-                   "--ro-bind", sys.prefix, sys.prefix, "--bind", d, d, "--proc", "/proc", "--dev", "/dev",
-                   "--unshare-all", "--die-with-parent", "--chdir", d, *cmd]
-        try:
-            p = subprocess.run(cmd, cwd=d, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout,
-                               preexec_fn=_limits)
-        except subprocess.TimeoutExpired:
-            return False, "timeout"
-        out = p.stdout.decode(errors="replace")
-        if p.returncode == 0 and out.rstrip().endswith(mark):
-            return True, "pass"
-        err = p.stderr.decode(errors="replace").strip().splitlines()
-        return False, (err[-1][:120] if err else f"exit {p.returncode}")
+    mark = "__TESTS_DONE_" + secrets.token_hex(16) + "__"
+    rc, out, err = exec_python(code + f"\nprint({mark!r})\n", timeout, python)
+    if rc is None:
+        return False, "timeout"
+    if rc == 0 and out.rstrip().endswith(mark):
+        return True, "pass"
+    err = err.strip().splitlines()
+    return False, (err[-1][:120] if err else f"exit {rc}")
 
 
 def mbpp_grade(it, text):

@@ -44,6 +44,7 @@ CALIB_OFFSET = {L: 1000 + 200 * (L - 1) for L in gen_items.LEVELS}
 SETS11 = {"smoke11": ("dev", 1), "pilot11": ("dev", 8), "eval11": ("eval", 16)}   # offset 2000, chosen levels
 OFFSET11 = 2000
 CALIB_TARGET = 0.60      # rule (prereg v1.1): per family, the level whose natural accuracy is closest to 60%
+CALIB_CEILING = 0.85     # ... unless it stays above 85% at level 4: then level 4 (fixed in the prereg, missed in v1 code)
 
 
 def templates_hash():
@@ -371,6 +372,9 @@ def calib_table(rows):
             if best is None or d < best[0] - 1e-9:
                 best = (d, lv)
         pick[fam] = best[1] if best else 1
+        top = [r for r in rows if r["family"] == fam and r["level"] == max(gen_items.LEVELS)]
+        if top and sum(r["ok"] for r in top) / len(top) > CALIB_CEILING:
+            pick[fam] = max(gen_items.LEVELS)      # prereg: still easy at the top level -> top level, report it
         L.append(f"| {fam} | " + " | ".join(cells) + f" | {pick[fam]} |")
     L += ["", "freeze with: python run_m1.py freeze11 --levels " + ",".join(f"{k}={v}" for k, v in pick.items())]
     return "\n".join(L)

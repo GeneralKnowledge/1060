@@ -108,3 +108,13 @@ quarters of ~45 min (`CHUNK=0..3`), health lines only per quarter, scores once a
 
 Replies stay in `~/independent-private/<run>` on the laptop; the repo gets ids, cells, results and costs only.
 `eval11` and `eval_v1` are not run here and never enter training; the canary marks them.
+
+## Calibration outcome (2026-12-21, before the pilot froze)
+
+`CALIB=1` on the laptop (94bb23e, 9 min, max 73 C). Natural accuracy at levels 1/2/3/4, 10 questions each:
+arith 100/100/100/100, dates 80/90/60/70, code 100/100/90/60, doc 100/90/100/100, undet 100/100/80/70.
+The script printed the closest-to-60% pick for every family (arith 1, doc 2), but the rule above also says a family
+still above 85% at level 4 is used at level 4; that clause was missing from the code and is now added
+(`CALIB_CEILING`). Frozen: `freeze11 --levels arith=4,dates=3,code=4,doc=4,undet=4`.
+**Shortfall:** arith and doc stay at 100% even at level 4, so their natural "correct" cell will stay nearly empty; the
+self-attachment test (prediction 6) rests on dates, code and undet.

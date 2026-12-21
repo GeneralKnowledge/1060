@@ -87,8 +87,8 @@ steps = [
   { name = "theft", any = [{ action = "^(steal|strike_at_property)$" }] },
   { name = "suspicion", any = [{ situation = "^(suspicion|grievance|revenge_chance)$" }, { text = "suspect" }] },
   { name = "investigation", any = [{ action = "^(watch_quietly|seek_mediation|ask_lord_to_judge|inform_against)$" }] },
-  { name = "accusation", any = [{ action = "^(confront|challenge|slander|inform_against)$" }] },
-  { name = "punishment", any = [{ text = "(fined|punish|pillory|outlaw|hanged|flogged|amerced)" }] },
+  { name = "accusation", any = [{ action = "^(confront|challenge|slander|inform_against|accuse_at_court|accuse_of_assault|accuse_of_killing)$" }] },
+  { name = "punishment", any = [{ text = "(fined|punish|pillory|outlaw|hanged|flogged|amerced|wergild)" }] },
 ]
 
 [[chain]]

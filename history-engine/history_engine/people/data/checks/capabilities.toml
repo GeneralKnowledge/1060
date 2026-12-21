@@ -1100,3 +1100,8 @@ needs = ["building_changes", "inheritance_dispute", "acquire_land"]
 id = "vcp_institution"
 name = "An institution develops collective power"
 needs = ["guild", "petition", "rebel", "office"]
+
+[[scenario]]
+id = "master_craftsman"
+name = "A person becomes a respected master craftsman, gains influence and rises in station through believable events, with no scripted promotion"
+needs = ["apprentice", "practise_skill", "independent_practice", "make_sell", "reputation", "trustworthiness", "rise_in_station", "office"]

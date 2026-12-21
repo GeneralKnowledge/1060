@@ -369,6 +369,7 @@ class Probe:
         self.rank_sits = defaultdict(Counter)                     # rank -> situation -> times offered
         self.rank_acts = defaultdict(set)                         # rank -> actions ever offered
         self.rank_years = Counter()                               # rank -> adult person-years present
+        self.marks = Counter()            # (situation, flag, other party carries it, action): a mark's effect on treatment
         self.offer_people = defaultdict(set)                      # (situation, action) -> people offered it                   # ever: rivalry 0.4+ / affection 0.5+ or married
         self.choices = []                                         # (situation, action, actor standing)
         self.truth_reads = Counter()                              # (path, phase): another person's secret read
@@ -549,6 +550,9 @@ class Probe:
                 key = f"{sit.sid}|{out.action}"
                 probe.actions[key] += 1
                 probe.choices.append((sit.sid, out.action, round(sit.actor.standing, 3)))
+                if sit.other is not None:         # marks the decision weighs on the other party (t.flag:x)
+                    for f in sorted({k[7:] for o in sit.options for k in (o.get("appeal") or {}) if k.startswith("t.flag:")}):
+                        probe.marks[(sit.sid, f, bool(sit.other.flags.get(f)), out.action)] += 1
                 diffs = _diff(before, after)
                 fields = {_field(d) for d in diffs if ".mem_about" not in d}
                 if fields:
@@ -1540,6 +1544,7 @@ def run_one(args):
         "debts": debt_causes(v),
         "capabilities": capabilities(v, load_capabilities(), probe=probe),
         "society": society(v, probe),
+        "marks": {"|".join(map(str, k)): n for k, n in probe.marks.items()},
         "ranks": {r: {"offers": sum(c.values()), "situations": dict(c), "actions": sorted(probe.rank_acts[r]),
                       "years": probe.rank_years.get(r, 0)}
                   for r, c in probe.rank_sits.items()},
@@ -2202,7 +2207,9 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
         for sc in load_capabilities(part="scenario"):
             def ok(c):
                 d = levels[c][4]
-                return not d or (d["stages"]["available"] and d["stages"]["causal"])
+                if not d:                            # measured by another row (see = ...): checked once all rows exist
+                    return True
+                return d["stages"]["available"] and d["stages"]["causal"]
             gaps = [c for c in sc["needs"] if not ok(c)]
 
             def stage(c, s):
@@ -2223,7 +2230,8 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
                 f"{len(sc['needs']) - len(gaps)} of {len(sc['needs'])} capabilities it needs are available and causal"
                 + (": missing " + ", ".join(f"{c} ({levels[c][0]}/5)" for c in gaps) if gaps else "")
                 + "; by stage " + ", ".join(f"{k} {v}/{len(sc['needs'])}" for k, v in sts.items()),
-                sc["name"], level=len(sc["needs"]) - len(gaps), stages=sts)
+                sc["name"], level=len(sc["needs"]) - len(gaps), stages=sts,
+                see_needs=[c for c in sc["needs"] if not levels[c][4]])
     # the 100-person experiment, as a cohort picked at the start
     soc = [r["society"] for r in runs if r.get("society") and "had" in r["society"]]
     if soc:
@@ -2275,6 +2283,26 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
             row("society:power_widens_choice", "society", "society", "WARN" if lord < med else "PASS",
                 f"the manor lord was offered {lord} kinds of situation; the median commoner rank {med:g}",
                 "power as capabilities: holding land, stores and an office should add decisions (emperor-and-beggar test)")
+    mk = Counter()
+    for r in runs:
+        for k, n in r.get("marks", {}).items():
+            mk[tuple(k.split("|"))] += n
+    pairs = sorted({(k[0], k[1]) for k in mk})
+    for sid, f in pairs:
+        with_ = Counter({k[3]: n for k, n in mk.items() if k[:3] == (sid, f, "True")})
+        without = Counter({k[3]: n for k, n in mk.items() if k[:3] == (sid, f, "False")})
+        nw, nn = sum(with_.values()), sum(without.values())
+
+        def share(c, n):
+            return ", ".join(f"{a} {100 * x / n:.0f}%" for a, x in c.most_common(3)) if n else "none"
+        acts = set(with_) | set(without)
+        gap = max((abs(with_[a] / nw - without[a] / nn) for a in acts), default=0) if nw and nn else 0
+        st = "PASS" if nw >= 10 and nn >= 10 and gap >= 0.15 else "WARN" if nw >= 10 and nn >= 10 else "INFO"
+        row(f"mark:{f}:{sid}", "mark", "mark", st,
+            f"{sid}: when the other party carries {f} ({nw} decisions): {share(with_, nw)}; when not ({nn}): {share(without, nn)}; "
+            f"largest difference {100 * gap:.0f} points",
+            "a mark must change how others treat its bearer (needs 10+ decisions each way and a 15-point difference); "
+            "it is read from the bearer, so whether the decider could know of it is a separate question")
     lo = [r["lore"] for r in runs if r.get("lore")]
     if runs and not lo:
         row("religion:start_has_history", "religion", "religion", "FAIL",
@@ -2424,6 +2452,16 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
     for name, pr in probes.items():
         row(f"wiring:{name}", "wiring", "consequence", pr["status"], json.dumps({k: x for k, x in pr.items() if k not in ("status", "why")}),
             pr.get("why", ""))
+    # a scenario's capability measured by another row (see = "culture:*") counts only if every such row passes
+    see_of = {c["id"]: c.get("see", "") for c in load_capabilities()}
+    for r in rows:
+        for c in r.get("see_needs", []):
+            pat = see_of.get(c, "")
+            hit = [x for x in rows if pat and (x["feature"].startswith(pat[:-1]) if pat.endswith("*") else x["feature"] == pat)]
+            if not hit or any(x["status"] != "PASS" for x in hit):
+                if r["status"] == "PASS":
+                    r["status"] = "WARN"
+                r["measure"] += f"; {c} is measured by {pat or 'nothing'}, which does not pass"
     return rows
 
 

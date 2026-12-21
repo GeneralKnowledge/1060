@@ -423,7 +423,8 @@ class Work:
                                               + (", a rough job that will not last." if rough else "."),
                                               smith.id, p.id, cause=[C.current("tools_worn", hid).record]
                                               + [x for x in (v.houses[smith.household].extra.get("iron_record"),
-                                                             v.houses[smith.household].extra.get("charcoal_record")) if x],
+                                                             v.houses[smith.household].extra.get("charcoal_record"),
+                                                             smith.flags.get("took_up:smithing#rec")) if x],
                                               involved=[smith.id, p.id]))
                     rec.technique = "smithing"
                     v.state["tech_used:smithing"] = (u, rec.id)

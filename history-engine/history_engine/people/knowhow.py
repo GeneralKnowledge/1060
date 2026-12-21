@@ -136,6 +136,7 @@ def _learn(v, tech, s, u):
                                       involved=[p.id] + ([master.id] if master else [])))
             rec.technique = tech
             rec.cause_types[t["record"]] = "social"
+            t["record"] = rec.id                       # what he can do now rests on this (and it on his learning)
     # watching: those who met a holder at the place this month learn a little of how it works (knowledge only)
     met = getattr(v.work, "met", {}) if getattr(v, "work", None) is not None else {}
     at = (getattr(v.work, "at", {}) or {}) if getattr(v, "work", None) is not None else {}
@@ -169,6 +170,7 @@ def _take_up(v, tech, s, u):
         rec = v.add_record(Record("", u, "life", "work", what,
                                   p.id, None, [t["record"]] if t["record"] != "start" else ["start"], involved=[p.id]))
         rec.technique = tech
+        p.flags[f"took_up:{tech}#rec"] = rec.id          # the work done at the place rests on this
         if t["record"] != "start":
             rec.cause_types[t["record"]] = "social"
         return

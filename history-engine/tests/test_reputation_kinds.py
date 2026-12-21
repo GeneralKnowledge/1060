@@ -66,4 +66,8 @@ def test_smiths_mends_leave_clients_with_a_view_of_his_work():
     mends = [r for r in v.records if " mends " in r.text and "ploughshare" in r.text]
     assert mends
     seen = [m for p in v.people.values() for m in p.memories if m.kind in ("good_work", "poor_work")]
-    assert {m.record for m in seen} <= {r.id for r in mends} | {"start"}
+    # a view of someone's work rests on work seen: a mend for oneself, or the skill they grew, seen at work beside
+    # them (Village.notice); never on nothing
+    grown = {t["record"] for p in v.people.values() for t in p.techniques.values()}   # how each came by a skill
+    assert {m.record for m in seen} <= {r.id for r in mends} | grown | {"start"}
+    assert any(m.record in {r.id for r in mends} for m in seen)

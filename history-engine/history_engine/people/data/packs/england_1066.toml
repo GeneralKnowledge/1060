@@ -415,6 +415,7 @@ date = "1066-12"
 "a.flag:hid_grain" = "has hidden grain before"
 "t.flag:poacher" = "caught poaching before"
 "a.flag:passed_over" = "passed over for a holding"
+"a.flag:reeve" = "serves as reeve"
 "a.flag:violent" = "named violent at court before"
 "a.flag:killed" = "has killed before"
 "a.flag:took_holding" = "has taken up a holding"
@@ -1633,7 +1634,7 @@ fail = { text = "{a} is caught.", effects = ["memory t cheated a 0.7", "rel.trus
 
 [action.migrate]
 text = "{a} leaves {village} to seek a living in the towns."
-appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4, "know.danger" = 0.5, "believe.foreign_king" = 0.3, "a.flag:maimed" = -0.6, "a.flag:took_holding" = -0.6, "a.flag:accepted" = -0.4, "h.debt" = 0.03, "a.secret:murder" = 0.8, "a.flag:passed_over" = 0.5 }
+appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4, "know.danger" = 0.5, "believe.foreign_king" = 0.3, "a.flag:maimed" = -0.6, "a.flag:took_holding" = -0.6, "a.flag:accepted" = -0.4, "h.debt" = 0.03, "a.secret:murder" = 0.8, "a.flag:passed_over" = 0.5, "a.flag:reeve" = -0.8 }
 base = -0.7
 requires = ["a.age <= 45"]
 effects = ["leave a town", "memory a grievance t 0.3"]
@@ -2341,6 +2342,7 @@ weigh = { reliable = 2.0, skilled = 0.8, well_off = 0.8, devout = 0.3, thief = -
 standing = 1.0
 tries = 2                 # men asked in turn, if the first declines
 ask_again = 60            # months before a man who declined is asked again
+risen = 0.5               # a man who bought land of the lord
 remit_labour = true       # a reeve's own week-work is remitted while he serves (general manorial practice)
 [provenance.reeve]
 kind = "model"
@@ -2627,6 +2629,7 @@ fond = 0.4
 [notice]                 # what people see of each other when they meet (Village.notice): a full barn after harvest, prayer
 plenty_months = 6        # a household with this many months of food beyond the year looks well off at Michaelmas
 plenty_from = 10         # months (October..December) when a full barn is seen
+good_hand = 0.6          # a skill grown to this is seen by those who work beside (good_work)
 [provenance.notice]
 kind = "model"
 

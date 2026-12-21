@@ -855,6 +855,16 @@ class Village:
                 q = self.people.get(qid)
                 if q is None or q.age(u) < 14 or q.id == p.id:
                     continue
+                # working beside someone who has grown skilled at the work: seen, and remembered (a good hand)
+                if u - p.counters.get(f"saw_work:{q.id}", -99) >= 12:
+                    grown = [t for t in q.techniques.values() if t.get("record") and t["record"] != "start"
+                             and t["proficiency"] >= k.get("good_hand", 0.6)]
+                    if grown:
+                        p.counters[f"saw_work:{q.id}"] = u
+                        t = max(grown, key=lambda x: x["proficiency"])
+                        if not mind.recall(p, "good_work", q.id):
+                            self.cons.memory(p, "good_work", q.id, t["record"], round(0.3 * t["proficiency"], 2),
+                                             f"saw how well {q.name} works")
                 if q.flags.get("at_church", -99) == u and not mind.recall(p, "saw_at_prayer", q.id):
                     self.cons.memory(p, "saw_at_prayer", q.id, q.flags.get("at_church#rec", "start"), 0.4,
                                      f"saw {q.name} at prayer")
@@ -971,6 +981,9 @@ class Village:
                 score += w * st
                 if m is not None and w * st > 0.1 and m.record != "start":
                     why.append(m.record)
+            if p.flags.get("risen") and p.flags.get("risen#rec"):    # bought land of the lord himself: he knows
+                score += k.get("risen", 0.5)
+                why.append(p.flags["risen#rec"])
             score += 0.3 * self.rel(lord.id, p.id)["affection"] + 0.05 * self.roll("reeve", u, p.id)
             cands.append((score, p, why))
         return sorted(cands, key=lambda x: (-x[0], x[1].id))

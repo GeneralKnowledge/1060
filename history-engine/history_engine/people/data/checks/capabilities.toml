@@ -92,6 +92,12 @@ expect = "rare"
 any = [{ category = "^lore$", text = "preaches that what is told of" }]
 
 [[capability]]
+id = "paid_service"
+area = "Work and making a living"
+name = "Sell one's work for a fee (a smith's paid mend, a hired skill)"
+any = [{ category = "^work$", text = "mends .+'s ploughshare\\." }, { action = "^mend_for_work$" }]
+
+[[capability]]
 id = "beg_borrow_barter"
 area = "Survival and everyday life"
 name = "Beg, borrow or barter"
@@ -1104,4 +1110,4 @@ needs = ["guild", "petition", "rebel", "office"]
 [[scenario]]
 id = "master_craftsman"
 name = "A person becomes a respected master craftsman, gains influence and rises in station through believable events, with no scripted promotion"
-needs = ["apprentice", "practise_skill", "independent_practice", "make_sell", "reputation", "trustworthiness", "rise_in_station", "office"]
+needs = ["apprentice", "practise_skill", "independent_practice", "paid_service", "reputation", "trustworthiness", "rise_in_station", "office"]

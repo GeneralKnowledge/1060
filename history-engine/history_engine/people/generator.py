@@ -113,6 +113,8 @@ def provenance(v, path: str, a, t) -> tuple[str | None, str]:
         p = a if head == "a" else t
         c = v.cons.current(rest[5:], p.id) if p is not None and getattr(v, "cons", None) else None
         return (c.record if c else None), ""
+    if head == "a" and rest.startswith("secret:") and a:          # what they did, which only they know
+        return (a.secrets.get(rest[7:]) or {}).get("record"), ""
     if head in ("a", "t") and rest.startswith("flag:"):
         p = a if head == "a" else t
         return (p.flags.get(rest[5:] + "#rec") if p else None), ""

@@ -402,7 +402,7 @@ date = "1066-12"
 "mem.fear" = "fear of them"
 "memany.grief" = "grief"
 "memany.pride" = "pride in having stood"
-"memany.shame" = "shame at having run"
+"memany.shame" = "shame"
 "a.flag:maimed" = "an old wound"
 "a.flag:veteran" = "has been to war"
 "mem.love" = "love for them"
@@ -420,6 +420,7 @@ date = "1066-12"
 "mem.absences" = "has noticed them often away"
 "mem.saw_together" = "saw them with someone"
 "a.secret:theft" = "has stolen before"
+"a.secret:murder" = "carries a killing no one knows of"
 "a.secret:revenge_done" = "has had revenge already"
 "a.flag:lords_man" = "is the lord's own man"
 "owes.amount" = "the debt"
@@ -1407,18 +1408,18 @@ appeal = { craft = -0.5, ambition = -0.3 }
 
 [action.fine_poacher]
 text = "{a} fines {t} for the deer."
-appeal = { pride = 0.4, ambition = 0.3, morality = -0.1, "rel.affection" = -0.5, "t.flag:poacher" = 0.4 }
+appeal = { pride = 0.4, ambition = 0.3, morality = -0.1, "rel.affection" = -0.5, "t.flag:poacher" = 1.0 }
 base = 0.3
 effects = ["transfer food 40 t a", "memory t grievance a 0.4", "t.standing -= 0.05", "flag t poacher"]
 
 [action.let_poacher_off]
 text = "{a} lets {t} off with a warning."
-appeal = { morality = 0.5, social = 0.3, pride = -0.4, "rel.affection" = 0.8, "rel.kin" = 0.5, "t.flag:poacher" = -1.0 }
+appeal = { morality = 0.5, social = 0.3, pride = -0.4, "rel.affection" = 0.8, "rel.kin" = 0.5, "t.flag:poacher" = -2.5 }
 effects = ["memory t gratitude a 0.4", "memory t fear a 0.2", "flag t poacher"]
 
 [action.take_poacher_to_court]
 text = "{a} has {t} brought before the hundred court for poaching."
-appeal = { pride = 0.6, vengeance = 0.4, morality = -0.2, "rel.affection" = -0.8, "t.flag:poacher" = 1.0 }
+appeal = { pride = 0.6, vengeance = 0.4, morality = -0.2, "rel.affection" = -0.8, "t.flag:poacher" = 2.0 }
 base = -0.3
 effects = ["transfer food 80 t a", "memory t grievance a 0.6", "memory t shame - 0.3", "t.standing -= 0.1", "flag t poacher"]
 
@@ -1521,7 +1522,7 @@ fail = { text = "{a} is caught.", effects = ["memory t cheated a 0.7", "rel.trus
 
 [action.migrate]
 text = "{a} leaves {village} to seek a living in the towns."
-appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4, "know.danger" = 0.5, "believe.foreign_king" = 0.3, "a.flag:maimed" = -0.6, "a.flag:took_holding" = -0.6, "h.debt" = 0.03 }
+appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4, "know.danger" = 0.5, "believe.foreign_king" = 0.3, "a.flag:maimed" = -0.6, "a.flag:took_holding" = -0.6, "h.debt" = 0.03, "a.secret:murder" = 0.8 }
 base = -0.7
 requires = ["a.age <= 45"]
 effects = ["leave a town", "memory a grievance t 0.3"]
@@ -1741,17 +1742,17 @@ base = 0.2
 
 [action.share_ale]
 text = "{a} and {t} drink together."
-appeal = { social = 1.0, "rel.affection" = 0.6 }
+appeal = { social = 1.0, "rel.affection" = 0.6, "memany.shame" = -1.0 }
 effects = ["rel.affection += 0.12", "rel.trust += 0.05", "rel.rivalry -= 0.05", "memory a friendship t 0.3", "memory t friendship a 0.3"]
 
 [action.boast]
 text = "{a} boasts, and {t} does not like it."
-appeal = { pride = 1.0, temperament = 0.4, "rel.rivalry" = 0.8 }
+appeal = { pride = 1.0, temperament = 0.4, "rel.rivalry" = 0.8, "memany.shame" = -1.5 }
 effects = ["rel.rivalry += 0.12", "a.standing -= 0.02"]
 
 [action.keep_apart]
 text = "{a} keeps to the end of the bench."
-appeal = { social = -0.8 }
+appeal = { social = -0.8, "memany.shame" = 1.0 }
 
 [action.court]
 text = "{a} courts {t}."
@@ -1884,7 +1885,7 @@ effects = ["a.stress -= 0.25", "heal a grief 0.5"]
 [action.turn_to_church]
 place = "church"
 text = "{a} spends long hours in the church."
-appeal = { morality = 0.8, intellect = -0.1 }
+appeal = { morality = 0.8, intellect = -0.1, "a.secret:murder" = 1.0 }
 effects = ["a.stress -= 0.2", "a.morality += 0.02", "heal a grief 0.4", "memory a faith - 0.5"]
 
 [action.withdraw]

@@ -1,0 +1,150 @@
+# Critical causal links (python -m history_engine.people.linkcheck), user review 2026-12-21.
+#
+# A scenario is a chain of links. Each link here is tested by its own intervention on paired runs (same seed,
+# same configuration, the change made once at one moment) and its own expected downstream effect:
+#
+#   how = "decision"  the same decision is re-taken with one thing taken away (a flag the actor holds); does the
+#                     choice move the expected way? Pure: nothing in the world changes.
+#   how = "block"     one person's one choice loses the cause action (the instance is a record of the factual run);
+#                     the run goes on from there.
+#   how = "injure"    one healthy adult is badly hurt at one moment (the cause is added, not removed).
+#   how = "unflag"    right after the cause record is written, the flag it sets on its target is taken away.
+#   how = "forget"    one memory is never written (one person, one kind, one moment).
+#
+# effect: what should change, counted in a window after the intervention, among `who`:
+#   actor / target (of the cause record), household (the actor's household when it happened),
+#   pair (records involving both the actor and the one the memory is about),
+#   actor_with_other (involving the actor and someone else), after_term (the actor's own life after the office
+#   would have ended in the factual run: measured as divergence from the factual run against random others).
+# expect: "less" (the effect should shrink when the cause is removed), "more" (grow when it is added), "change".
+# A link is shown when enough instances carry the effect, it moves the expected way in 70%+ of them and by
+# half or more in all, records before the intervention are identical, and the people it touched move more
+# than random others. Scenarios list the links that are critical to them (featurecheck --links).
+
+[[link]]
+id = "reeve_office_theft"
+name = "Holding the reeve's office -> fewer thefts chosen"
+scenarios = ["vcp_institution", "master_craftsman"]
+how = "decision"
+situation = "^(hunger|hunger_alone)$"
+flag = "reeve"
+action = "^steal"
+expect = "less"
+
+[[link]]
+id = "reeve_duties"
+name = "Appointment as reeve -> records of the office in his life"
+scenarios = ["vcp_institution", "master_craftsman"]
+how = "block"
+cause = { situation = "^offered_reeve$", action = "^accept_reeve$" }
+effect = [{ text = "(?i)\\breeve\\b", situation = "^(?!offered_reeve$)" }]
+who = "actor"
+window = 120
+expect = "less"
+
+[[link]]
+id = "reeve_reach"
+name = "Appointment as reeve -> office records that involve other villagers"
+scenarios = ["vcp_institution", "master_craftsman"]
+how = "block"
+cause = { situation = "^offered_reeve$", action = "^accept_reeve$" }
+effect = [{ text = "(?i)\\breeve\\b", situation = "^(?!offered_reeve$)" }]
+who = "actor_with_other"
+window = 120
+expect = "less"
+
+[[link]]
+id = "reeve_later_life"
+name = "Appointment as reeve -> his life after the term"
+scenarios = ["vcp_institution", "master_craftsman"]
+how = "block"
+cause = { situation = "^offered_reeve$", action = "^accept_reeve$" }
+who = "after_term"
+window = 120
+expect = "change"
+
+[[link]]
+id = "borrow_debt"
+name = "Borrowing in hunger -> the household falls into debt"
+scenarios = ["vcp_land_lost", "injured_farmer", "ruined_merchant"]
+how = "block"
+cause = { situation = "^(hunger|hunger_alone)$", action = "^(borrow|ask_the_reeve)$" }
+effect = [{ situation = "^(debt_due|unpaid)$" }, { text = "(owes|cannot pay)" }]
+who = "household"
+window = 60
+expect = "less"
+
+[[link]]
+id = "borrow_departure"
+name = "Borrowing in hunger -> whether the household later leaves"
+scenarios = ["vcp_land_lost"]
+how = "block"
+cause = { situation = "^(hunger|hunger_alone)$", action = "^(borrow|ask_the_reeve)$" }
+effect = [{ action = "^(leave_for_town|migrate|migrate_for_work|run_away|take_to_woods)$" }]
+who = "household"
+window = 120
+expect = "change"
+
+[[link]]
+id = "holding_stay"
+name = "Taking up a holding -> the household stays rather than leaves"
+scenarios = ["vcp_land_lost", "vcp_wealth", "vcp_new_life"]
+how = "block"
+cause = { situation = "^(vacant_holding|prosperous)$", action = "^(take_up_holding|buy_land)$" }
+effect = [{ action = "^(leave_for_town|migrate|migrate_for_work|run_away|take_to_woods)$" }, { situation = "^(hunger|hunger_alone)$" }]
+who = "household"
+window = 120
+expect = "change"
+
+[[link]]
+id = "injury_dependency"
+name = "A bad injury -> the household asks, borrows or begs for help"
+scenarios = ["injured_farmer"]
+how = "injure"
+effect = [{ action = "^(ask_help|borrow|ask_the_reeve|beg|ask_for_hands|sell_animal)$" }]
+who = "household"
+window = 36
+expect = "more"
+
+[[link]]
+id = "injury_debt"
+name = "A bad injury -> the household falls into debt"
+scenarios = ["injured_farmer"]
+how = "injure"
+effect = [{ situation = "^(debt_due|unpaid)$" }, { text = "(owes|cannot pay)" }]
+who = "household"
+window = 60
+expect = "more"
+
+[[link]]
+id = "accusation_court"
+name = "An accusation at court -> the accused stands before the hundred court"
+scenarios = ["wrongly_accused", "vcp_livestock_theft", "vcp_feud"]
+how = "block"
+cause = { situation = ".", action = "^(accuse_at_court|accuse_of_.*)$" }
+effect = [{ text = "(hundred court|gives judgment|is fined|outlaw|wergild|cleared)" }]
+who = "target"
+window = 24
+expect = "less"
+
+[[link]]
+id = "mark_treatment"
+name = "Hearing that someone is a thief -> how the hearer treats him later"
+scenarios = ["wrongly_accused", "vcp_newcomer"]
+how = "forget"
+memory = "^(heard|name)_thief$"
+who = "pair"
+window = 120
+expect = "change"
+
+[[link]]
+id = "recognition_return"
+name = "Being recognised at market and given the news of home -> coming home"
+scenarios = ["vcp_new_life", "wrongly_accused"]
+how = "unflag"
+cause = { text = "recognises .*who left the village" }
+flag = "recognised"
+effect = [{ text = "comes home after" }]
+who = "target"
+window = 36
+expect = "less"

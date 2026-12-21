@@ -2200,7 +2200,7 @@ def ladder(runs, pack):
 
 # ---------------------------------------------------------------- judging
 
-def judge(runs, pack, probes, static, code=None, capcheck=None):
+def judge(runs, pack, probes, static, code=None, capcheck=None, links=None):
     code = code or code_reads()
     agg = lambda key: sum((Counter(r[key]) for r in runs), Counter())
     py = sum(r["person_years"] for r in runs) or 1
@@ -2854,10 +2854,17 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
                     r["status"] = "WARN"
                 r["measure"] += f"; {c} is measured by {pat or 'nothing'}, which does not pass"
     # scenario tiers, beside the old pass (= basic): reliable adds even, in-band frequency for every need;
-    # integrated adds a paired counterfactual and emergence for every need and, where the scenario has a
-    # one-life path, that life lived at least once
+    # integrated adds emergence for every need, the one-life path lived (where the scenario has one) and every
+    # critical causal link of the scenario shown by linkcheck ON THIS BUILD (same simulation code and pack).
+    # capcheck's older capability counterfactuals are listed as historical evidence and never count.
     lived = {r["feature"][5:]: r["status"] == "PASS" for r in rows if r["kind"] == "life"}
     tiers = Counter()
+    ver = versions()
+    lk_same = bool(links) and all(links.get("versions", {}).get(k) == ver.get(k) for k in ("sim_sha", "pack_sha"))
+    crit = defaultdict(list)
+    for lid, l in ((links or {}).get("links") or {}).items():
+        for sc_id in l.get("scenarios", []):
+            crit[sc_id].append((lid, l))
     for sc in load_capabilities(part="scenario"):
         base = next((r for r in rows if r["feature"] == f"scenario:{sc['id']}"), None)
         if base is None or not levels:
@@ -2865,12 +2872,14 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
         dets = {c: levels[c][4] for c in sc["needs"] if levels.get(c) and levels[c][4]}
         basic = base["status"] == "PASS"
         unrel = [c for c, d in dets.items() if not (d["stages"]["reliable"] and d.get("even"))]
-        no_cf = [c for c, d in dets.items() if d.get("cf_verdict") != "shown"]
+        hist = [c for c, d in dets.items() if d.get("cf_verdict") == "shown"]
         no_em = [c for c, d in dets.items() if not d["stages"]["emergent"]]
         life = SCENARIO_LIFE.get(sc["id"])
         life_ok = lived.get(life, False) if life else True
         reliable = basic and not unrel
-        integrated = reliable and not no_cf and not no_em and life_ok
+        cl = crit.get(sc["id"], [])
+        links_ok = bool(cl) and lk_same and all(l["verdict"] == "shown" for _, l in cl)
+        integrated = reliable and not no_em and life_ok and links_ok
         tiers["scenarios"] += 1
         tiers["basic"] += basic
         tiers["reliable"] += reliable
@@ -2878,8 +2887,16 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
         why = []
         if unrel:
             why.append("not reliable: " + ", ".join(unrel))
-        if no_cf:
-            why.append(f"no paired counterfactual shown for {len(no_cf)} of {len(dets)}" + (": " + ", ".join(no_cf) if len(no_cf) <= 4 else ""))
+        if not cl:
+            why.append("no critical causal links defined (links.toml)")
+        elif not links:
+            why.append(f"{len(cl)} critical links, not tested (run linkcheck, pass --links)")
+        elif not lk_same:
+            why.append(f"{len(cl)} critical links tested on another build (historical, not counted)")
+        else:
+            why.append("links: " + ", ".join(f"{lid} {l['verdict']}" for lid, l in cl))
+        if hist:
+            why.append("historical capcheck counterfactual shown (older build, not counted): " + ", ".join(hist))
         if no_em:
             why.append("not emergent: " + ", ".join(no_em))
         if life and not life_ok:
@@ -2888,8 +2905,11 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
             f"basic {'yes' if basic else 'no'}, reliable {'yes' if reliable else 'no'}, integrated {'yes' if integrated else 'no'}"
             + ("; " + "; ".join(why) if why else ""),
             "basic = the old scenario pass; reliable = every need also in its frequency band, in enough runs, no run "
-            "holding most records; integrated = also a paired counterfactual and emergence for every need"
-            + (f" and the one-life path {life} lived" if life else ""))
+            "holding most records; integrated = also emergence for every need, every critical causal link shown by "
+            "linkcheck on this build" + (f", and the one-life path {life} lived" if life else ""))
+    for lid, l in ((links or {}).get("links") or {}).items():
+        row(f"link:{lid}", "link", "link", "INFO", f"{l['verdict']}: {l['measure']}" + ("" if lk_same else
+            " (tested on another build: historical)"), l["name"] + "; critical to " + ", ".join(l.get("scenarios", [])))
     if tiers:
         row("tier:summary", "scenario_tier", "tier", "INFO",
             f"of {tiers['scenarios']} scenarios: basic {tiers['basic']}, reliable {tiers['reliable']}, integrated {tiers['integrated']}",
@@ -2913,13 +2933,15 @@ def _git_head():
 
 def versions():
     """What a measurement depends on, each hashed on its own: the simulation code (everything in history_engine
-    except this check), the content pack, the check (this file, capcheck.py and the data/checks files), and the git commit with a flag for
+    except this check), the content pack, the check (this file, capcheck.py, linkcheck.py and the data/checks files), and the git commit with a flag for
     uncommitted changes. A comparison says which of these differ, so a change is put down to the right cause."""
     import hashlib
     import subprocess
     root = os.path.dirname(os.path.dirname(__file__))
     mine = {os.path.abspath(__file__), os.path.abspath(CHAINS), os.path.abspath(EXPECT), os.path.abspath(CAPS),
-            os.path.join(os.path.dirname(os.path.abspath(__file__)), "capcheck.py")}
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "capcheck.py"),
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "linkcheck.py"),
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "checks", "links.toml")}
 
     def sha(paths):
         h = hashlib.sha256()
@@ -3029,6 +3051,7 @@ def markdown(rows, meta, full=False):
                         ("tier", "Scenario tiers: basic / reliable / integrated (beside the old pass)"),
                         ("life", "One-life paths"), ("advance", "Advancement"),
                         ("role", "Office, transition by transition (each with its own denominator)"),
+                        ("link", "Critical causal links (linkcheck: one intervention per link, paired runs)"),
                         ("interaction", "Capability interactions"),
                         ("belief", "Knowledge and belief (people act on what they believe)"),
                         ("culture", "Cultural memory (techniques carried by people)"),
@@ -3037,7 +3060,7 @@ def markdown(rows, meta, full=False):
         if not sel:
             continue
         out.append(f"## {title}\n")
-        always = ("society", "interaction", "belief", "culture", "tier", "role", "life", "advance")
+        always = ("society", "interaction", "belief", "culture", "tier", "role", "life", "advance", "link")
         long = [r for r in sel if full or r["status"] in ("FAIL", "WARN") or test in always]
         if long:
             out += ["| Status | Feature | Measure | Note |", "| --- | --- | --- | --- |"]
@@ -3105,6 +3128,8 @@ def main(argv=None):
     ap.add_argument("--allow", default=None, help="file of feature ids whose FAIL is known and accepted")
     ap.add_argument("--capcheck", default=None, help="results of `python -m history_engine.people.capcheck` "
                     "(forced-opportunity tests and paired counterfactuals) to fold into the capability levels")
+    ap.add_argument("--links", default=None, help="results of `python -m history_engine.people.linkcheck` (critical "
+                    "causal links); they count towards a scenario's integrated tier only if run on the same build")
     ap.add_argument("--freeze", default=None, help="write this run as a baseline file")
     ap.add_argument("--compare", default=None, help="compare against a baseline file written by --freeze")
     ap.add_argument("--full", action="store_true", help="describe passing features too, not only FAIL and WARN")
@@ -3128,7 +3153,8 @@ def main(argv=None):
         probes["graph"] = probe_graph()
         probes["news"] = probe_news()
     static = static_audit(pack)
-    rows = judge(runs, pack, probes, static, capcheck=json.load(open(a.capcheck)) if a.capcheck else None)
+    rows = judge(runs, pack, probes, static, capcheck=json.load(open(a.capcheck)) if a.capcheck else None,
+                 links=json.load(open(a.links)) if a.links else None)
     py = sum(r["person_years"] for r in runs)
     meta = (f"{len(runs)} runs ({a.scenarios}; seeds {a.seeds}; end {a.end or pack['pack']['end']}"
             + (f"; {a.households} founding households" if a.households else "") + "), "

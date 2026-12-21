@@ -107,6 +107,9 @@ THRESHOLD_LOG = [
 # A capability's records should not come mostly from one run: the busiest run may hold at most this share
 # (used only by the 'even' label and the reliable scenario tier, not by the old reliable stage).
 EVEN_MAX_SHARE = 0.5
+# A scenario is integrated only on its whole chain: at least this many critical links of its own, all shown
+# (one isolated successful counterfactual must not promote a scenario; user review 2026-12-21).
+MIN_CRITICAL_LINKS = 3
 TRAIT_STEP = 0.25
 BOOKKEEPING_FLAGS = re.compile(r"^(sit:|.*#rec$|last_birth$|left_record$|named_in_pack$|arrived$)")
 GOALS = ("freedom", "revenge", "grow up", "safety", "land", "standing", "family", "quiet life")
@@ -2879,7 +2882,7 @@ def judge(runs, pack, probes, static, code=None, capcheck=None, links=None):
         life_ok = lived.get(life, False) if life else True
         reliable = basic and not unrel
         cl = crit.get(sc["id"], [])
-        links_ok = bool(cl) and lk_same and all(l["verdict"] == "shown" for _, l in cl)
+        links_ok = len(cl) >= MIN_CRITICAL_LINKS and lk_same and all(l["verdict"] == "shown" for _, l in cl)
         integrated = reliable and not no_em and life_ok and links_ok
         tiers["scenarios"] += 1
         tiers["basic"] += basic
@@ -2895,7 +2898,9 @@ def judge(runs, pack, probes, static, code=None, capcheck=None, links=None):
         elif not lk_same:
             why.append(f"{len(cl)} critical links tested on another build (historical, not counted)")
         else:
-            why.append("links: " + ", ".join(f"{lid} {l['verdict']}" for lid, l in cl))
+            why.append("links: " + ", ".join(f"{lid} {l['verdict']}" for lid, l in cl)
+                       + (f" (only {len(cl)} critical link{'s' if len(cl) > 1 else ''} defined; the whole chain needs "
+                          f"{MIN_CRITICAL_LINKS}+)" if len(cl) < MIN_CRITICAL_LINKS else ""))
         if hist:
             why.append("historical capcheck counterfactual shown (older build, not counted): " + ", ".join(hist))
         if no_em:

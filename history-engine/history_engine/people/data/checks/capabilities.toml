@@ -533,7 +533,7 @@ id = "office"
 area = "Pursue status and power"
 name = "Become a local official (reeve, juror)"
 expect = "rare"
-any = [{ action = "(reeve|office)" }, { text = "(made reeve|becomes reeve|chosen as)" }]
+any = [{ action = "^(accept_reeve|take_office)$" }, { text = "(made reeve|becomes reeve|chosen as)" }]
 
 [[capability]]
 id = "rebel"

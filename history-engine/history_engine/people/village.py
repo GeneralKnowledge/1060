@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import activity, craft, econ, generator, knowhow, land, lore, market, mind, resolver, work
+from . import activity, carrier, craft, econ, generator, knowhow, land, lore, market, mind, resolver, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -1532,6 +1532,7 @@ class Village:
         self.sync()
         if self.market is not None:
             self.market.month(u)
+        carrier.month(self, u)
         self.alms(u)
         for hid, h in sorted(self.houses.items()):
             ms = self.members(hid)

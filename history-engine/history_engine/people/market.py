@@ -125,6 +125,8 @@ class VillageMarket:
                             + (f", at {ratio:.1f} times the usual price." if ratio >= 1.1 else "."))
             else:
                 rec.text = f"{head.name} buys {round(got)} kg of grain at {name}."
+            from . import carrier
+            carrier.errand(v, hid, head, u, rec, "grain")       # walked, or carried by the carter
             if eff.get("market_ran_out") or eff.get("could_not_afford"):
                 self.tried[(hid, hy)] = rec.id
                 h["cause"]["food"] = rec.id

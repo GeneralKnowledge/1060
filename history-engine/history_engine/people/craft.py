@@ -107,6 +107,8 @@ def month(v, u: int):
                                               p.id, None, why, involved=[p.id]))
                     rec.technique = tech
                     v.adjust(hid, -price, "goods" if silver >= price else "food", rec.id)
+                    from . import carrier
+                    carrier.errand(v, hid, p, u, rec, m)          # walked, or carried by the carter
                     h.extra[m] = round(stock(v, hid, m) + kg, 2)
                     h.extra[f"{m}_record"] = rec.id
                     if C.has(f"no_{m}", hid):

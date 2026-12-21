@@ -163,6 +163,9 @@ def effect(v, e: str, c, rec):
             v.people[s["with"]].secrets.pop(args[1], None)
     elif verb == "occupation" and R(args[0]):                 # occupation <who> <job>: a change of trade
         R(args[0]).occupation = args[1]
+    elif verb == "carrier" and R(args[0]):                     # carrier <who>: takes up carrying for the village
+        from . import carrier
+        carrier.take_up(v, R(args[0]), rec)
     elif verb == "reeve" and R(args[0]):                       # reeve <who>: takes the office
         p = R(args[0])
         old = v.people.get(v.state.get("reeve") or "")
@@ -879,7 +882,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "buy_ox", "buy_land", "manor_loan", "seize", "levy", "lord", "incomer", "new_house", "moot", "at_court", "traces", "wound", "watch", "take_holding", "tell_spouse", "help_fields", "apprentice", "hand", "reeve", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
+         "transfer", "lend", "sell_animal", "buy_ox", "buy_land", "manor_loan", "seize", "levy", "lord", "incomer", "new_house", "moot", "at_court", "traces", "wound", "watch", "take_holding", "tell_spouse", "help_fields", "apprentice", "hand", "reeve", "carrier", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
 
 
 PROVENANCE_KINDS = ("evidence", "model", "invented")

@@ -950,6 +950,13 @@ text = "{t} asks {a} to serve as reeve of the manor."
 actions = ["accept_reeve", "decline_reeve"]
 
 [[situation]]
+id = "carrying_chance"
+trigger = "activity"         # made by carrier.py: the village's many trips to market, and a man with a cart
+category = "ambition"
+text = "{a} sees how often the neighbours walk to market, and has a cart and beasts to pull it."
+actions = ["take_up_carrying", "keep_to_the_land"]
+
+[[situation]]
 id = "trade_failing"
 trigger = "activity"         # made by knowhow.py: a year with no work for the trade
 category = "work"
@@ -1470,6 +1477,16 @@ effects = ["reeve a"]
 text = "{a} will not be the lord's man in the fields, and declines."
 appeal = { social = 0.3, ambition = -0.6, loyalty = -0.4, "mem.grievance" = 1.0, "rel.rivalry" = 0.8 }
 effects = ["flag a declined_reeve"]
+
+[action.take_up_carrying]
+text = "{a} offers to carry the neighbours' errands to market."
+appeal = { ambition = 0.6, social = 0.4, stewardship = 0.3, courage = 0.2, loyalty = -0.1 }
+effects = ["carrier a"]
+
+[action.keep_to_the_land]
+text = "{a} keeps to the land and his own errands."
+appeal = { stewardship = 0.3, loyalty = 0.3, social = -0.2, ambition = -0.3 }
+base = 0.2
 
 [action.keep_the_trade]
 text = "{a} will not teach anyone the trade that feeds {a.her} household."
@@ -2348,6 +2365,20 @@ remit_labour = true       # a reeve's own week-work is remitted while he serves 
 [provenance.reeve]
 kind = "model"
 note = "reeves were chosen from the villeins and their labour services remitted (general history); weights are ours"
+
+[carrier]                 # carrier.py: a market trip costs a day; a carter can carry for a fee
+trip_kg = 5.0             # a day's work lost walking to market and back, in grain (model value)
+fee_kg = 2.0              # what a household pays the carter instead (less than the day it saves)
+min_trips = 6             # trips to market in a year before the need is plain
+ask_every = 12            # months between chances to take it up
+cart_animals = 2          # beasts to pull a cart
+age = [20, 55]
+not = ["priest", "thegn", "knight", "slave", "retainer", "smith", "miller"]
+distrust = ["cheat", "thief"]   # a household that thinks the carter this sends no errand with him (its own view)
+distrust_at = 0.4
+[provenance.carrier]
+kind = "model"
+note = "carters and carrying services were common round markets (general history); all values are ours"
 
 [provenance.relet]
 kind = "model"

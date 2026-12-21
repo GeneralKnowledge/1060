@@ -98,6 +98,15 @@ T = {
     # expected share of the decisions a feature could touch that it changes, by tier (low, high)
     "tiers": {"core": (0.02, 0.40), "strong": (0.01, 0.40), "situational": (0.002, 0.20), "historical": (0.0, 0.10)},
 }
+# Every change to a threshold above, with its reason (the user's rule: never move a bar just to go green).
+THRESHOLD_LOG = [
+    ("2026-12-21", "log started; no threshold has been changed to turn a row green since the 12-20 'don't weaken "
+                   "the tests' rule. New measures (evidence labels, per-run spread, scenario tiers, role ladder) run "
+                   "beside the old scoring and change no existing status", ""),
+]
+# A capability's records should not come mostly from one run: the busiest run may hold at most this share
+# (used only by the 'even' label and the reliable scenario tier, not by the old reliable stage).
+EVEN_MAX_SHARE = 0.5
 TRAIT_STEP = 0.25
 BOOKKEEPING_FLAGS = re.compile(r"^(sit:|.*#rec$|last_birth$|left_record$|named_in_pack$|arrived$)")
 GOALS = ("freedom", "revenge", "grow up", "safety", "land", "standing", "family", "quiet life")
@@ -1299,9 +1308,12 @@ def capability_levels(runs, pack, ss=None, py=None, capcheck=None):
     cfs = (capcheck or {}).get("by_capability", {})
     tot, seen_runs, em_runs = defaultdict(lambda: [0] * 6), Counter(), Counter()
     opp = defaultdict(Counter)
+    per_run = defaultdict(list)                  # (records, person-years, offers, taken) per run, for the spread
     for r in runs:
         for k, xs in r["capabilities"].items():
             xs = list(xs) + [0] * (7 - len(xs))
+            o6 = xs[6] or {}
+            per_run[k].append((xs[0], r["person_years"] or 1, o6.get("offers", 0), o6.get("taken", 0)))
             for i, x in enumerate(xs[:6]):
                 tot[k][i] += x
             seen_runs[k] += xs[0] > 0
@@ -1369,6 +1381,26 @@ def capability_levels(runs, pack, ss=None, py=None, capcheck=None):
                         (f", {fz.get('caused', 0)} later records caused" if fz.get("resolved") else ""))
         if cf:
             note.append(f"counterfactual: {cf.get('verdict')}")
+        # evidence kept apart (the old causal stage accepts either cause links or a paired counterfactual)
+        links = sh(caused) >= T["cap_caused_min"] and min(sh(others), sh(later)) >= T["cap_reach_min"]
+        ev = {"links": links, "counterfactual": (cf or {}).get("verdict") or "untested", "emergent": st["emergent"]}
+        pr = per_run.get(k, [])
+        rates = sorted(1000 * h / y for h, y, _, _ in pr)
+        top = max((h for h, *_ in pr), default=0)
+        dist = {"per_run": [round(x, 2) for x in rates], "median": round(statistics.median(rates), 3) if rates else 0,
+                "min": round(rates[0], 3) if rates else 0, "max": round(rates[-1], 3) if rates else 0,
+                "zero_runs": sum(1 for h, *_ in pr if not h), "busiest_share": round(top / hits, 3) if hits else 0}
+        convs = sorted(t / o for _, _, o, t in pr if o)
+        if convs:
+            dist["conversion_min"], dist["conversion_max"] = round(convs[0], 3), round(convs[-1], 3)
+        even = bool(hits) and dist["busiest_share"] <= EVEN_MAX_SHARE and seen_runs[k] >= need_runs
+        note.append(f"evidence: cause links {'yes' if links else 'no'}, counterfactual {ev['counterfactual']}, "
+                    f"emergent {'yes' if ev['emergent'] else 'no'}")
+        if hits:
+            note.append(f"per run: median {dist['median']:.2f}/1000 py (range {dist['min']:.2f}-{dist['max']:.2f}), "
+                        f"absent in {dist['zero_runs']} of {nruns}, busiest run holds {100 * dist['busiest_share']:.0f}%"
+                        + (f", conversion {100 * convs[0]:.0f}-{100 * convs[-1]:.0f}% of offers by run" if convs else "")
+                        + ("" if even else " (uneven)"))
         if cap.get("see"):
             note.append(f"see {cap['see']}")
         note.append("player test: not built (no takeover interface)")
@@ -1381,7 +1413,8 @@ def capability_levels(runs, pack, ss=None, py=None, capcheck=None):
                    "eligible_py": o["eligible_py"] if o else None,
                    "conversion": round(conv, 4) if conv is not None else None,
                    "rate_eligible": round(erate, 3) if erate is not None else None,
-                   "cf_verdict": cf.get("verdict") if cf else None})
+                   "cf_verdict": cf.get("verdict") if cf else None,
+                   "evidence": ev, "dist": dist, "even": even})
     return out
 
 
@@ -1543,10 +1576,25 @@ def _reeve_vacancy(v, u):
 
 LIFE_PATHS = {   # one person's life must hold these capabilities in this order (scenarios count them across a village)
     "master_craftsman": ["apprentice", "practise_skill", "independent_practice|paid_service", "reputation", "rise_in_station|office"],
+    "wrongly_accused": ["false_accusation", "investigate_punish|infamy", "flee|seek_work_away|run_away", "recognised"],
+    "leaver_recognised": ["seek_work_away|run_away", "recognised"],
+    "land_lost": ["fall_into_debt", "lose_land", "seek_work_away|run_away"],
+    "injured_farmer": ["sickness_injury", "fall_into_debt", "beg_borrow_barter|hire_out|seek_work_away"],
 }
 # Whose step a record is: the one taken on (target), the one who practises, sets up, mends, buys or takes office
-# (actor), the one the village names (target). Being merely involved (working beside the master on his mend) is not it.
-STEP_ROLE = {"apprentice": "target", "reputation": "target"}
+# (actor), the one the village names (target), the one falsely accused (target). Being merely involved (working
+# beside the master on his mend) is not it. "either": actor or target (recognising and being recognised).
+STEP_ROLE = {"apprentice": "target", "reputation": "target", "false_accusation": "target",
+             "investigate_punish": "target", "infamy": "target", "recognised": "either"}
+# which scenario a life path is the one-life version of (the integrated scenario tier needs it lived once)
+SCENARIO_LIFE = {"master_craftsman": "master_craftsman", "wrongly_accused": "wrongly_accused",
+                 "vcp_new_life": "leaver_recognised", "vcp_land_lost": "land_lost", "injured_farmer": "injured_farmer"}
+ADVANCE_PATHS = ("master_craftsman",)      # paths whose last step is advancement (reeve, land)
+
+
+def _role_ok(r, pid, cap):
+    role = STEP_ROLE.get(cap, "actor")
+    return (pid in (r.actor, r.target)) if role == "either" else getattr(r, role) == pid
 
 
 def life_paths(v) -> dict:
@@ -1565,7 +1613,7 @@ def life_paths(v) -> dict:
             recs.sort(key=lambda r: r.unit)
             i, at = 0, []
             for r in recs:
-                if i < len(steps) and any(getattr(r, STEP_ROLE.get(c, "actor")) == pid and _matches(r, alt)
+                if i < len(steps) and any(_role_ok(r, pid, c) and _matches(r, alt)
                                           for c in steps[i].split("|") for alt in caps[c].get("any", [])):
                     at.append(r)
                     i += 1
@@ -1589,6 +1637,8 @@ def advancement(v, probe, paths) -> dict:
     the lord's choice rested on merit (his view of their standing and name) or on his liking and chance."""
     out = {}
     for name, lp in paths.items():
+        if name not in ADVANCE_PATHS:
+            continue
         ready = lp.get("ready", {})
         rs = {"respected": len(ready), "asked_reeve": 0, "offered_land": 0, "considered": 0, "advanced": 0,
               "declined": 0, "why_not": Counter(), "histories": [], "how": Counter()}
@@ -1634,6 +1684,61 @@ def advancement(v, probe, paths) -> dict:
             first = e["cands"][0]["id"]
             fair["merit_would_differ"] += best != first
     out["_fair"] = fair
+    return out
+
+
+def office_ladder(v, probe, hops=6) -> dict:
+    """The reeve's office transition by transition, each with its own denominator (rows role:reeve:*):
+    vacancies, whether a respected man (a village name for reliable or skilled, formed before the vacancy) was
+    eligible, who was chosen, each appointment's term (to the next appointment, death or the run's end), the
+    records of the term that name the office (duties), which of those involve someone else, and records after
+    the term that involve the man and trace back (within `hops` cause links) to his appointment or duties."""
+    R = v.pack.get("reputation", {})
+    words = [R.get(k, {}).get("word") for k in ("reliable", "skilled") if R.get(k, {}).get("word")]
+    named = defaultdict(lambda: 10 ** 9)
+    for r in v.records:
+        if r.target and "has a name in the village" in r.text and any(w in r.text for w in words):
+            named[r.target] = min(named[r.target], r.unit)
+    evs = probe.reeve_events
+    out = {"vacancies": len(evs), "with_respected": 0, "respected_slots": 0, "filled": 0, "filled_resp_present": 0,
+           "chose_respected": 0, "appointments": 0, "terms_ended": 0, "term_months": 0, "with_duties": 0,
+           "duty_records": 0, "duty_others": 0, "with_duty_others": 0, "later": 0, "later_records": 0,
+           "duty_kinds": Counter(), "example": None}
+    for e in evs:
+        resp = [c["id"] for c in e["cands"] if named[c["id"]] <= e["u"]]
+        out["with_respected"] += bool(resp)
+        out["respected_slots"] += len(resp)
+        if e.get("chosen"):
+            out["filled"] += 1
+            out["filled_resp_present"] += bool(resp)
+            out["chose_respected"] += e["chosen"] in resp
+    by = {r.id: r for r in v.records}
+    up = lambda x: [c for c in by[x].cause if c in by] if x in by else []
+    appts = sorted((r for r in v.records if r.action == "accept_reeve" and r.actor), key=lambda r: r.unit)
+    word = re.compile(r"\breeve\b", re.I)
+    for i, a in enumerate(appts):
+        pid, p = a.actor, v.people.get(a.actor)
+        nxt = appts[i + 1].unit if i + 1 < len(appts) else v.end
+        end = min(nxt, p.died if p is not None and p.died else v.end, v.end)
+        out["appointments"] += 1
+        out["term_months"] += max(0, end - a.unit)
+        duties = [r for r in v.records if a.unit <= r.unit < end and r.id != a.id and pid in (r.actor, r.target)
+                  and word.search(r.text)]
+        others = [r for r in duties if _involves(r) - {pid}]
+        out["with_duties"] += bool(duties)
+        out["duty_records"] += len(duties)
+        out["duty_others"] += len(others)
+        out["with_duty_others"] += bool(others)
+        out["duty_kinds"].update(r.action or r.category for r in duties)
+        if end < v.end:
+            out["terms_ended"] += 1
+            roots = {a.id} | {r.id for r in duties}
+            later = [r for r in v.records if r.unit >= end and pid in _involves(r) and _reach(r.id, up, hops) & roots]
+            out["later"] += bool(later)
+            out["later_records"] += len(later)
+            if later and out["example"] is None:
+                out["example"] = [a.text[:100]] + [r.text[:100] for r in (duties[:1] + later[:2])]
+    out["duty_kinds"] = dict(out["duty_kinds"].most_common(6))
     return out
 
 
@@ -1734,6 +1839,7 @@ def run_one(args):
         "lore": lore_summary(v, before),
         "life_paths": (lp := life_paths(v)),
         "advancement": advancement(v, probe, lp),
+        "office_ladder": office_ladder(v, probe),
         "knowledge": knowledge(v, probe),
         "causes": causes_typed(v),
         "culture": culture(v, probe),
@@ -2385,6 +2491,7 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
             f"{statistics.median(f['chain_years'] for f in three)} years",
             "a chain that starts with a grandparent and still shapes the grandchildren", rate=round(len(bridged) / len(three), 3))
     # capability catalogue (docs/people_capabilities.md)
+    levels = {}
     if runs and "capabilities" in runs[0]:
         levels = capability_levels(runs, pack, ss, py, capcheck)
         for cap, (lvl, st, meas, note, det) in levels.items():
@@ -2500,7 +2607,7 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
             + ", ".join(f"{st} {n}" for st, n in zip(steps, reach))
             + (f"; e.g. {ex['person']} in years {ex['years']}: " + " / ".join(ex["steps"]) if ex else ""),
             "one person's own life holds every step in order (a scenario only counts them across the village)")
-    for name in LIFE_PATHS:
+    for name in ADVANCE_PATHS:
         ad = [r["advancement"][name] for r in runs if r.get("advancement", {}).get(name)]
         if not ad:
             continue
@@ -2527,6 +2634,41 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
                                      f"{h['eligible_in']}, asked in {h['asked_in']}, excluded as {h['excluded_as'] or '-'}, "
                                      f"offers {h['offers'] or '-'}" for h in hist),
             "consideration to advancement: when the conditions are there, can they actually obtain it")
+    ol = [r["office_ladder"] for r in runs if r.get("office_ladder")]
+    if ol:
+        t = {k: sum(x[k] for x in ol) for k in ol[0] if isinstance(ol[0][k], int)}
+        dk = Counter()
+        for x in ol:
+            dk.update(x["duty_kinds"])
+        ex = next((x["example"] for x in ol if x["example"]), None)
+        fl = next((r for r in rows if r["feature"] == "flag:reeve"), None)
+        pc = lambda a, b: f"{a} of {b}" + (f" ({100 * a / b:.0f}%)" if b else "")
+        note = "beside the old scoring; each line has its own denominator, judged by no threshold yet"
+        row("role:reeve:eligible", "role", "role", "INFO",
+            f"respected man eligible at {pc(t['with_respected'], t['vacancies'])} reeve vacancies "
+            f"({t['respected_slots']} respected-candidate places in all)",
+            "respected = a village name for reliable or skilled formed before the vacancy; " + note)
+        row("role:reeve:selected", "role", "role", "INFO",
+            f"vacancies filled: {pc(t['filled'], t['vacancies'])}; where a respected man was eligible and the place "
+            f"was filled, he was chosen in {pc(t['chose_respected'], t['filled_resp_present'])}", note)
+        row("role:reeve:behaviour", "role", "role", "INFO",
+            "paired counterfactual on the office (flag:reeve): " + (f"{fl['status']}, {fl['measure']}" if fl else "not measured"),
+            "does holding the office change what the holder chooses; " + note)
+        row("role:reeve:duties", "role", "role", "INFO",
+            f"{pc(t['with_duties'], t['appointments'])} appointments led to records of the office during the term "
+            f"({t['duty_records']} records over {t['term_months'] / 12:.0f} reeve-years"
+            + (f", {12 * t['duty_records'] / t['term_months']:.1f} a year" if t["term_months"] else "") + "); kinds: "
+            + (", ".join(f"{k} {n}" for k, n in dk.most_common(6)) or "none"),
+            "duty = a record during the term that involves the reeve and names the office; " + note)
+        row("role:reeve:others", "role", "role", "INFO",
+            f"{pc(t['duty_others'], t['duty_records'])} duty records involve someone else; "
+            f"{pc(t['with_duty_others'], t['appointments'])} reeves' duties touched another person", note)
+        row("role:reeve:later_life", "role", "role", "INFO",
+            f"of {t['terms_ended']} terms that ended inside the run, {pc(t['later'], t['terms_ended'])} left a later record "
+            f"in the man's own life tracing back (6 cause links) to his appointment or duties ({t['later_records']} records)"
+            + ("; e.g. " + " / ".join(ex) if ex else ""),
+            "the old capability:office causal share (records citing the appointment) is a different, record-level "
+            "denominator; " + note)
     fr = [r["advancement"]["_fair"] for r in runs if r.get("advancement", {}).get("_fair")]
     if fr:
         vac, filled, diff = (sum(x[k] for x in fr) for k in ("vacancies", "filled", "merit_would_differ"))
@@ -2710,6 +2852,47 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
                 if r["status"] == "PASS":
                     r["status"] = "WARN"
                 r["measure"] += f"; {c} is measured by {pat or 'nothing'}, which does not pass"
+    # scenario tiers, beside the old pass (= basic): reliable adds even, in-band frequency for every need;
+    # integrated adds a paired counterfactual and emergence for every need and, where the scenario has a
+    # one-life path, that life lived at least once
+    lived = {r["feature"][5:]: r["status"] == "PASS" for r in rows if r["kind"] == "life"}
+    tiers = Counter()
+    for sc in load_capabilities(part="scenario"):
+        base = next((r for r in rows if r["feature"] == f"scenario:{sc['id']}"), None)
+        if base is None or not levels:
+            continue
+        dets = {c: levels[c][4] for c in sc["needs"] if levels.get(c) and levels[c][4]}
+        basic = base["status"] == "PASS"
+        unrel = [c for c, d in dets.items() if not (d["stages"]["reliable"] and d.get("even"))]
+        no_cf = [c for c, d in dets.items() if d.get("cf_verdict") != "shown"]
+        no_em = [c for c, d in dets.items() if not d["stages"]["emergent"]]
+        life = SCENARIO_LIFE.get(sc["id"])
+        life_ok = lived.get(life, False) if life else True
+        reliable = basic and not unrel
+        integrated = reliable and not no_cf and not no_em and life_ok
+        tiers["scenarios"] += 1
+        tiers["basic"] += basic
+        tiers["reliable"] += reliable
+        tiers["integrated"] += integrated
+        why = []
+        if unrel:
+            why.append("not reliable: " + ", ".join(unrel))
+        if no_cf:
+            why.append(f"no paired counterfactual shown for {len(no_cf)} of {len(dets)}" + (": " + ", ".join(no_cf) if len(no_cf) <= 4 else ""))
+        if no_em:
+            why.append("not emergent: " + ", ".join(no_em))
+        if life and not life_ok:
+            why.append(f"life path {life} never lived")
+        row(f"tier:{sc['id']}", "scenario_tier", "tier", "INFO",
+            f"basic {'yes' if basic else 'no'}, reliable {'yes' if reliable else 'no'}, integrated {'yes' if integrated else 'no'}"
+            + ("; " + "; ".join(why) if why else ""),
+            "basic = the old scenario pass; reliable = every need also in its frequency band, in enough runs, no run "
+            "holding most records; integrated = also a paired counterfactual and emergence for every need"
+            + (f" and the one-life path {life} lived" if life else ""))
+    if tiers:
+        row("tier:summary", "scenario_tier", "tier", "INFO",
+            f"of {tiers['scenarios']} scenarios: basic {tiers['basic']}, reliable {tiers['reliable']}, integrated {tiers['integrated']}",
+            "reported beside the old scenario pass, which is the basic tier")
     return rows
 
 
@@ -2842,6 +3025,9 @@ def markdown(rows, meta, full=False):
                         ("persistence", "Personality change from experience"),
                         ("capability", "Capability catalogue (docs/people_capabilities.md)"),
                         ("scenario", "Acceptance scenarios (could an NPC live this story?)"),
+                        ("tier", "Scenario tiers: basic / reliable / integrated (beside the old pass)"),
+                        ("life", "One-life paths"), ("advance", "Advancement"),
+                        ("role", "Office, transition by transition (each with its own denominator)"),
                         ("interaction", "Capability interactions"),
                         ("belief", "Knowledge and belief (people act on what they believe)"),
                         ("culture", "Cultural memory (techniques carried by people)"),
@@ -2850,17 +3036,36 @@ def markdown(rows, meta, full=False):
         if not sel:
             continue
         out.append(f"## {title}\n")
-        long = [r for r in sel if full or r["status"] in ("FAIL", "WARN") or test in ("society", "interaction", "belief", "culture")]
+        always = ("society", "interaction", "belief", "culture", "tier", "role", "life", "advance")
+        long = [r for r in sel if full or r["status"] in ("FAIL", "WARN") or test in always]
         if long:
             out += ["| Status | Feature | Measure | Note |", "| --- | --- | --- | --- |"]
             for r in sorted(long, key=lambda r: (order[r["status"]], -(r.get("level") or 0), r["feature"])):
                 out.append(f"| {r['status']} | `{r['feature']}` | {r['measure']} | {r['note']} |".replace("\n", " "))
             out.append("")
-        if not full and test not in ("society", "interaction", "belief", "culture"):
+        if not full and test not in always:
             for st in ("PASS", "INFO", "SKIP"):
                 names = sorted(r["feature"] for r in sel if r["status"] == st)
                 if names:
                     out.append(f"**{st} ({len(names)}):** " + ", ".join(f"`{n}`" for n in names) + "\n")
+    return "\n".join(out) + "\n"
+
+
+def provenance_markdown(runs, config, households, baseline, ver):
+    """What this report rests on: configuration, code and data fingerprints, the baseline it is read against,
+    each run on its own, and the threshold log."""
+    out = ["## What this report rests on\n",
+           f"Configuration: scenarios {config['scenarios']}; seeds {config['seeds']}; end {config['end'] or 'pack end'}; "
+           f"founding households {households or 'pack default'}; counterfactuals every {config['cf_every']}th decision "
+           f"(floor {config['cf_floor']}); offline {config['offline']}.\n",
+           "Fingerprints: " + ", ".join(f"{k} {x}" for k, x in ver.items()) + ".\n",
+           f"Baseline: {baseline or 'none given (use --compare FILE; nothing below is read against an accepted baseline)'}.\n",
+           "| Run | Person-years | People | Decisions | Seconds |", "| --- | --- | --- | --- | --- |"]
+    out += [f"| {r['scenario']} seed {r['seed']} | {r['person_years']:,} | {r['people']} | {r['decisions']:,} | {r['secs']} |"
+            for r in runs]
+    out += ["", "Thresholds: " + ", ".join(f"{k} {x}" for k, x in T.items() if k != "tiers")
+            + f"; capability bands {CAP_BANDS}; even = busiest run holds at most {EVEN_MAX_SHARE:.0%} of a capability's records.\n",
+            "Threshold log:\n"] + [f"- {d}: {what}" + (f" ({why})" if why else "") for d, what, why in THRESHOLD_LOG] + [""]
     return "\n".join(out) + "\n"
 
 
@@ -2929,7 +3134,8 @@ def main(argv=None):
             f"{py:,} person-years, {sum(r['decisions'] for r in runs):,} decisions, {round(time.time() - t0)} s, "
             "versions " + ", ".join(f"{k} {x}" for k, x in versions().items()))
     os.makedirs(a.out, exist_ok=True)
-    md = markdown(rows, meta, a.full) + lives_markdown(runs)
+    md = (markdown(rows, meta, a.full) + provenance_markdown(runs, config, a.households, a.compare, versions())
+          + lives_markdown(runs))
     cmp = None
     if a.compare:
         cmp = compare(rows, json.load(open(a.compare)), config)
@@ -2937,8 +3143,9 @@ def main(argv=None):
     json.dump({"meta": meta, "config": config, "thresholds": T, "static": static, "probes": probes, "rows": rows,
                "compare": cmp,
                "versions": versions(),
-               "runs": [{k: r.get(k) for k in ("scenario", "seed", "secs", "person_years", "people", "decisions", "cohorts", "goals", "lives",
-                                         "capabilities", "society")}
+               "threshold_log": THRESHOLD_LOG,
+               "runs": [{k: r.get(k) for k in ("scenario", "seed", "households", "secs", "person_years", "people", "decisions", "cohorts", "goals", "lives",
+                                         "capabilities", "society", "life_paths", "office_ladder", "reeve_test")}
                         for r in runs]}, open(os.path.join(a.out, "featurecheck.json"), "w"), indent=1, default=str)
     open(os.path.join(a.out, "featurecheck.md"), "w").write(md)
     if a.freeze:

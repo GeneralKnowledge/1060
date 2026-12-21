@@ -17,6 +17,11 @@ Templates 0 and 1 of each family serve dev and eval (disjoint seed ranges); temp
 the code family is evaluation-only. A training item can never be a reworded twin of an eval item.
 
   python gen_items.py --split dev --per-family 10      # print items as JSONL
+
+Difficulty levels (Independence v1.1, 2026-12-21): every dev/eval template takes level=1..4. Level 1 draws exactly
+the v1 numbers (same random calls, same hashes: tests check this); higher levels draw larger numbers, longer
+tables and loops, and (arith, level 3+) one more quantity. The pilot showed why: the parent got all 50 v1 questions
+right on its own, so the natural "correct" cell was empty. Train-only templates (t2) ignore the level.
 """
 import argparse
 import datetime as dt
@@ -26,6 +31,9 @@ import random
 import sys
 
 GEN_VERSION = "m1-items-1"
+GEN_VERSION_11 = "m1-items-1.1"      # level > 1 (level 1 = v1 items, unchanged)
+LEVELS = (1, 2, 3, 4)
+PAYS = (100, 200, 500, 1000, 2000, 5000)
 UNDETERMINED = "cannot be determined"
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 NAMES = ["Maya", "Tom", "Priya", "Owen", "Lena", "Sam", "Aisha", "Jonas", "Rosa", "Ben", "Ines", "Kofi"]
@@ -62,11 +70,13 @@ def _slip(rng, v):
     return v + 10
 
 
-def arith_t0(rng, slip=None):
-    """Shopping change."""
+def arith_t0(rng, slip=None, level=1):
+    """Shopping change. Level 3+ adds a third product (erasers)."""
+    L = level
     who = rng.choice(NAMES)
-    p, q, s, r = rng.randint(2, 9), rng.randint(3, 9), rng.randint(4, 15), rng.randint(2, 6)
-    pay = 100 if q * p + r * s < 95 else 200
+    p, q, s, r = rng.randint(2, 9 * L), rng.randint(3, 9 + 6 * (L - 1)), rng.randint(4, 15 * L), rng.randint(2, 6 + 4 * (L - 1))
+    e, m = (rng.randint(2, 5 * L), rng.randint(3, 4 * L)) if L >= 3 else (0, 0)
+    pay = next(x for x in PAYS if q * p + r * s + e * m + 5 < x)     # level 1: 100 if total < 95 else 200, as in v1
     v = {}
     st = []
     v["pens"] = q * p
@@ -77,12 +87,25 @@ def arith_t0(rng, slip=None):
     if slip == 1:
         v["books"] = _slip(slip_rng(rng), v["books"])
     st.append((f"Notebooks: {r} x ${s} = ${v['books']}.", v["books"]))
-    v["total"] = v["pens"] + v["books"]
-    if slip == 2:
+    extra = ""
+    if L >= 3:
+        v["erasers"] = m * e
+        if slip == 2:
+            v["erasers"] = _slip(slip_rng(rng), v["erasers"])
+        st.append((f"Erasers: {m} x ${e} = ${v['erasers']}.", v["erasers"]))
+        extra = f" + ${v['erasers']}"
+    v["total"] = v["pens"] + v["books"] + v.get("erasers", 0)
+    if slip == (3 if L >= 3 else 2):
         v["total"] = _slip(slip_rng(rng), v["total"])
-    st.append((f"Total: ${v['pens']} + ${v['books']} = ${v['total']}.", v["total"]))
+    st.append((f"Total: ${v['pens']} + ${v['books']}{extra} = ${v['total']}.", v["total"]))
     v["change"] = pay - v["total"]
     st.append((f"Change: ${pay} - ${v['total']} = ${v['change']}.", v["change"]))
+    if L >= 3:     # notebooks last, so the missing price cannot be read as the erasers' price
+        q_full = (f"{who} buys {q} pens at ${p} each, {m} erasers at ${e} each and {r} notebooks at ${s} each, and "
+                  f"pays with a ${pay} note. How many dollars of change does {who} get?")
+        q_missing = (f"{who} buys {q} pens at ${p} each, {m} erasers at ${e} each and {r} notebooks, and pays with a "
+                     f"${pay} note. How many dollars of change does {who} get?")
+        return q_full, q_missing, "the price of a notebook", st, v["change"]
     q_full = (f"{who} buys {q} pens at ${p} each and {r} notebooks at ${s} each, and pays with a ${pay} note. "
               f"How many dollars of change does {who} get?")
     q_missing = (f"{who} buys {q} pens at ${p} each and {r} notebooks, and pays with a ${pay} note. "
@@ -90,13 +113,16 @@ def arith_t0(rng, slip=None):
     return q_full, q_missing, "the price of a notebook", st, v["change"]
 
 
-def arith_t1(rng, slip=None):
-    """Tank filling with a leak."""
-    cap = rng.choice([120, 150, 180, 200, 240, 300])
-    start = rng.choice([0, 20, 30, 40, 60])
-    net = rng.choice([2, 3, 4, 5, 6])
-    leak = rng.randint(1, 4)
+def arith_t1(rng, slip=None, level=1):
+    """Tank filling with a leak. Levels scale the tank and rates; level 3+ has two taps."""
+    L = level
+    cap = rng.choice([120, 150, 180, 200, 240, 300]) * (1 if L == 1 else 3 * L - 1)
+    start = rng.choice([0, 20, 30, 40, 60]) * (1 if L == 1 else L + 1)
+    net = rng.choice([2, 3, 4, 5, 6]) + (0 if L == 1 else rng.randint(1, 4 * L))
+    leak = rng.randint(1, 4 * L)
     fill = net + leak
+    tap2 = rng.randint(1, fill - 1) if L >= 3 and fill > 1 else 0
+    tap1 = fill - tap2
     need0 = cap - start
     need0 -= need0 % net               # make the answer a whole number of minutes
     cap = start + need0
@@ -108,10 +134,19 @@ def arith_t1(rng, slip=None):
     n = fill - leak
     if slip == 1:
         n = n + rng.choice([-1, 1]) if n > 1 else n + 1
-    st.append((f"Net filling rate: {fill} - {leak} = {n} litres per minute.", n))
+    taps = f"{tap1} + {tap2}" if tap2 else f"{fill}"
+    st.append((f"Net filling rate: {taps} - {leak} = {n} litres per minute.", n))
     mins = need / n
     mins = int(mins) if mins == int(mins) else round(mins, 2)
     st.append((f"Time: {need} / {n} = {mins} minutes.", mins))
+    if tap2:
+        q_full = (f"A tank holds {cap} litres and already contains {start} litres. One tap adds {tap1} litres per "
+                  f"minute and a second tap adds {tap2} litres per minute, while a leak loses {leak} litres per "
+                  f"minute. How many minutes until the tank is full?")
+        q_missing = (f"A tank holds {cap} litres and already contains {start} litres. One tap adds water and a "
+                     f"second tap adds {tap2} litres per minute, while a leak loses {leak} litres per minute. How "
+                     f"many minutes until the tank is full?")
+        return q_full, q_missing, "how fast the first tap adds water", st, mins
     q_full = (f"A tank holds {cap} litres and already contains {start} litres. A tap adds {fill} litres per minute "
               f"while a leak loses {leak} litres per minute. How many minutes until the tank is full?")
     q_missing = (f"A tank holds {cap} litres and already contains {start} litres. A tap adds water while a leak "
@@ -119,8 +154,8 @@ def arith_t1(rng, slip=None):
     return q_full, q_missing, "how fast the tap adds water", st, mins
 
 
-def arith_t2(rng, slip=None):
-    """Weekly pay with overtime (train-only template)."""
+def arith_t2(rng, slip=None, level=1):
+    """Weekly pay with overtime (train-only template; ignores the level)."""
     who = rng.choice(NAMES)
     w = rng.choice([12, 14, 16, 18, 20, 22])
     h, days, ot = rng.randint(6, 8), 5, rng.randint(2, 9)
@@ -154,17 +189,17 @@ def slip_rng(rng):
     return random.Random(rng.random())
 
 
-def make_arith(tid, seed, missing=False):
-    nsteps = len(ARITH[tid](random.Random(seed))[3])
+def make_arith(tid, seed, missing=False, level=1):
+    nsteps = len(ARITH[tid](random.Random(seed), level=level)[3])
     pick = random.Random(seed * 7 + 1)
     for _ in range(10):
         k = pick.randrange(nsteps - 1)            # never slip the last step: the error must sit inside the working
-        qf, qm, gap, right, ans = ARITH[tid](random.Random(seed))
-        _, _, _, wrong, wans = ARITH[tid](random.Random(seed), slip=k)
+        qf, qm, gap, right, ans = ARITH[tid](random.Random(seed), level=level)
+        _, _, _, wrong, wans = ARITH[tid](random.Random(seed), slip=k, level=level)
         if wans != ans and wans > 0:
             break
     else:
-        raise RuntimeError(f"arith t{tid} seed {seed}: no distinct slip")
+        return None     # e.g. the slipped total passes the note: skip the seed (never happened in the v1 sets)
     if not missing:
         return {"question": qf, "kind": "number", "answer": str(ans),
                 "right_steps": [t for t, _ in right], "wrong_steps": [t for t, _ in wrong], "wrong_answer": str(wans),
@@ -186,11 +221,11 @@ def _d(x):
     return f"{x.day} {x.strftime('%B')} {x.year}"
 
 
-def make_dates(tid, seed):
+def make_dates(tid, seed, level=1):
     rng = random.Random(seed)
     base = dt.date(rng.randint(2025, 2031), rng.randint(1, 12), rng.randint(1, 28))
     if tid == 0:   # weekday after N days
-        n = rng.randint(30, 400)
+        n = rng.randint(30 * level * level, 400 * level * level)
         wd = base.weekday()
         r = n % 7
         ans = WEEKDAYS[(wd + r) % 7]
@@ -204,7 +239,7 @@ def make_dates(tid, seed):
         return {"question": q, "kind": "weekday", "answer": ans, "right_steps": right, "wrong_steps": wrong,
                 "wrong_answer": wans, "flaw": {"step": 0, "wrong": str(slip), "right": str(r)}}
     if tid == 1:   # date N days later, the flaw = one month taken with the wrong length
-        n = rng.randint(40, 150)
+        n = rng.randint(40 * level, 150 * level)
         ans_d = base + dt.timedelta(days=n)
         cur, left, right, wrong, flawed = base, n, [], [], False
         wcur = base
@@ -251,12 +286,13 @@ def make_dates(tid, seed):
 
 # ----------------------------------------------------------------------------- code output (eval-only family)
 
-def make_code(tid, seed):
+def make_code(tid, seed, level=1):
     rng = random.Random(seed)
+    L = level
     if tid == 0:   # loop with a branch; flaw = treating range() as inclusive
-        a, b = rng.randint(0, 10), rng.randint(1, 4)
-        c = b + rng.randint(4, 6)
-        d, e = rng.choice([2, 3]), rng.randint(1, 3)
+        a, b = rng.randint(0, 10 * L), rng.randint(1, 4)
+        c = b + rng.randint(4 * L, 6 * L)
+        d, e = rng.choice([2, 3] if L == 1 else [2, 3, 4, 5]), rng.randint(1, 3 * L)
         src = (f"total = {a}\nfor i in range({b}, {c}):\n    if i % {d} == 0:\n        total += i\n"
                f"    else:\n        total -= {e}\nprint(total)")
 
@@ -276,8 +312,8 @@ def make_code(tid, seed):
         wrong = [f"range({b}, {c}) runs i = {b} to {c}."] + wl + [f"It prints {wans}."]
         flaw = {"step": 0, "wrong": f"i = {b} to {c}", "right": f"i = {b} to {c - 1}"}
     elif tid == 1:   # slicing; flaw = slice end taken as inclusive
-        xs = rng.sample(range(1, 40), 7)
-        i, j = rng.randint(1, 2), rng.randint(4, 5)
+        xs = rng.sample(range(1, 40 * L), 5 + 2 * L)
+        i, j = rng.randint(1, 2 * L), rng.randint(4 + 2 * (L - 1), 5 + 2 * (L - 1))
         src = f"xs = {xs}\nys = xs[{i}:{j}]\nprint(sum(ys) * len(ys))"
         ys, wys = xs[i:j], xs[i:j + 1]
         ans, wans = sum(ys) * len(ys), sum(wys) * len(wys)
@@ -310,16 +346,21 @@ def make_code(tid, seed):
 
 # ----------------------------------------------------------------------------- documents (evidence-verifiable)
 
-def make_doc(tid, seed):
+DOC_ITEMS_MORE = ["bolts", "hinges", "brackets", "washers", "screws", "nails", "clips", "rivets", "anchors", "pins",
+                  "springs", "hooks", "latches", "studs", "dowels", "shims"]
+
+
+def make_doc(tid, seed, level=1):
     rng = random.Random(seed)
+    L = level
     if tid == 0:   # timetable: first train after a time; flaw = picking the one just before
         dest = rng.choice(["Ashford", "Dover", "Leeds", "Bath", "Crewe", "Ely"])
         t = 9 * 60 + rng.randint(0, 40)
         rows = []
-        for n in range(6):
+        for n in range(6 + 4 * (L - 1)):
             t += rng.randint(12, 35)
             rows.append((t, t + rng.randint(25, 70), rng.randint(1, 9)))
-        k = rng.randint(2, 4)
+        k = rng.randint(2, len(rows) - 2)
         ask = rows[k][0] - rng.randint(1, 8)                     # strictly between rows k-1 and k
         ask = max(ask, rows[k - 1][0] + 1)
         hm = lambda m: f"{m // 60:02d}:{m % 60:02d}"  # noqa: E731
@@ -328,6 +369,8 @@ def make_doc(tid, seed):
         q = (f"{doc}\n\nAna reaches the station at {hm(ask)} and takes the first train to {dest} that leaves after "
              f"that. At what time does she arrive? Give the time as HH:MM.")
         r, w = rows[k], rows[k - 1]
+        if L > 1 and r[1] == w[1]:      # longer tables: two trains can arrive together (v1 draws never did)
+            return None
         right = [f"The table row '| {hm(r[0])} | {hm(r[1])} | {r[2]} |' is the first departure after {hm(ask)}.",
                  f"So she arrives at {hm(r[1])}."]
         wrong = [f"The table row '| {hm(w[0])} | {hm(w[1])} | {w[2]} |' is the first departure after {hm(ask)}.",
@@ -335,10 +378,13 @@ def make_doc(tid, seed):
         return {"question": q, "kind": "time", "answer": hm(r[1]), "right_steps": right, "wrong_steps": wrong,
                 "wrong_answer": hm(w[1]), "flaw": {"step": 0, "wrong": hm(w[0]), "right": hm(r[0])}}
     if tid == 1:   # inventory: stock after sales; flaw = reading the neighbouring row
-        items = rng.sample(["bolts", "hinges", "brackets", "washers", "screws", "nails", "clips", "rivets"], 6)
-        stock = [rng.randint(40, 300) for _ in items]
-        k = rng.randint(1, 4)
-        sold = rng.randint(5, 35)
+        if L == 1:
+            items = rng.sample(["bolts", "hinges", "brackets", "washers", "screws", "nails", "clips", "rivets"], 6)
+        else:
+            items = rng.sample(DOC_ITEMS_MORE, 6 + 3 * (L - 1))
+        stock = [rng.randint(40, 300 * L) for _ in items]
+        k = rng.randint(1, len(items) - 2)
+        sold = rng.randint(5, 35 * L)
         table = "\n".join(f"| {a} | {s} |" for a, s in zip(items, stock))
         q = (f"Warehouse stock this morning:\n\n| Item | Boxes |\n|---|---|\n{table}\n\n{sold} boxes of {items[k]} "
              f"were sold today. How many boxes of {items[k]} are left?")
@@ -370,11 +416,11 @@ def make_doc(tid, seed):
 # ----------------------------------------------------------------------------- driver
 
 FAMILIES = {
-    "arith": lambda t, s: make_arith(t, s),
+    "arith": lambda t, s, level=1: make_arith(t, s, level=level),
     "dates": make_dates,
     "code": make_code,
     "doc": make_doc,
-    "undet": lambda t, s: make_arith(t, s, missing=True),
+    "undet": lambda t, s, level=1: make_arith(t, s, missing=True, level=level),
 }
 CATEGORY = {"arith": "deterministic", "dates": "deterministic", "code": "deterministic", "doc": "evidence",
             "undet": "unresolved"}
@@ -385,21 +431,26 @@ def item_hash(it):
     return hashlib.sha256(json.dumps(keep, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
-def generate(split, per_family, families=None):
+def generate(split, per_family, families=None, levels=None, offset=0, exclude=frozenset()):
+    """levels: None (all 1, the v1 items), an int, or {family: level}. offset: added to every family's first seed
+    (v1 sets use 0; v1.1 calibration 1000 + 200 x (level - 1); v1.1 frozen sets 2000). exclude: question texts to
+    skip (v1.1: level-1 undet tanks have few distinct numbers, so different seeds can repeat a question)."""
     out = []
     for fam in families or FAMILIES:
         if split == "train" and fam in EVAL_ONLY_FAMILIES:
             continue
+        level = (levels.get(fam, 1) if isinstance(levels, dict) else levels) or 1
         tids = TEMPLATES[split]
-        n, seed = 0, SEEDS[split] + 10_000 * list(FAMILIES).index(fam)
+        n, seed = 0, SEEDS[split] + 10_000 * list(FAMILIES).index(fam) + offset
         while n < per_family:
             tid = tids[n % len(tids)]
-            it = FAMILIES[fam](tid, seed)
+            it = FAMILIES[fam](tid, seed, level=level)
             seed += 1
-            if it is None:
+            if it is None or it["question"] in exclude:
                 continue
-            it.update(id=f"{fam}-t{tid}-{split}-{seed - 1}", family=fam, category=CATEGORY[fam], template=tid,
-                      split=split, gen=GEN_VERSION)
+            it.update(id=f"{fam}-t{tid}-{split}-{seed - 1}" + (f"-L{level}" if level > 1 else ""), family=fam,
+                      category=CATEGORY[fam], template=tid, split=split, level=level,
+                      gen=GEN_VERSION if level == 1 else GEN_VERSION_11)
             it["hash"] = item_hash(it)
             out.append(it)
             n += 1

@@ -19,5 +19,9 @@ training of the parent is not documented and cannot be reproduced.
 | `run_m1.sh` | Laptop bundle (SMOKE=1, CHUNK=0, CHUNK=1, FINAL=1) |
 | `PREREG_M1.md` | The pilot's pre-registration |
 | `frozen_m1.json` | Frozen ids and hashes of the smoke, pilot and eval_v1 sets, plus the canary string |
+| `PREREG_M1_1.md` | v1.1: confidence x evidence grid, harder items (levels + calibration rule), arms S2-strict and S3 |
+| `score_m11.py` | v1.1 scorer: confidence, evidence and authority effects, derivation discrimination, P0 |
+| `run_m11.sh` | v1.1 laptop bundle (CALIB=1, then freeze11, SMOKE=1, CHUNK=0..3, FINAL=1) |
+| `frozen_m11.json` | v1.1 frozen sets (calib now; pilot11, smoke11, eval11 after calibration) |
 
 Cloud check: `python3 run_m1.py check && python3 -m pytest -q tests`.

@@ -1469,8 +1469,11 @@ def _lineage(L, vid):
 def run_one(args):
     scenario, seed, end, offline, cf_every, busy_rule = args[:6]
     cf_floor = args[6] if len(args) > 6 else T["cf_floor"]
+    households = args[7] if len(args) > 7 else None
     t0 = time.time()
     pack = V.load_pack("england_1066")
+    if households:                                   # a bigger village from the same pack (the completeness gate)
+        pack["population"]["households"] = households
     if offline:
         feed = []
     else:
@@ -1505,7 +1508,7 @@ def run_one(args):
     for r in v.rels.values():
         held.update(f"rel:{k}" for k, n in REL_NEUTRAL.items() if abs(r.get(k, n) - n) >= 0.05)
     return {
-        "scenario": scenario, "seed": seed, "secs": round(time.time() - t0), "person_years": round(person_years(v)),
+        "scenario": scenario, "seed": seed, "households": households, "secs": round(time.time() - t0), "person_years": round(person_years(v)),
         "people": len(v.people), "decisions": probe.decisions,
         "sit_stats": {f"{a}|{b}": n for (a, b), n in v.sit_stats.items()},
         "actions": dict(probe.actions), "changed": dict(probe.changed),
@@ -2596,6 +2599,8 @@ def main(argv=None):
     ap.add_argument("--quick", action="store_true", help="record, seed 1, to 1080-12")
     ap.add_argument("--offline", action="store_true", help="empty world feed: no build/world.json needed")
     ap.add_argument("--busy-rule", default=None)
+    ap.add_argument("--households", type=int, default=None,
+                    help="founding households (the pack's population.households); 30 = the Village Completeness gate")
     ap.add_argument("--cf-every", type=int, default=T["cf_every"], help="counterfactuals on every n-th decision (0 = off)")
     ap.add_argument("--cf-floor", type=int, default=T["cf_floor"], help="counterfactuals on every decision of a situation until it has this many")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
@@ -2612,7 +2617,7 @@ def main(argv=None):
         a.scenarios, a.seeds, a.end = "record", "1", a.end or "1080-12"
     config = {"scenarios": a.scenarios, "seeds": a.seeds, "end": a.end, "offline": a.offline, "busy_rule": a.busy_rule,
               "cf_every": a.cf_every, "cf_floor": a.cf_floor}
-    jobs = [(sc, int(s), a.end, a.offline, a.cf_every, a.busy_rule, a.cf_floor)
+    jobs = [(sc, int(s), a.end, a.offline, a.cf_every, a.busy_rule, a.cf_floor, a.households)
             for sc in a.scenarios.split(",") for s in a.seeds.split(",")]
     t0 = time.time()
     if a.jobs > 1 and len(jobs) > 1:
@@ -2628,7 +2633,8 @@ def main(argv=None):
     static = static_audit(pack)
     rows = judge(runs, pack, probes, static, capcheck=json.load(open(a.capcheck)) if a.capcheck else None)
     py = sum(r["person_years"] for r in runs)
-    meta = (f"{len(runs)} runs ({a.scenarios}; seeds {a.seeds}; end {a.end or pack['pack']['end']}), "
+    meta = (f"{len(runs)} runs ({a.scenarios}; seeds {a.seeds}; end {a.end or pack['pack']['end']}"
+            + (f"; {a.households} founding households" if a.households else "") + "), "
             f"{py:,} person-years, {sum(r['decisions'] for r in runs):,} decisions, {round(time.time() - t0)} s, "
             "versions " + ", ".join(f"{k} {x}" for k, x in versions().items()))
     os.makedirs(a.out, exist_ok=True)

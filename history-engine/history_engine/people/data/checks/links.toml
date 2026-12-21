@@ -16,6 +16,9 @@
 #   pair (records involving both the actor and the one the memory is about),
 #   actor_with_other (involving the actor and someone else), after_term (the actor's own life after the office
 #   would have ended in the factual run: measured as divergence from the factual run against random others).
+# block_months: keep the cause away from that person for this many months (default 0 = that one decision only);
+#   a blocked choice is otherwise often just made again at the next chance.
+# not_as_actor: leave out effect records where someone in `who` is the actor of an action matching this.
 # expect: "less" (the effect should shrink when the cause is removed), "more" (grow when it is added), "change".
 # A link is shown when enough instances carry the effect, it moves the expected way in 70%+ of them and by
 # half or more in all, records before the intervention are identical, and the people it touched move more
@@ -36,8 +39,10 @@ id = "reeve_duties"
 name = "Appointment as reeve -> records of the office in his life"
 scenarios = ["vcp_institution", "master_craftsman"]
 how = "block"
+block_months = 120
 cause = { situation = "^offered_reeve$", action = "^accept_reeve$" }
 effect = [{ text = "(?i)\\breeve\\b", situation = "^(?!offered_reeve$)" }]
+not_as_actor = "^ask_the_reeve$"
 who = "actor"
 window = 120
 expect = "less"
@@ -47,8 +52,10 @@ id = "reeve_reach"
 name = "Appointment as reeve -> office records that involve other villagers"
 scenarios = ["vcp_institution", "master_craftsman"]
 how = "block"
+block_months = 120
 cause = { situation = "^offered_reeve$", action = "^accept_reeve$" }
 effect = [{ text = "(?i)\\breeve\\b", situation = "^(?!offered_reeve$)" }]
+not_as_actor = "^ask_the_reeve$"
 who = "actor_with_other"
 window = 120
 expect = "less"
@@ -58,9 +65,10 @@ id = "reeve_later_life"
 name = "Appointment as reeve -> his life after the term"
 scenarios = ["vcp_institution", "master_craftsman"]
 how = "block"
+block_months = 120
 cause = { situation = "^offered_reeve$", action = "^accept_reeve$" }
 who = "after_term"
-window = 120
+window = 60
 expect = "change"
 
 [[link]]
@@ -68,6 +76,7 @@ id = "borrow_debt"
 name = "Borrowing in hunger -> the household falls into debt"
 scenarios = ["vcp_land_lost", "injured_farmer", "ruined_merchant"]
 how = "block"
+block_months = 12
 cause = { situation = "^(hunger|hunger_alone)$", action = "^(borrow|ask_the_reeve)$" }
 effect = [{ situation = "^(debt_due|unpaid)$" }, { text = "(owes|cannot pay)" }]
 who = "household"
@@ -79,6 +88,7 @@ id = "borrow_departure"
 name = "Borrowing in hunger -> whether the household later leaves"
 scenarios = ["vcp_land_lost"]
 how = "block"
+block_months = 12
 cause = { situation = "^(hunger|hunger_alone)$", action = "^(borrow|ask_the_reeve)$" }
 effect = [{ action = "^(leave_for_town|migrate|migrate_for_work|run_away|take_to_woods)$" }]
 who = "household"
@@ -91,10 +101,10 @@ name = "Taking up a holding -> the household stays rather than leaves"
 scenarios = ["vcp_land_lost", "vcp_wealth", "vcp_new_life"]
 how = "block"
 cause = { situation = "^(vacant_holding|prosperous)$", action = "^(take_up_holding|buy_land)$" }
-effect = [{ action = "^(leave_for_town|migrate|migrate_for_work|run_away|take_to_woods)$" }, { situation = "^(hunger|hunger_alone)$" }]
+effect = [{ action = "^(leave_for_town|migrate|migrate_for_work|run_away|take_to_woods)$" }]
 who = "household"
 window = 120
-expect = "change"
+expect = "more"
 
 [[link]]
 id = "injury_dependency"
@@ -121,6 +131,7 @@ id = "accusation_court"
 name = "An accusation at court -> the accused stands before the hundred court"
 scenarios = ["wrongly_accused", "vcp_livestock_theft", "vcp_feud"]
 how = "block"
+block_months = 12
 cause = { situation = ".", action = "^(accuse_at_court|accuse_of_.*)$" }
 effect = [{ text = "(hundred court|gives judgment|is fined|outlaw|wergild|cleared)" }]
 who = "target"

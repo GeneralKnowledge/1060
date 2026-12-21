@@ -1724,7 +1724,7 @@ def office_ladder(v, probe, hops=6) -> dict:
         out["appointments"] += 1
         out["term_months"] += max(0, end - a.unit)
         duties = [r for r in v.records if a.unit <= r.unit < end and r.id != a.id and pid in (r.actor, r.target)
-                  and word.search(r.text)]
+                  and word.search(r.text) and not (r.actor == pid and r.action == "ask_the_reeve")]  # his own asking is not a duty
         others = [r for r in duties if _involves(r) - {pid}]
         out["with_duties"] += bool(duties)
         out["duty_records"] += len(duties)

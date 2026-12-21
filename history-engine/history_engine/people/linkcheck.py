@@ -54,9 +54,20 @@ def intervene(spec=None, log=None, decisions=None):
     spec = dict(spec or {})
     unflag = spec.pop("unflag", None)
     forget_about = spec.pop("forget_about", None)
-    saved = (mind.remember, abroad.recognise, resolver.resolve)
-    rem, rec_, res = saved
-    st = {"unflagged": 0, "forgot": 0}
+    block_for = spec.pop("block_for", None)
+    saved = (mind.remember, abroad.recognise, resolver.resolve, mind.decide)
+    rem, rec_, res, dec_ = saved
+    st = {"unflagged": 0, "forgot": 0, "blocked_for": 0}
+
+    def decide(v, actor, options, ctx, key, *a, **k):
+        # block_for: (sid_rx, actor, from unit, to unit, action_rx): the cause is kept away for a stated period,
+        # so a choice blocked once is not simply made again the next month
+        if block_for and key[1] == block_for[1] and block_for[2] <= key[2] <= block_for[3] and re.search(block_for[0], key[0]):
+            keep = [o for o in options if not re.search(block_for[4], o["id"])]
+            if keep and len(keep) < len(options):
+                options = keep
+                st["blocked_for"] += 1
+        return dec_(v, actor, options, ctx, key, *a, **k)
 
     def remember(p, kind, about, record, unit, *a, **k):
         if forget_about and p.id == forget_about[0] and about == forget_about[2] and unit >= forget_about[3] \
@@ -85,19 +96,19 @@ def intervene(spec=None, log=None, decisions=None):
                 decisions["pairs"].append((sit.sid, base, alt))
         return res(v, sit, u)
 
-    mind.remember, abroad.recognise, resolver.resolve = remember, recognise, resolve
+    mind.remember, abroad.recognise, resolver.resolve, mind.decide = remember, recognise, resolve, decide
     try:
         with patched(**{k: tuple(x) for k, x in spec.items()}, log=(log or {}).setdefault("cap", {}) if log is not None else None) as cst:
             st["cap"] = cst
             yield st
     finally:
-        mind.remember, abroad.recognise, resolver.resolve = saved
+        mind.remember, abroad.recognise, resolver.resolve, mind.decide = saved
 
 
 def _run(feed, seed, households, end, spec=None, log=None, decisions=None):
     with intervene(spec, log, decisions) as st:
         v = V.Village(_pack(households), seed, 1066, [dict(x) for x in feed], end=end).run()
-    st = {"unflagged": st["unflagged"], "forgot_about": st["forgot"]} | dict(st["cap"])
+    st = {"unflagged": st["unflagged"], "forgot_about": st["forgot"], "blocked_for": st["blocked_for"]} | dict(st["cap"])
     return v, st
 
 
@@ -130,6 +141,8 @@ def _effect(v, link, who, lo, hi, pair_about=None):
             continue
         if link.get("effect") and not any(_matches(r, alt) for alt in link["effect"]):
             continue
+        if link.get("not_as_actor") and r.actor in who and re.search(link["not_as_actor"], r.action or ""):
+            continue                                  # e.g. the man asking the reeve himself is not his duty
         out.append((r.unit, r.situation or r.category, r.action or r.kind))
     return out
 
@@ -182,7 +195,9 @@ def factual(args):
             about = None
             if link["how"] == "block":
                 u, pid = c.unit, c.actor
-                spec = {"block": (c.situation or ".", c.actor, u, link["cause"]["action"])}
+                hold = link.get("block_months", 0)
+                spec = ({"block_for": (link["cause"].get("situation", "."), c.actor, u, u + hold, link["cause"]["action"])}
+                        if hold else {"block": (c.situation or ".", c.actor, u, link["cause"]["action"])})
             elif link["how"] == "unflag":
                 u, pid = c.unit, c.target
                 spec = {"unflag": (c.target, u, link["flag"])}
@@ -225,7 +240,8 @@ def decision_link(args):
 def counterfactual(args):
     feed, seed, households, end, link, inst = args
     v, st = _run(feed, seed, households, _end(min(inst["hi"], inst["run_end"])), spec=inst["spec"])
-    applied = bool(st.get("blocked") or st.get("injured") or st.get("forgot") or st.get("unflagged") or st.get("forgot_about"))
+    applied = bool(st.get("blocked") or st.get("injured") or st.get("forgot") or st.get("unflagged") or st.get("forgot_about")
+                   or st.get("blocked_for"))
     who = set(inst["who"])
     out = {"applied": applied, "before": sum(1 for r in v.records if r.unit < inst["u"])}
     if link["who"] == "after_term":

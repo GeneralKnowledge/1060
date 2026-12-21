@@ -3,7 +3,7 @@ changes as it is passed on, false accusations, and views that outlast the facts.
 import pytest
 
 from history_engine.people import mind
-from history_engine.people.village import Village, load_pack
+from history_engine.people.village import Record, Village, load_pack
 
 PACK = load_pack("england_1066")
 
@@ -46,6 +46,11 @@ def test_word_about_people_spreads_and_grows(runs):
         assert heard
 
 
+def _judgment(v, r):
+    """The accusation and the court's judgment on it (its own record, citing the accusation)."""
+    return {r.id} | {x.id for x in v.records if r.id in x.cause and "gives judgment" in x.text}
+
+
 def test_false_accusation_marks_a_life(runs):
     cases = [(v, r) for v in runs for r in v.records if r.action == "accuse_at_court" and "innocent" in r.outcome]
     assert cases, "no innocent man was ever accused"
@@ -53,17 +58,30 @@ def test_false_accusation_marks_a_life(runs):
         t = v.people[r.target]
         if not t.alive(r.unit + 1):
             continue
-        assert any(m.record == r.id for m in t.memories) or len(t.memories) >= 40     # remembers it (cap aside)
+        court = _judgment(v, r)
+        assert any(m.record in court for m in t.memories) or len(t.memories) >= 40     # remembers it (cap aside)
 
 
 def test_suspicion_outlasts_an_acquittal(runs):
     cleared = [(v, r) for v in runs for r in v.records if r.action == "accuse_at_court" and r.outcome.endswith("no")]
     assert cleared
-    lasting = 0
-    for v, r in cleared:
-        a = v.people[r.actor]
-        lasting += any(m.kind == "suspects" and m.about == r.target and m.record == r.id for m in a.memories)
-    assert lasting, "every accuser forgot their suspicion the moment the court cleared the man"
+    for v, r in cleared:                 # the judgment that cleared him left the accuser still suspecting him
+        court = _judgment(v, r)
+        assert any(e["kind"] == "memory" and e["what"] == "suspects" and e["person"] == r.actor
+                   and e["about"] == r.target and e["record"] in court for e in v.cons.ledger)
+    # and the suspicion is still held a year later (memory fades; it is not wiped by the verdict)
+    import copy
+    from history_engine.people import resolver
+    v = copy.deepcopy(runs[0])
+    u = v.end
+    a, t = [p for p in sorted(v.people.values(), key=lambda q: q.id) if p.present(u) and p.age(u) >= 20][:2]
+    v.pack = dict(v.pack, court=dict(v.pack["court"], guilty=0.0, innocent=0.0, standing=0.0, witness=0.0, oath=0.0))
+    rec = v.add_record(Record("", u, "decision", "conflict", "accuses (test)", a.id, t.id, ["start"]))
+    resolver.moot(v, a, t, "theft", u, rec)
+    assert rec.outcome.endswith("no")
+    for _ in range(12):
+        mind.fade(a)
+    assert mind.recall(a, "suspects", t.id) > 0.2, "the accuser forgot the suspicion soon after the court cleared the man"
 
 
 def test_an_affair_is_suspected_only_through_its_signs():

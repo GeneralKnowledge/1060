@@ -2337,7 +2337,7 @@ func _bench(extra: int) -> void:
 			sprites.tall_of[bid] = sprites.tall_of[pid]
 			for i in SpritePeople.SLOTS.size():
 				sprites.pal.set_pixel(i + 1, sprites.rows[bid], sprites.pal.get_pixel(i + 1, sprites.rows[pid]))
-			for i in range(14, SpritePeople.PAL_W):
+			for i in range(14, sprites.pal.get_width()):
 				sprites.pal.set_pixel(i, sprites.rows[bid], sprites.pal.get_pixel(i, sprites.rows[pid]))
 			sprites.place(bid, pos, true, 0.0, FIG_SCALE)
 			sprites.dirty = true
@@ -2374,10 +2374,10 @@ func _bench(extra: int) -> void:
 		var a := float(k) * 2.39996
 		var r := 4.0 + 2.2 * sqrt(float(k))
 		spots.append(cam_target + Vector3(cos(a) * r, 0.0, sin(a) * r))
-	for p in spots:
+	for p in spots:     # feet positions inside the viewport: not a pixel visibility count (edges, occlusion)
 		if not cam.is_position_behind(p) and vp.has_point(cam.unproject_position(p)):
 			on_screen += 1
-	var out := {"mode": "sprites" if sprites else "figures", "people_in_scene": src.size() + extra, "people_on_screen": on_screen, "build_ms": snappedf(build_ms, 0.1),
+	var out := {"mode": "sprites" if sprites else "figures", "people_in_scene": src.size() + extra, "anchors_on_screen": on_screen, "build_ms": snappedf(build_ms, 0.1),
 		"frame_ms_median": snappedf(times[n_frames / 2], 0.01), "frame_ms_p90": snappedf(times[n_frames * 9 / 10], 0.01),
 		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"objects": Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),

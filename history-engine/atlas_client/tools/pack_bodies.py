@@ -17,6 +17,7 @@ from PIL import Image
 
 FACINGS = ["s", "sw", "w", "nw", "n", "ne", "e", "se"]
 FIXED_BASE = 14
+MAX_SLOTS = 256          # a slot is stored in one byte of the atlas
 
 
 def main(bake, out):
@@ -51,11 +52,12 @@ def main(bake, out):
                 for y, x in zip(*np.where(a & (slot == 0))):
                     c = tuple(int(v) for v in rgb[y, x])
                     if c not in fixed:
+                        if FIXED_BASE + len(fixed) >= MAX_SLOTS:
+                            raise SystemExit("bake has more than %d fixed colours (%s, %s %s): a slot must fit in one byte"
+                                             % (MAX_SLOTS - FIXED_BASE, b, f, k))
                         fixed[c] = int(FIXED_BASE + len(fixed))
                     slot[y, x] = fixed[c]
                 shade = (ev[..., :3].sum(-1) / base.sum(-1).clip(1)).clip(0, 2)
-                if slot.max() > 255:
-                    raise SystemExit("too many fixed colours")
                 cells[(b, f, k)] = (shade, slot, a)
                 cols = np.where(a.any(0))[0]
                 if len(cols):
@@ -79,10 +81,15 @@ def main(bake, out):
                 blk[..., 1] = np.where(a[:, sl], slot[:, sl], 0)
     os.makedirs(out, exist_ok=True)
     Image.fromarray(atlas, "RGB").save(os.path.join(out, "atlas.png"))
+    top = FIXED_BASE + len(fixed)          # one past the highest slot used
+    pal_w = 16
+    while pal_w < top:
+        pal_w *= 2                         # palette texture width the client must allocate
     tpm = 52.0
-    info = {"source": "baked with the Emberglass folk baker (unlicensed, private test); packed by tools/pack_bodies.py",
+    info = {"source": meta.get("source", "unknown bake: record its provenance in ASSET_PROVENANCE.md"),
+            "packed_by": "tools/pack_bodies.py",
             "bodies": bodies, "bodies_per_row": bpr, "rows": rows, "cell_px": [cw, H], "facings": FACINGS,
-            "frames": nfr, "slots": slots, "fixed": {str(v): "#%02x%02x%02x" % k for k, v in sorted(fixed.items(), key=lambda t: t[1])},
+            "frames": nfr, "slots": slots, "palette_width": pal_w, "fixed": {str(v): "#%02x%02x%02x" % k for k, v in sorted(fixed.items(), key=lambda t: t[1])},
             "texels_per_m": tpm, "foot_px": 12, "pitch_deg": meta["pitch_deg"], "atlas_px": [atlas.shape[1], atlas.shape[0]],
             "baked_height_m": {b: (1.2 if b.endswith("child") else 1.7) for b in bodies}}
     json.dump(info, open(os.path.join(out, "bodies.json"), "w"), indent=1)

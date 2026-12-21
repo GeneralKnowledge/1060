@@ -49,7 +49,7 @@ facing and the idle loop are renderer-only, seeded from the person's id.
 
 The atlas is generated, not committed: `python tools/pack_bodies.py <bake dir> kit/bodies` packs a bake of shaded +
 flat material-id frames (19 bodies x 8 facings x 4 idle frames). The bake used for the first test came from the
-Emberglass folk baker, which has no licence: its driver and frames are kept outside the repo (private test only).
+Emberglass folk baker, which has no licence: a private-use asset, see [ASSET_PROVENANCE.md](ASSET_PROVENANCE.md).
 Without `kit/bodies/` the switch falls back to the 3D figures.
 
 Cost test: `--bench=N --isolate --size=120` adds N renderer-only copies of the village's people, hides the land,

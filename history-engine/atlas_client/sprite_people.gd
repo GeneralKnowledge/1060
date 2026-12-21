@@ -12,7 +12,7 @@ extends MultiMeshInstance3D
 ## facing, beard, apron and the idle loop are renderer-only and seeded from the person's id.
 
 const SLOTS := ["skin", "hair", "hat", "beard", "shirt", "sleeve", "legs", "shoes", "tunic", "dress", "apron", "belt", "trim"]
-const PAL_W := 64
+const PAL_W_DEFAULT := 64     # bakes packed before bodies.json carried palette_width
 const LINEN := Color(0.84, 0.80, 0.70)
 const LEATHER := Color(0.30, 0.21, 0.14)
 const STRAW := Color(0.80, 0.69, 0.42)
@@ -32,7 +32,23 @@ var shadows: MultiMeshInstance3D       # one soft disc per person on the ground 
 
 
 static func available() -> bool:
-	return FileAccess.file_exists("res://kit/bodies/bodies.json") and FileAccess.file_exists("res://kit/bodies/atlas.png")
+	if not (FileAccess.file_exists("res://kit/bodies/bodies.json") and FileAccess.file_exists("res://kit/bodies/atlas.png")):
+		return false
+	var meta = JSON.parse_string(FileAccess.get_file_as_string("res://kit/bodies/bodies.json"))
+	if not (meta is Dictionary) or not meta.has("fixed"):
+		push_error("kit/bodies/bodies.json is not a body pack: drawing 3D figures")
+		return false
+	var w := palette_width(meta)
+	for k in meta["fixed"]:
+		if int(k) >= w or int(k) > 255:
+			push_error("body pack uses colour slot %s but its palette is %d wide: repack with tools/pack_bodies.py; drawing 3D figures" % [k, w])
+			return false
+	return true
+
+
+static func palette_width(meta: Dictionary) -> int:
+	## Wide enough for every slot the pack uses: written by pack_bodies.py, never less than the slot count.
+	return maxi(int(meta.get("palette_width", PAL_W_DEFAULT)), SLOTS.size() + 1)
 
 
 func setup(capacity: int) -> void:
@@ -47,7 +63,7 @@ func setup(capacity: int) -> void:
 	var cap := 1
 	while cap < capacity:
 		cap *= 2
-	pal = Image.create(PAL_W, cap, false, Image.FORMAT_RGBA8)
+	pal = Image.create(palette_width(info), cap, false, Image.FORMAT_RGBA8)
 	pal_tex = ImageTexture.create_from_image(pal)
 	mat = ShaderMaterial.new()
 	mat.shader = load("res://shaders/sprite_person.gdshader")

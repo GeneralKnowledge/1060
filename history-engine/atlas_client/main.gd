@@ -43,6 +43,19 @@ var watch_root: Node3D
 var ui_month: Label
 var ui_info: RichTextLabel
 var ui_events: RichTextLabel
+var ui_layer: CanvasLayer
+var ui_top: PanelContainer
+var ui_right: PanelContainer
+var ui_bottom: PanelContainer
+var ui_bar: HFlowContainer
+var ui_play: Button
+var ui_truth: Button
+var ui_scale := 1.0
+var panel_mode := "info"      # narrow screens show one panel at a time: info, events or none
+var touches := {}             # touch index -> position (pinch and pan)
+var press_at := Vector2.INF   # where the current left press / touch began (a tap selects, a drag pans)
+var dragged := false
+var covered_px := 0.0         # screen pixels hidden at the bottom by panels (the map centres in what is left)
 var selected := ""
 # reconstructed state at `unit`
 var st_people := {}
@@ -96,8 +109,8 @@ func _ready() -> void:
 	add_child(event_root)
 	watch_root = Node3D.new()
 	add_child(watch_root)
-	_ui()
 	_camera()
+	_ui()
 	if week_count > 0:
 		set_week(int(args["week"]) if args.has("week") else week_first.get(int(args.get("unit", str(u0 + 30))), 0))
 	else:
@@ -108,6 +121,10 @@ func _ready() -> void:
 		select(args["select"])
 		if args.has("follow") and pnodes.has(args["select"]):
 			cam_target = pnodes[args["select"]].position
+	if args.has("tap"):
+		await get_tree().process_frame
+		var xy: PackedStringArray = String(args["tap"]).split(",")
+		_pick(Vector2(float(xy[0]), float(xy[1])))
 	if args.has("story"):
 		story(args["story"])
 	if args.has("size"):
@@ -341,6 +358,9 @@ func _camera() -> void:
 
 func _place_camera() -> void:
 	cam.size = cam_size
+	var vp := get_viewport().get_visible_rect().size
+	var world_h := cam_size * (vp.y / vp.x if cam.keep_aspect == Camera3D.KEEP_WIDTH else 1.0)
+	cam.v_offset = -(covered_px / 2.0) / vp.y * world_h
 	var dir := Vector3(1, 1.25, 1).normalized()
 	cam.position = cam_target + dir * 6000.0
 	cam.look_at(cam_target, Vector3.UP)
@@ -454,7 +474,9 @@ func _apply() -> void:
 	_watches()
 	var y := unit / 12
 	var mo := unit % 12 + 1
-	if week_count > 0:
+	if ui_layer != null and _narrow() and week_count > 0:
+		ui_month.text = "Year %d, month %d, week %d   (%d of %d)%s" % [y, mo, int(weeks["weeks"][week]["week"]) + 1, week, week_count, "   truth on" if show_truth else ""]
+	elif week_count > 0:
 		ui_month.text = "Year %d, month %d, week %d of the year   (week %d of %d)   [Space] play  [Left/Right] week  [Up/Down] month  [1-4] places  [0] region  [G] gaps  [T] truth %s" % [y, mo, int(weeks["weeks"][week]["week"]) + 1, week, week_count, "on" if show_truth else "off"]
 	else:
 		ui_month.text = "Year %d, month %d   (unit %d of %d-%d)   [Space] play  [Left/Right] month  [1-4] places  [0] region  [G] gaps  [T] truth %s" % [y, mo, unit, u0, u1, "on" if show_truth else "off"]
@@ -731,7 +753,7 @@ func story(rid: String) -> void:
 	## One record as a story card. Reality (the record), observation (who saw it), belief (who heard and what they
 	## now hold) and consequence (records that cite it) are kept in separate sections and counted separately.
 	if not rec_index.has(rid):
-		ui_info.text = "record %s is not in this export" % rid
+		_set_info("record %s is not in this export" % rid)
 		return
 	var ku: int = rec_index[rid][0]
 	var r: Dictionary = rec_index[rid][1]
@@ -790,7 +812,7 @@ func story(rid: String) -> void:
 	t += "\n[b]Evidence, kept apart[/b]\nobserved by %d | reported to %d | believed (held) by %d | cited as cause by %d later records | counterfactually supported: [i]not tested here[/i] (the web viewer runs counterfactuals)" % [saw.size(), heard.size(), held, fol.size()]
 	if show_truth:
 		t += "\n[color=#e55]%d of these beliefs are false[/color] (truth layer on)" % wrong
-	ui_info.text = t
+	_set_info(t)
 	selected = ""
 
 
@@ -874,7 +896,7 @@ func select(id: String) -> void:
 	elif objs.has(id):
 		var o: Dictionary = objs[id]
 		t = "[b]%s[/b] (%s)\n%s\n" % [o.get("name", id), o["kind"], _lab(o)]
-		if o["kind"] in ["house", "hall", "store"]:
+		if o["kind"] in ["house", "hall"]:
 			var b: Dictionary = st_build.get(id, {})
 			t += "\n[b]Now[/b]: %s, %d at home [color=#888](%s)[/color]\n" % [b.get("occupancy", "lived in"), int(b.get("at_home", 0)), b.get("basis", "")]
 			if b.has("state"):
@@ -921,10 +943,42 @@ func select(id: String) -> void:
 		var lr := _last_record(id)
 		if lr:
 			t += "\n[b]Last record touching it[/b]: [url=rec:%s]%s[/url] (%s)\n%s\n" % [lr["id"], lr["id"], lr["kind"], lr["text"]]
-	ui_info.text = t
+	_set_info(t)
 
 
 func _pick(screen: Vector2) -> void:
+	## Picks in screen space, so a finger on a roof finds the house: people first, then buildings and places,
+	## then roads, the river and fields under the finger.
+	var reach := 26.0 * ui_scale
+	var best := ""
+	var bd := reach
+	for pid in pnodes:
+		var n: Node3D = pnodes[pid]
+		if n.visible and not cam.is_position_behind(n.position):
+			var d := cam.unproject_position(n.position + Vector3(0, 0.9, 0)).distance_to(screen)
+			if d < bd:
+				bd = d
+				best = pid
+	if best != "":
+		select(best)
+		return
+	bd = reach * 1.4
+	for id in objs:
+		var o: Dictionary = objs[id]
+		if not o.has("pos") or o["kind"] == "place":
+			continue
+		var c := cam.unproject_position(P(o["pos"][0], o["pos"][1], 3.0))
+		var r := 0.0
+		if o.has("size"):
+			var e := cam.unproject_position(P(o["pos"][0] + float(o["size"][0]) / 2.0, o["pos"][1], 3.0))
+			r = c.distance_to(e)
+		var d := maxf(0.0, c.distance_to(screen) - r)
+		if d < bd:
+			bd = d
+			best = id
+	if best != "":
+		select(best)
+		return
 	var from := cam.project_ray_origin(screen)
 	var dir := cam.project_ray_normal(screen)
 	if absf(dir.y) < 1e-6:
@@ -932,31 +986,27 @@ func _pick(screen: Vector2) -> void:
 	var hit := from + dir * (-from.y / dir.y)
 	var x := hit.x + W / 2.0
 	var y := -hit.z + H / 2.0
-	var best := ""
-	var bd := cam.size / 60.0
-	for pid in pnodes:
-		var n: Node3D = pnodes[pid]
-		if n.visible and Vector2(n.position.x, n.position.z).distance_to(Vector2(hit.x, hit.z)) < min(bd, 2.5):
-			best = pid
-			bd = 0.0
-	if best == "":
-		for id in objs:
-			var o: Dictionary = objs[id]
-			var d := INF
-			if o.has("pos"):
-				d = Vector2(o["pos"][0], o["pos"][1]).distance_to(Vector2(x, y))
-			elif o["kind"] == "road" or o["kind"] == "river":
-				for p in o["points"]:
-					d = min(d, Vector2(p[0], p[1]).distance_to(Vector2(x, y)))
-			elif o.has("polygon"):
-				var poly := PackedVector2Array()
-				for c in o["polygon"]:
-					poly.append(Vector2(c[0], c[1]))
-				if Geometry2D.is_point_in_polygon(Vector2(x, y), poly):
-					d = bd * 0.9
-			if d < bd:
-				bd = d
-				best = id
+	var per_px := cam.size / get_viewport().get_visible_rect().size.y
+	bd = reach * per_px
+	for id in objs:
+		var o: Dictionary = objs[id]
+		var d := INF
+		if o["kind"] == "road" or o["kind"] == "river":
+			var pts: Array = o["points"]
+			for i in range(pts.size() - 1):
+				var q := Geometry2D.get_closest_point_to_segment(Vector2(x, y), Vector2(pts[i][0], pts[i][1]), Vector2(pts[i + 1][0], pts[i + 1][1]))
+				d = min(d, q.distance_to(Vector2(x, y)))
+		elif o.has("polygon"):
+			var poly := PackedVector2Array()
+			for c in o["polygon"]:
+				poly.append(Vector2(c[0], c[1]))
+			if Geometry2D.is_point_in_polygon(Vector2(x, y), poly):
+				d = bd * 0.9
+		elif o["kind"] == "place":
+			d = Vector2(o["pos"][0], o["pos"][1]).distance_to(Vector2(x, y)) * 0.5
+		if d < bd:
+			bd = d
+			best = id
 	if best != "":
 		select(best)
 
@@ -964,36 +1014,158 @@ func _pick(screen: Vector2) -> void:
 # ------------------------------------------------------------------ UI and input
 
 func _ui() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	var top := PanelContainer.new()
-	top.position = Vector2(8, 8)
-	layer.add_child(top)
+	## Works with a mouse, a keyboard or a touch screen. On a phone the text is scaled to the screen's pixel density
+	## and only one panel (info or this week's records) shows at a time, above a row of buttons.
+	ui_layer = CanvasLayer.new()
+	add_child(ui_layer)
+	ui_top = PanelContainer.new()
+	ui_layer.add_child(ui_top)
 	ui_month = Label.new()
-	top.add_child(ui_month)
-	var right := PanelContainer.new()
-	right.position = Vector2(1180, 50)
-	right.size = Vector2(410, 930)
-	layer.add_child(right)
-	ui_info = RichTextLabel.new()
-	ui_info.bbcode_enabled = true
-	ui_info.custom_minimum_size = Vector2(400, 920)
-	ui_info.text = _gaps_text()
-	ui_info.meta_clicked.connect(_on_record)
-	right.add_child(ui_info)
-	var bottom := PanelContainer.new()
-	bottom.position = Vector2(8, 760)
-	bottom.size = Vector2(1160, 230)
-	layer.add_child(bottom)
-	ui_events = RichTextLabel.new()
-	ui_events.bbcode_enabled = true
-	ui_events.custom_minimum_size = Vector2(1150, 220)
-	ui_events.meta_clicked.connect(_on_record)
-	bottom.add_child(ui_events)
+	ui_month.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ui_top.add_child(ui_month)
+	ui_right = PanelContainer.new()
+	ui_layer.add_child(ui_right)
+	ui_info = _rich(ui_right)
+	_set_info(_gaps_text())
+	ui_bottom = PanelContainer.new()
+	ui_layer.add_child(ui_bottom)
+	ui_events = _rich(ui_bottom)
+	var barp := PanelContainer.new()
+	ui_layer.add_child(barp)
+	ui_bar = HFlowContainer.new()
+	barp.add_child(ui_bar)
+	_btn("<<", "Previous month", func(): _step_month(-1))
+	_btn("<", "Previous week" if week_count > 0 else "Previous month", func(): _step(-1))
+	ui_play = _btn("Play", "Play or pause", func(): _toggle_play())
+	_btn(">", "Next week" if week_count > 0 else "Next month", func(): _step(1))
+	_btn(">>", "Next month", func(): _step_month(1))
+	_btn("Region", "Whole region", func(): focus("region"))
+	for p in ["ashby", "brook", "hamlet", "cheaping"]:
+		if objs.has(p):
+			_btn(String(objs[p].get("name", p)), "Go to " + p, func(): focus(p))
+	ui_truth = _btn("Truth: off", "Show the engine's truth beside beliefs", func(): _toggle_truth())
+	_btn("Gaps", "What is not simulated", func(): _show_gaps())
+	_btn("Panel", "Show info, this week's records, or neither", func(): _cycle_panel())
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+
+
+func _rich(parent: Control) -> RichTextLabel:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(sc)
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.meta_clicked.connect(_on_record)
+	sc.add_child(r)
+	return r
+
+
+func _btn(text: String, tip: String, f: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.tooltip_text = tip
+	b.custom_minimum_size = Vector2(44, 40)
+	b.focus_mode = Control.FOCUS_NONE
+	b.pressed.connect(f)
+	ui_bar.add_child(b)
+	return b
+
+
+func _narrow() -> bool:
+	var v := get_viewport().get_visible_rect().size / ui_scale
+	return v.x < 900.0
+
+
+func _layout() -> void:
+	var px := get_viewport().get_visible_rect().size
+	ui_scale = clampf(DisplayServer.screen_get_scale(), 1.0, 3.0)
+	if OS.has_feature("web"):
+		ui_scale = clampf(float(JavaScriptBridge.eval("window.devicePixelRatio || 1")), 1.0, 3.0)
+	if args.has("uiscale"):
+		ui_scale = float(args["uiscale"])
+	ui_layer.scale = Vector2(ui_scale, ui_scale)
+	var v := px / ui_scale
+	cam.keep_aspect = Camera3D.KEEP_WIDTH if v.x < v.y else Camera3D.KEEP_HEIGHT
+	var barp: Control = ui_bar.get_parent()
+	var sep := 4.0
+	var rows := 1
+	var x := 0.0
+	var row_h := 0.0
+	for b in ui_bar.get_children():
+		var m: Vector2 = (b as Control).get_combined_minimum_size()
+		row_h = maxf(row_h, m.y)
+		if x > 0.0 and x + m.x > v.x - 12.0:
+			rows += 1
+			x = 0.0
+		x += m.x + sep
+	var bar_h := rows * (row_h + sep) + 8.0
+	barp.position = Vector2(0, v.y - bar_h)
+	barp.size = Vector2(v.x, bar_h)
+	ui_top.position = Vector2(4, 4)
+	ui_top.size = Vector2(v.x - 8, 0)
+	ui_top.custom_minimum_size.x = v.x - 8
+	var top_h: float = ui_top.get_combined_minimum_size().y
+	if _narrow():
+		var h := (v.y - bar_h - top_h - 12) * 0.5
+		for p in [ui_right, ui_bottom]:
+			p.position = Vector2(0, v.y - bar_h - h)
+			p.size = Vector2(v.x, h)
+		ui_right.visible = panel_mode == "info"
+		ui_bottom.visible = panel_mode == "events"
+		covered_px = (bar_h + (h if panel_mode != "none" else 0.0) - top_h) * ui_scale
+	else:
+		ui_right.position = Vector2(v.x - 410, top_h + 10)
+		ui_right.size = Vector2(405, v.y - bar_h - top_h - 16)
+		ui_bottom.position = Vector2(4, v.y - bar_h - 196)
+		ui_bottom.size = Vector2(v.x - 425, 190)
+		ui_right.visible = panel_mode != "none"
+		ui_bottom.visible = panel_mode != "none"
+		covered_px = 0.0
+	for p in [ui_right, ui_bottom]:
+		var sc: ScrollContainer = p.get_child(0)
+		sc.custom_minimum_size = p.size - Vector2(8, 8)
+		(sc.get_child(0) as Control).custom_minimum_size.x = p.size.x - 24
+	_place_camera()
+
+
+func _set_info(t: String) -> void:
+	ui_info.text = t
+	(ui_info.get_parent() as ScrollContainer).scroll_vertical = 0
+	if ui_layer != null and _narrow() and panel_mode != "info" and t != "":
+		panel_mode = "info"
+		_layout()
+
+
+func _toggle_play() -> void:
+	playing = not playing
+	ui_play.text = "Pause" if playing else "Play"
+
+
+func _toggle_truth() -> void:
+	show_truth = not show_truth
+	ui_truth.text = "Truth: on" if show_truth else "Truth: off"
+	_apply()
+
+
+func _show_gaps() -> void:
+	selected = ""
+	_set_info(_gaps_text())
+
+
+func _cycle_panel() -> void:
+	if _narrow():
+		panel_mode = {"info": "events", "events": "none", "none": "info"}[panel_mode]
+	else:
+		panel_mode = "none" if panel_mode != "none" else "info"
+	_layout()
 
 
 func _gaps_text() -> String:
-	var t := "Click a house, field, road or person to inspect it; click a record for its story card. [G] shows this again.\n\n[b]Not simulated yet, so not drawn as if it were[/b]\n"
+	var t := "Tap or click a house, field, road or person to inspect it, and a record for its story card. Drag to move, pinch or scroll to zoom. Gaps shows this again.\n\n[b]Not simulated yet, so not drawn as if it were[/b]\n"
 	for g in world["meta"].get("missing", []):
 		t += "- [b]%s[/b]: %s [color=#888](%s)[/color]\n" % [g["what"], g["now"], g["owner"]]
 	t += "\n[b]Drawn by the renderer, not the simulation[/b]\n"
@@ -1016,40 +1188,81 @@ func _on_record(m) -> void:
 		select(id)
 
 
+func _pan(rel: Vector2) -> void:
+	var k := cam.size / (get_viewport().get_visible_rect().size.x if cam.keep_aspect == Camera3D.KEEP_WIDTH else get_viewport().get_visible_rect().size.y)
+	var right := cam.global_transform.basis.x
+	var fwd := Vector3(-cam.global_transform.basis.z.x, 0, -cam.global_transform.basis.z.z).normalized()
+	cam_target += (-right * rel.x + fwd * rel.y * 1.4) * k
+	_place_camera()
+
+
+func _zoom(f: float) -> void:
+	cam_size = clampf(cam_size * f, 25.0, 7000.0)
+	_place_camera()
+
+
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed:
 		match ev.keycode:
-			KEY_SPACE: playing = not playing
+			KEY_SPACE: _toggle_play()
 			KEY_RIGHT: _step(1)
 			KEY_LEFT: _step(-1)
 			KEY_UP: _step_month(1)
 			KEY_DOWN: _step_month(-1)
-			KEY_T:
-				show_truth = not show_truth
-				_apply()
+			KEY_T: _toggle_truth()
 			KEY_0: focus("region")
-			KEY_G:
-				selected = ""
-				ui_info.text = _gaps_text()
+			KEY_G: _show_gaps()
 			KEY_1: focus("ashby")
 			KEY_2: focus("brook")
 			KEY_3: focus("hamlet")
 			KEY_4: focus("cheaping")
-	elif ev is InputEventMouseButton and ev.pressed:
-		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
-			cam_size = max(40.0, cam_size * 0.85)
-			_place_camera()
-		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			cam_size = min(7000.0, cam_size / 0.85)
-			_place_camera()
+	elif ev is InputEventScreenTouch:
+		if ev.pressed:
+			touches[ev.index] = ev.position
+		else:
+			touches.erase(ev.index)
+		if touches.size() > 1:
+			dragged = true             # a pinch is never a tap
+	elif ev is InputEventScreenDrag:
+		if touches.size() >= 2 and touches.has(ev.index):
+			var ids := touches.keys()
+			var a: Vector2 = touches[ids[0]]
+			var b: Vector2 = touches[ids[1]]
+			var d0 := a.distance_to(b)
+			var m0 := (a + b) / 2.0
+			touches[ev.index] = ev.position
+			a = touches[ids[0]]
+			b = touches[ids[1]]
+			if d0 > 1.0 and a.distance_to(b) > 1.0:
+				_zoom(d0 / a.distance_to(b))
+			_pan((a + b) / 2.0 - m0)
+		elif touches.has(ev.index):
+			touches[ev.index] = ev.position
+	elif ev is InputEventMagnifyGesture:
+		_zoom(1.0 / ev.factor)
+	elif ev is InputEventPanGesture:
+		_pan(-ev.delta * 8.0)
+	elif ev is InputEventMouseButton:
+		if ev.pressed and ev.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom(0.85)
+		elif ev.pressed and ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom(1.0 / 0.85)
 		elif ev.button_index == MOUSE_BUTTON_LEFT:
-			_pick(ev.position)
-	elif ev is InputEventMouseMotion and (ev.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE)):
-		var k := cam.size / get_viewport().get_visible_rect().size.y
-		var right := cam.global_transform.basis.x
-		var fwd := Vector3(-cam.global_transform.basis.z.x, 0, -cam.global_transform.basis.z.z).normalized()
-		cam_target += (-right * ev.relative.x + fwd * ev.relative.y * 1.4) * k
-		_place_camera()
+			if ev.pressed:
+				press_at = ev.position
+				dragged = touches.size() > 1
+			else:
+				if not dragged and press_at != Vector2.INF and ev.position.distance_to(press_at) < 14.0 * ui_scale:
+					_pick(ev.position)
+				press_at = Vector2.INF
+				dragged = false
+	elif ev is InputEventMouseMotion:
+		if ev.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE):
+			_pan(ev.relative)
+		elif ev.button_mask & MOUSE_BUTTON_MASK_LEFT and press_at != Vector2.INF and touches.size() < 2:
+			if dragged or ev.position.distance_to(press_at) >= 14.0 * ui_scale:
+				dragged = true
+				_pan(ev.relative)
 
 
 func _process(delta: float) -> void:

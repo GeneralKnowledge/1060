@@ -2201,6 +2201,7 @@ def ladder(runs, pack):
 # ---------------------------------------------------------------- judging
 
 def judge(runs, pack, probes, static, code=None, capcheck=None, links=None):
+    link_results = links
     code = code or code_reads()
     agg = lambda key: sum((Counter(r[key]) for r in runs), Counter())
     py = sum(r["person_years"] for r in runs) or 1
@@ -2860,9 +2861,9 @@ def judge(runs, pack, probes, static, code=None, capcheck=None, links=None):
     lived = {r["feature"][5:]: r["status"] == "PASS" for r in rows if r["kind"] == "life"}
     tiers = Counter()
     ver = versions()
-    lk_same = bool(links) and all(links.get("versions", {}).get(k) == ver.get(k) for k in ("sim_sha", "pack_sha"))
+    lk_same = bool(link_results) and all(link_results.get("versions", {}).get(k) == ver.get(k) for k in ("sim_sha", "pack_sha"))
     crit = defaultdict(list)
-    for lid, l in ((links or {}).get("links") or {}).items():
+    for lid, l in ((link_results or {}).get("links") or {}).items():
         for sc_id in l.get("scenarios", []):
             crit[sc_id].append((lid, l))
     for sc in load_capabilities(part="scenario"):
@@ -2889,7 +2890,7 @@ def judge(runs, pack, probes, static, code=None, capcheck=None, links=None):
             why.append("not reliable: " + ", ".join(unrel))
         if not cl:
             why.append("no critical causal links defined (links.toml)")
-        elif not links:
+        elif not link_results:
             why.append(f"{len(cl)} critical links, not tested (run linkcheck, pass --links)")
         elif not lk_same:
             why.append(f"{len(cl)} critical links tested on another build (historical, not counted)")
@@ -2907,7 +2908,7 @@ def judge(runs, pack, probes, static, code=None, capcheck=None, links=None):
             "basic = the old scenario pass; reliable = every need also in its frequency band, in enough runs, no run "
             "holding most records; integrated = also emergence for every need, every critical causal link shown by "
             "linkcheck on this build" + (f", and the one-life path {life} lived" if life else ""))
-    for lid, l in ((links or {}).get("links") or {}).items():
+    for lid, l in ((link_results or {}).get("links") or {}).items():
         row(f"link:{lid}", "link", "link", "INFO", f"{l['verdict']}: {l['measure']}" + ("" if lk_same else
             " (tested on another build: historical)"), l["name"] + "; critical to " + ", ".join(l.get("scenarios", [])))
     if tiers:

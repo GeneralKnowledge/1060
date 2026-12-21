@@ -1,0 +1,9 @@
+date_utc: 2026-12-21T22:59:32Z
+lab_commit: 43a5e578c5ec8c003eebbc75b3ed2e32d8f0a1e5
+model: /home/red/1060/models/Ternary-Bonsai-2-9B-Q2_0.gguf sha256 1f884aa56aacd2bbbb2e4b7abaead2b1102b74a9c75a23fc33dab916813a384d
+server: serve.py --agents 8 --agent-ctx 4096
+name, driver_version, memory.total [MiB], power.limit [W]
+NVIDIA GeForce GTX 1060 with Max-Q Design, 550.163.01, 6144 MiB, [N/A]
+               total        used        free      shared  buff/cache   available
+Mem:            7782        2029         412           0        5652        5753
+Swap:          20479         677       19802

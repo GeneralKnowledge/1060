@@ -129,8 +129,8 @@ def _learn(v, tech, s, u):
             continue
         t["proficiency"] = round(min(cap, before + gain), 3)
         if before < lv <= t["proficiency"]:
-            rec = v.add_record(Record("", u, "life", "work", f"{p.name} has learned {s.get('word', tech)} well enough "
-                                      f"to work {s.get('place_word', 'the ' + s['place'])} alone.", p.id,
+            rec = v.add_record(Record("", u, "life", "work", f"{p.name} grows skilled at {s.get('word', tech)} with practice, "
+                                      f"enough to work {s.get('place_word', 'the ' + s['place'])} alone.", p.id,
                                       master.id if master else None, [t["record"]],
                                       involved=[p.id] + ([master.id] if master else [])))
             rec.technique = tech
@@ -162,7 +162,10 @@ def _take_up(v, tech, s, u):
         p.occupation = job
         p.flags[f"took_up:{tech}"] = u
         t = p.techniques[tech]
-        rec = v.add_record(Record("", u, "life", "work", f"{p.name} takes up the work of {s.get('place_word', s['place'])}.",
+        before = [q for q in v.people.values() if q.occupation == job and q.id != p.id and not q.present(u)]
+        what = (f"{p.name} sets up as the {job}; the {s['place']} passes to {p.name}." if before
+                else f"{p.name} sets up as the {job}, taking up the work of {s.get('place_word', s['place'])}.")
+        rec = v.add_record(Record("", u, "life", "work", what,
                                   p.id, None, [t["record"]] if t["record"] != "start" else ["start"], involved=[p.id]))
         rec.technique = tech
         if t["record"] != "start":
@@ -224,7 +227,7 @@ def _newcomer(v, tech, s, u):
     idle = v.state.setdefault(f"idle_since:{tech}", u)
     if v.roll("newcomer", tech, u) >= s.get("newcomer_chance", 0.15):
         return
-    rec = v.add_record(Record("", u, "local", "work", f"With no one to work {s.get('place_word', s['place'])}, "
+    rec = v.add_record(Record("", u, "local", "work", f"With no one to work {s.get('place_word', s['place'])}, the {s['place']} stands empty, and "
                               f"{s.get('newcomer_text', 'a craftsman from elsewhere hears of it')}.",
                               cause=[v.state.get(f"lost:{tech}", "start")]))
     n0 = len(v.people)
@@ -345,7 +348,8 @@ def practise(v, p, tech: str, here_ids: list, u: int):
     lv = s.get("level", 0.5)
     if before < lv <= t["proficiency"] and (not t.get("record") or t["record"] == "start"):
         teacher = v.people.get(t.get("learned_from") or "")
-        rec = v.add_record(Record("", u, "life", "work", f"{p.name} can now {s.get('can', 'do the work')} without help"
+        rec = v.add_record(Record("", u, "life", "work", f"{p.name} grows skilled at {s.get('word', tech)} with practice and can now "
+                                  f"{s.get('can', 'do the work')} without help"
                                   + (f", having learned beside {teacher.name}." if teacher else ", learned by doing it."),
                                   p.id, teacher.id if teacher else None, ["start"],
                                   involved=[p.id] + ([teacher.id] if teacher else [])))

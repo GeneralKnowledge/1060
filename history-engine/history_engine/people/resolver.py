@@ -206,6 +206,8 @@ def effect(v, e: str, c, rec):
             h["cause"]["food"] = h["cause"]["animals"] = rec.id
     elif verb == "manor_loan" and R(args[0]):              # manor_loan <who>: grain from the lord's barn, by custom
         manor_loan(v, R(args[0]), c.u, rec)
+    elif verb == "buy_land" and R(args[0]):
+        buy_land(v, R(args[0]), c.u, rec)
     elif verb == "buy_ox" and R(args[0]):
         if not v.buy_ox(R(args[0]).household, rec.id):
             rec.text += " (but cannot raise the price.)"
@@ -256,6 +258,8 @@ def effect(v, e: str, c, rec):
         if p.health < 0.75:
             v.cons.open("wounded", p.id, rec.id, rec.text[:80])
         rec.involved.append(p.id) if p.id not in rec.involved else None
+    elif verb == "watch" and R(args[0]) and R(args[1]):    # watch <watcher> <suspect>: keeping an eye on them
+        watch(v, R(args[0]), R(args[1]), c.u, rec)
     elif verb == "traces" and R(args[0]) and R(args[1]):  # traces <thief> <victim>: who the victim's people saw about
         traces(v, R(args[0]), R(args[1]), c.u, rec)
     elif verb == "moot" and R(args[0]) and R(args[1]):    # moot <accuser> <accused> <what>: the hundred court
@@ -267,6 +271,38 @@ def effect(v, e: str, c, rec):
         take_holding(v, R(args[0]), c.u, rec)
     else:
         raise ValueError(f"unknown effect {e!r}")
+
+
+def buy_land(v, p, u: int, rec):
+    """A prosperous household buys acres from the lord's demesne with grain (as much as the price allows and the
+    demesne can spare). It is counted among the better sort: standing rises, and the flag `risen` is read by
+    those who must choose whom to trust with a holding or a loan."""
+    cfg = v.pack["rise"]
+    hid, lh = p.household, v.state.get("lord_house")
+    price = cfg["price_kg_acre"]
+    spare = max(0.0, v.houses[hid].food() - 12 * (mind.hh_need(v, hid) or 1)) * v.pm
+    acres = min(cfg["acres"], int(spare // price), int(v.settlement.demesne_acres - 1))
+    if acres < 1 or lh is None:
+        rec.text += " (but the lord has no land to sell, or the barn too little to pay.)"
+        return
+    got = v.let_land(hid, acres, rec.id)
+    v.act({"kind": "transfer", "from": hid, "to": lh, "amount": round(got * price, 1), "note": "price of land"}, rec.id)
+    v.cons.person(p, "standing", cfg["standing"], rec.id)
+    p.flags["risen"], p.flags["risen#rec"] = u, rec.id
+    rec.text += f" ({got:g} acres.)"
+
+
+def watch(v, a, t, u: int, rec):
+    """Watching a suspect can turn up something: if the suspect really did take from a's household (the truth,
+    used only to resolve what can be seen), a may catch them near the store or with the goods. A watcher who
+    suspects the wrong person sees nothing. What is seen is a memory that later choices can rest on."""
+    cfg = v.pack.get("court", {})
+    did = (t.secrets.get("theft") or {}).get("with")
+    if did and did in {m.id for m in v.members(a.household)} | {a.id} and \
+            v.roll("watch", a.id, t.id, u) < cfg.get("watch_catch", 0.35) * (1.2 - t.persona.get("intrigue", 0.5)):
+        v.cons.memory(a, "saw_near_store", t.id, rec.id, 0.8, f"{a.name} catches {t.name} with what was taken")
+        rec.text += f" Before long {a.name} sees {t.name} with what went missing."
+        rec.outcome = "seen"
 
 
 def manor_loan(v, p, u: int, rec):
@@ -333,7 +369,7 @@ def take_holding(v, p, u: int, rec):
     p.flags["took_holding#rec"] = rec.id
     if p.occupation == "cottar":
         p.occupation = "ceorl"
-    rec.text += f" ({got:g} acres.)"
+    rec.text += f" ({got:g} acres.) The croft passes to {p.name}."
 
 
 def leave(v, p, where: str, u: int, rec):
@@ -428,7 +464,9 @@ def moot(v, a, t, what: str, u: int, rec):
             if m.id in (a.id, t.id) or not m.present(u) or m.age(u) < 16:
                 continue
             bond = v.rel(m.id, for_p.id)["affection"] + 0.5 * v.kin(m, for_p) + \
-                0.5 * bool(mind.strongest(m, "friendship", for_p.id))
+                0.5 * bool(mind.strongest(m, "friendship", for_p.id)) + \
+                k.get("accepted_bond", 0.2) * bool(for_p.flags.get("accepted") or for_p.flags.get("risen")) - \
+                k.get("stranger_bond", 0.2) * bool(for_p.flags.get("arrived") and not for_p.flags.get("accepted"))
             doubt = mind.reputation(v.pack, m, for_p.id, "thief")[0] if for_p is t else 0.0
             if bond - doubt - 0.5 * max(0.0, v.rel(m.id, against.id)["affection"]) >= k.get("oath_bond", 0.5):
                 out.append(m)
@@ -772,7 +810,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "buy_ox", "manor_loan", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "take_holding", "tell_spouse", "help_fields", "apprentice", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
+         "transfer", "lend", "sell_animal", "buy_ox", "buy_land", "manor_loan", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "watch", "take_holding", "tell_spouse", "help_fields", "apprentice", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
 
 
 PROVENANCE_KINDS = ("evidence", "model", "invented")

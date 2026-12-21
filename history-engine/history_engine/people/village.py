@@ -1239,7 +1239,7 @@ class Village:
         if not heirs:
             if land >= 1:
                 r = self.add_record(Record("", u, "economy", "family", f"No one is left to hold {p.name}'s land; "
-                                           f"{land:g} acres go back to the lord.", p.id, None, [rid], involved=[p.id]))
+                                           f"{land:g} acres go back to the lord, and the croft stands empty.", p.id, None, [rid], involved=[p.id]))
                 self.vacate(land, r.id)
                 self.cons.act({"kind": "seize_land", "household": old, "acres": land, "note": "escheat"}, r.id)
             return

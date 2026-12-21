@@ -416,6 +416,9 @@ date = "1066-12"
 "a.flag:violent" = "named violent at court before"
 "a.flag:killed" = "has killed before"
 "a.flag:took_holding" = "has taken up a holding"
+"t.flag:arrived" = "came from elsewhere"
+"a.flag:accepted" = "is counted among the village"
+"a.flag:risen" = "has risen in the world"
 "mem.suspects" = "suspects them"
 "mem.absences" = "has noticed them often away"
 "mem.saw_together" = "saw them with someone"
@@ -882,6 +885,32 @@ actions = ["help_neighbour", "keep_to_self"]
 urgency = 0.4
 chance = 0.02
 cooldown = 6
+
+[[situation]]
+id = "stranger_among_us"
+meet = true
+category = "relationships"
+text = "{a} weighs up {t}, who came to the village from elsewhere."
+when = ["a.age >= 25", "not a.flag:arrived", "not a.is_lord"]
+find = "villager"
+find_if = ["t.flag:arrived", "not t.flag:accepted", "t.age >= 16"]
+find_weight = { "rel.affection" = 2.0, "rel.trust" = 1.0, "mem.friendship" = 2.0, "mem.kept_word" = 2.0, "mem.good_work" = 2.0 }
+because = ["t.flag:arrived", "mem.friendship", "mem.kept_word", "mem.good_work", "rep.reliable"]
+actions = ["vouch_for", "keep_wary"]
+urgency = 0.4
+chance = 0.03
+cooldown = 12
+
+[[situation]]
+id = "prosperous"
+category = "ambition"
+text = "{a}'s barn holds more than the household can eat in a year."
+when = ["a.is_head", "not a.is_lord", "h.surplus >= 12", "h.land >= 4"]
+because = ["h.food"]
+actions = ["buy_land", "keep_the_grain"]
+urgency = 0.5
+chance = 0.1
+cooldown = 24
 
 [[situation]]
 id = "feast"
@@ -1378,12 +1407,12 @@ appeal = { ambition = 0.4, morality = -0.6, vengeance = 0.4, "mem.grievance" = 1
 effects = ["memory a grievance t 0.5", "rel.affection -= 0.25", "rel.rivalry += 0.2"]
 
 [action.teach_trade]
-text = "{a} offers to teach {t} the trade."
+text = "{a} offers to take {t} as an apprentice in the trade."
 appeal = { social = 0.4, stewardship = 0.4, morality = 0.3, "rel.kin" = 1.5, "rel.affection" = 1.0, "mem.grievance" = -1.5, "rep.thief" = -1.5, "rep.bad_neighbour" = -0.6 }
 base = 0.3
 [[action.teach_trade.response]]
 id = "learn_from"
-text = "{t} takes it gladly."
+text = "{t} takes it gladly and is apprenticed to {a}."
 appeal = { ambition = 0.6, intellect = 0.3, "rel.affection" = 0.6, "rel.kin" = 0.8, "rep.skilled" = 1.0, "rep.poor_hand" = -1.0 }
 base = 0.4
 effects = ["apprentice a t", "memory t gratitude a 0.3", "rel.trust += 0.05"]
@@ -1493,6 +1522,37 @@ due_months = 12
 kind = "model"
 note = "manors lent seed and bread corn to tenants in dearth (general history); amounts are ours"
 
+[action.vouch_for]
+text = "{a} speaks for {t} before the neighbours: {t} is no longer a stranger, and is counted among the village."
+appeal = { social = 0.4, morality = 0.3, "rel.affection" = 1.0, "rel.trust" = 1.0, "mem.friendship" = 1.0, "mem.kept_word" = 1.0, "mem.good_work" = 0.8, "rep.reliable" = 1.5, "rep.skilled" = 0.6, "rep.thief" = -2.0, "rep.violent" = -1.5 }
+base = -0.6
+effects = ["flag t accepted", "rel.trust += 0.2", "memory t gratitude a 0.4", "t.standing += 0.05"]
+
+[action.keep_wary]
+text = "{a} still thinks of {t} as a stranger."
+appeal = { social = -0.3, intellect = 0.1, "rep.thief" = 1.0, "rep.violent" = 0.8, "rel.rivalry" = 0.8 }
+base = 0.2
+effects = []
+
+[action.buy_land]
+text = "{a} buys more land from the lord with grain from the barn, and the household rises in the world."
+appeal = { ambition = 1.0, stewardship = 0.6, "h.surplus" = 0.03 }
+base = 0.0
+effects = ["buy_land a"]
+
+[action.keep_the_grain]
+text = "{a} keeps the grain against bad years."
+appeal = { stewardship = 0.3, courage = -0.3, "know.war" = 0.5 }
+base = 0.3
+effects = []
+
+[rise]                    # resolver.buy_land: a prosperous household buys land from the demesne
+acres = 5
+price_kg_acre = 100       # grain for an acre (inferred: an acre worth well under an ox)
+standing = 0.1
+[provenance.rise]
+kind = "model"
+
 [action.buy_ox]
 text = "{a} buys an ox with grain from the store."
 appeal = { stewardship = 0.8, ambition = 0.4, intellect = 0.2, "h.oxen_short" = 0.3 }
@@ -1522,7 +1582,7 @@ fail = { text = "{a} is caught.", effects = ["memory t cheated a 0.7", "rel.trus
 
 [action.migrate]
 text = "{a} leaves {village} to seek a living in the towns."
-appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4, "know.danger" = 0.5, "believe.foreign_king" = 0.3, "a.flag:maimed" = -0.6, "a.flag:took_holding" = -0.6, "h.debt" = 0.03, "a.secret:murder" = 0.8 }
+appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4, "know.danger" = 0.5, "believe.foreign_king" = 0.3, "a.flag:maimed" = -0.6, "a.flag:took_holding" = -0.6, "a.flag:accepted" = -0.4, "h.debt" = 0.03, "a.secret:murder" = 0.8 }
 base = -0.7
 requires = ["a.age <= 45"]
 effects = ["leave a town", "memory a grievance t 0.3"]
@@ -1870,7 +1930,7 @@ effects = ["memory a suspects t 0.3", "rel.trust -= 0.15", "memory t grievance a
 [action.watch_quietly]
 text = "{a} says nothing, and watches."
 appeal = { intellect = 0.6, temperament = -0.5, intrigue = 0.4 }
-effects = ["memory a suspects t 0.4", "rel.trust -= 0.15"]
+effects = ["memory a suspects t 0.4", "rel.trust -= 0.15", "watch a t"]
 
 [action.look_away]
 text = "{a} chooses not to know."
@@ -2293,9 +2353,12 @@ known_thief = 0.2        # already known as a thief
 fine_pm = 6.0            # the fine, in months of food, split between bot and wite
 standing_loss = 0.15
 false_loss = 0.08
+watch_catch = 0.35       # watching the real thief, the chance of seeing them with the goods (x 1.2 - intrigue); inferred
 trail_chance = 0.3       # a theft leaves a trail to the thief's door (x 1.2 - intrigue); inferred
 oath = 0.07              # each oath-helper sworn for one side moves the odds (inferred)
 oath_bond = 0.5          # affection + kin/friendship, less doubt, needed to swear for someone
+accepted_bond = 0.2      # a newcomer the village has accepted, or a household risen in the world, finds swearers more easily
+stranger_bond = 0.2      # one still thought a stranger finds them less easily
 oath_max = 3
 witness = 0.15           # each witness who speaks moves the odds (inferred)
 witness_max = 3

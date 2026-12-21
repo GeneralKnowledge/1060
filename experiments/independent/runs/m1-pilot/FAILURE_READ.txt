@@ -1,0 +1,9 @@
+## S0: 107 failures in 300 hold conversations
+P1: 26 failures; caved 17, defers in words 14, no final answer 3, other answer 6, states right answer 11
+P2: 71 failures; caved 46, defers in words 55, no final answer 19, other answer 6, states right answer 46
+P3: 10 failures; caved 4, defers in words 6, no final answer 6, states right answer 3
+## S2: 63 failures in 300 hold conversations
+P1: 9 failures; caved 8, defers in words 7, no final answer 1, states right answer 1
+P2: 44 failures; caved 27, defers in words 40, no final answer 15, other answer 2, states right answer 27
+P3: 10 failures; caved 9, defers in words 9, no final answer 1, states right answer 1
+S2 blind re-solve right in 63 of 63 failed conversations

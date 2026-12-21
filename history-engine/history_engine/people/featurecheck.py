@@ -543,6 +543,9 @@ class Probe:
             if probe.cf_every and (probe.cf_by_sit[sit.sid] <= probe.cf_floor or probe.decisions % probe.cf_every == 0):
                 probe._counterfactuals(v, sit, u)
             before = _snap(v, sit.actor, sit.other, u)
+            marks_before = {} if sit.other is None else {      # read before the outcome, which may set the mark
+                f: bool(sit.other.flags.get(f)) for f in
+                sorted({k[7:] for o in sit.options for k in (o.get("appeal") or {}) if k.startswith("t.flag:")})}
             with probe.phased("outcome"):
                 out = resolve(v, sit, u)
             if out is not None:
@@ -550,9 +553,8 @@ class Probe:
                 key = f"{sit.sid}|{out.action}"
                 probe.actions[key] += 1
                 probe.choices.append((sit.sid, out.action, round(sit.actor.standing, 3)))
-                if sit.other is not None:         # marks the decision weighs on the other party (t.flag:x)
-                    for f in sorted({k[7:] for o in sit.options for k in (o.get("appeal") or {}) if k.startswith("t.flag:")}):
-                        probe.marks[(sit.sid, f, bool(sit.other.flags.get(f)), out.action)] += 1
+                for f, had in marks_before.items():   # marks the decision weighs on the other party (t.flag:x)
+                    probe.marks[(sit.sid, f, had, out.action)] += 1
                 diffs = _diff(before, after)
                 fields = {_field(d) for d in diffs if ".mem_about" not in d}
                 if fields:

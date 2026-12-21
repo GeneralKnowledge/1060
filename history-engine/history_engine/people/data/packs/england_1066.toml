@@ -1620,7 +1620,7 @@ effects = []
 acres = 5
 price_kg_acre = 100       # grain for an acre (inferred: an acre worth well under an ox)
 standing = 0.1
-seen = 0.6                # every other head of household sees the land change hands (saw_plenty)
+seen = 0.3                # every other head of household sees the land change hands (saw_plenty), if not already thought well off
 [provenance.rise]
 kind = "model"
 
@@ -2361,7 +2361,7 @@ past_for = ["tenant", "settler", "miller"]   # incomers who come from another pl
 past_chance = 0.15        # some come with a charge behind them there
 past_kinds = ["thief", "cheat", "poacher"]
 past_true = 0.6           # how often the charge was true (the truth only: no choice reads it)
-know_chance = 0.5         # two from the same place know each other
+know_chance = 0.3         # two from the same place know each other
 past_weight = 0.8         # the knower's own view of what was said there
 told_weight = 0.6         # what the neighbours they tell take from it (times hearsay: enough to be wary)
 tells = 3                 # heads of household they say it to

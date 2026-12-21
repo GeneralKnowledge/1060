@@ -325,8 +325,10 @@ def buy_land(v, p, u: int, rec):
     # own memory, read through rep.well_off when they look for a lender, envy a barn, or think of a match)
     for hid2 in sorted(v.houses):
         h = v.head_of(hid2)
-        if h is not None and hid2 != hid and h.present(u) and not h.away:
-            v.cons.memory(h, "saw_plenty", p.id, rec.id, cfg.get("seen", 0.6), f"{p.name} bought land of the lord")
+        # an everyday impression (mind.LIGHT): one that already thinks them well off needs no new memory
+        if h is not None and hid2 != hid and h.present(u) and not h.away and \
+                mind.reputation(v.pack, h, p.id, "well_off")[0] < cfg.get("seen", 0.3):
+            v.cons.memory(h, "saw_plenty", p.id, rec.id, cfg.get("seen", 0.3), f"{p.name} bought land of the lord")
 
 
 def watch(v, a, t, u: int, rec):

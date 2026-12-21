@@ -46,7 +46,7 @@ void fragment() {
 		float inside = smoothstep(0.3, 0.65, wood + (c0 - 0.5) * 0.7 + (n2 - 0.5) * 0.3);
 		col = mix(col, crown, inside);
 	}
-	col *= 0.78 + 0.40 * sh;
+	col *= 0.9 + 0.2 * sh;   // the mesh now carries real relief; this only deepens valleys a little
 	// paper edge: an uneven border that fades the map into the page
 	vec2 d = min(uv, 1.0 - uv) * map_size;
 	float e = min(d.x, d.y) + (n2 - 0.5) * 140.0 + (n1 - 0.5) * 40.0;

@@ -5,6 +5,8 @@ extends Node3D
 
 const GROUND_COL := {"g": Color(0.34, 0.42, 0.20), "f": Color(0.25, 0.32, 0.15), "a": Color(0.40, 0.37, 0.22),
 	"w": Color(0.27, 0.37, 0.38), "s": Color(0.42, 0.41, 0.26), "m": Color(0.45, 0.40, 0.29)}
+const RELIEF := 45.0   # metres from the lowest to the highest generated ground (renderer's reading of height_u8)
+const CAM_FOV := 30.0
 const FIG_SCALE := 2.2   # people are drawn this many times life size (renderer-only, listed in Gaps)
 const TREE_FAR := 1400.0   # camera size (m) above which single trees give way to canopy
 const PAPER := Color(0.88, 0.83, 0.70)
@@ -25,6 +27,10 @@ var W := 6000.0
 var H := 4500.0
 var objs := {}            # id -> object dict
 var nodes := {}           # id -> Node3D (buildings)
+var hgt := PackedFloat32Array()   # ground height per terrain cell (m)
+var hnx := 0
+var hny := 0
+var hcell := 25.0
 var house_of := {}   # household id -> house object id
 var puff_tex: Texture2D
 var detail_tex: Texture2D
@@ -49,6 +55,8 @@ var kit: Node3D
 var cam: Camera3D
 var cam_target := Vector3.ZERO
 var cam_size := 5200.0
+var cam_yaw := PI / 4.0
+var env_res: Environment
 var playing := false
 var play_acc := 0.0
 var show_truth := false
@@ -86,7 +94,28 @@ var args := {}
 
 
 func P(x: float, y: float, h := 0.0) -> Vector3:
-	return Vector3(x - W / 2.0, h, -(y - H / 2.0))
+	## World position of layout point (x, y), standing h metres above the ground.
+	return Vector3(x - W / 2.0, ground_h(x, y) + h, -(y - H / 2.0))
+
+
+func ground_h(x: float, y: float) -> float:
+	## Ground height (m) at layout point (x, y): world-generated height, bilinear between cells, held flat past the edge.
+	if hgt.is_empty():
+		return 0.0
+	var fx := clampf(x / hcell - 0.5, 0.0, float(hnx - 1))
+	var fy := clampf(y / hcell - 0.5, 0.0, float(hny - 1))
+	var i := mini(int(fx), hnx - 2)
+	var j := mini(int(fy), hny - 2)
+	var tx := fx - i
+	var ty := fy - j
+	var a := lerpf(hgt[j * hnx + i], hgt[j * hnx + i + 1], tx)
+	var b := lerpf(hgt[(j + 1) * hnx + i], hgt[(j + 1) * hnx + i + 1], tx)
+	return lerpf(a, b, ty)
+
+
+func ground_at(v: Vector3) -> float:
+	## Ground height under a world position.
+	return ground_h(v.x + W / 2.0, -v.z + H / 2.0)
 
 
 func _ready() -> void:
@@ -185,11 +214,63 @@ func _light() -> void:
 	e.ambient_light_energy = 0.35
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_exposure = 1.05
+	e.fog_enabled = true                       # haze toward the horizon (renderer-only)
+	e.fog_light_color = Color(0.84, 0.83, 0.78)
+	e.fog_density = 0.00001
+	env_res = e
 	e.adjustment_enabled = true
 	e.adjustment_saturation = 0.85
 	e.adjustment_contrast = 1.04
 	env.environment = e
 	add_child(env)
+
+
+func _ground_mesh() -> ArrayMesh:
+	## The ground as a height-field mesh: fine over the map, coarser in the margin the paper edge fades into.
+	var xs := PackedFloat32Array()
+	var ys := PackedFloat32Array()
+	for axis in 2:
+		var size := W if axis == 0 else H
+		var arr := PackedFloat32Array()
+		var n := hnx if axis == 0 else hny
+		var v := -size * 0.35
+		while v < -hcell:
+			arr.append(v)
+			v += 120.0
+		for k in n:      # one vertex per terrain cell centre, so the mesh matches ground_h()
+			arr.append((k + 0.5) * hcell)
+		v = n * hcell + hcell
+		while v < size * 1.35:
+			arr.append(v)
+			v += 120.0
+		arr.append(size * 1.35)
+		if axis == 0:
+			xs = arr
+		else:
+			ys = arr
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var idx := PackedInt32Array()
+	var cx := xs.size()
+	for y in ys:
+		for x in xs:
+			var e := 2.0
+			var nx := Vector3(ground_h(x - e, y) - ground_h(x + e, y), 2.0 * e, 0.0)
+			var ny := Vector3(0.0, 2.0 * e, -(ground_h(x, y - e) - ground_h(x, y + e)))
+			verts.append(P(x, y))
+			norms.append((nx + ny).normalized())
+	for j in ys.size() - 1:
+		for i in cx - 1:
+			var a := j * cx + i
+			idx.append_array([a, a + cx, a + 1, a + 1, a + cx, a + cx + 1])
+	var arrs := []
+	arrs.resize(Mesh.ARRAY_MAX)
+	arrs[Mesh.ARRAY_VERTEX] = verts
+	arrs[Mesh.ARRAY_NORMAL] = norms
+	arrs[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrs)
+	return m
 
 
 func _detail_tex() -> Texture2D:
@@ -235,6 +316,12 @@ func _terrain() -> void:
 				wood.set_pixel(i, j, Color(1, 1, 1) if k == "f" else Color(0, 0, 0))
 				i += 1
 	var hb := Marshalls.base64_to_raw(t["height_u8"])
+	hnx = nx
+	hny = ny
+	hcell = cell
+	hgt.resize(nx * ny)
+	for k in nx * ny:
+		hgt[k] = float(hb[k]) / 255.0 * RELIEF
 	var shade := Image.create(nx, ny, false, Image.FORMAT_L8)
 	var amp := 60.0
 	var ldir := Vector3(-0.55, 0.65, 0.52).normalized()
@@ -249,8 +336,7 @@ func _terrain() -> void:
 			shade.set_pixel(i, j, Color(v, v, v))
 	for im in [img, wood, shade]:
 		im.resize(nx * 4, ny * 4, Image.INTERPOLATE_CUBIC)
-	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(W * 2.2, H * 2.2)
+	var mesh := _ground_mesh()
 	var mat := _shader_mat("res://shaders/terrain.gdshader")
 	mat.set_shader_parameter("ground_tex", ImageTexture.create_from_image(img))
 	mat.set_shader_parameter("wood_tex", ImageTexture.create_from_image(wood))
@@ -270,7 +356,15 @@ func _strip(points: Array, width: float, mat: Material, h: float) -> MeshInstanc
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var pts: Array[Vector3] = []
-	for p in points:
+	for k in points.size():
+		var p: Array = points[k]
+		if k > 0:      # extra points every ~10 m so the ribbon follows the ground between layout points
+			var q: Array = points[k - 1]
+			var d := Vector2(p[0] - q[0], p[1] - q[1]).length()
+			var steps := int(d / 10.0)
+			for s2 in range(1, steps):
+				var t2 := float(s2) / steps
+				pts.append(P(lerpf(q[0], p[0], t2), lerpf(q[1], p[1], t2), h))
 		pts.append(P(p[0], p[1], h))
 	var along := 0.0
 	var prev_l := Vector3.ZERO
@@ -282,10 +376,13 @@ func _strip(points: Array, width: float, mat: Material, h: float) -> MeshInstanc
 			d += (pts[i] - pts[i - 1]).normalized()
 		if i < pts.size() - 1:
 			d += (pts[i + 1] - pts[i]).normalized()
+		d.y = 0.0
 		d = d.normalized()
 		var n := Vector3(-d.z, 0, d.x) * width / 2.0
 		var l := pts[i] - n
 		var r := pts[i] + n
+		l.y = ground_at(l) + h
+		r.y = ground_at(r) + h
 		if i > 0:
 			along += pts[i].distance_to(pts[i - 1]) / width
 			st.set_normal(Vector3.UP)
@@ -334,11 +431,7 @@ func _parcels() -> void:
 		var area := 0.0
 		for i in range(c.size()):
 			area += float(c[i][0]) * float(c[(i + 1) % c.size()][1]) - float(c[(i + 1) % c.size()][0]) * float(c[i][1])
-		var order := [0, 1, 2, 0, 2, 3] if area < 0.0 else [0, 2, 1, 0, 3, 2]
-		var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
-		for idx in order:
-			st.set_uv(uvs[idx])
-			st.add_vertex(P(c[idx][0], c[idx][1], 0.1))
+		_quad_grid(st, c, area < 0.0, 0.35)
 		var mi := MeshInstance3D.new()
 		mi.mesh = st.commit()
 		var tone := float(hash(o["id"]) % 100) / 100.0
@@ -359,6 +452,25 @@ func _parcels() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_tag(mi, o["id"], "crop rows and season colour are renderer-only; the parcel, holder and acres are simulated")
 		add_child(mi)
+
+
+func _quad_grid(st: SurfaceTool, c: Array, ccw: bool, lift: float) -> void:
+	## A four-cornered layout polygon as a grid of small quads that follows the ground (UV 0..1 across it).
+	var a := Vector2(c[0][0], c[0][1])
+	var b := Vector2(c[1][0], c[1][1])
+	var cc := Vector2(c[2][0], c[2][1])
+	var d := Vector2(c[3][0], c[3][1])
+	var nu := clampi(int(a.distance_to(b) / 12.0) + 1, 1, 40)
+	var nv := clampi(int(a.distance_to(d) / 12.0) + 1, 1, 40)
+	var order := [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] if ccw else [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]
+	for i in nu:
+		for j in nv:
+			for o in order:
+				var u := float(i + o[0]) / nu
+				var v := float(j + o[1]) / nv
+				var q := (a.lerp(b, u)).lerp(d.lerp(cc, u), v)
+				st.set_uv(Vector2(u, v))
+				st.add_vertex(P(q.x, q.y, lift))
 
 
 func _market_cross(at: Vector3) -> void:
@@ -496,13 +608,16 @@ func _croft(o: Dictionary) -> void:
 	var b := Basis(Vector3.UP, a)
 	var sd := float(hash(o["id"]) % 997) / 97.0
 	var yard := MeshInstance3D.new()
-	var q := PlaneMesh.new()
-	q.size = Vector2(22, 22)
-	yard.mesh = q
+	var px := float(o["pos"][0])
+	var py := float(o["pos"][1])
+	var yst := SurfaceTool.new()
+	yst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	yst.set_normal(Vector3.UP)
+	_quad_grid(yst, [[px - 11, py + 11], [px + 11, py + 11], [px + 11, py - 11], [px - 11, py - 11]], true, 0.2)
+	yard.mesh = yst.commit()
 	var ym := _shader_mat("res://shaders/yard.gdshader")
 	ym.set_shader_parameter("seed", sd)
 	yard.material_override = ym
-	yard.position = at + Vector3(0, 0.06, 0)
 	yard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_tag(yard, "", "renderer-only: trodden yard round a house")
 	add_child(yard)
@@ -516,10 +631,10 @@ func _croft(o: Dictionary) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_normal(Vector3.UP)
-	var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
-	for idx in [0, 1, 2, 0, 2, 3]:
-		st.set_uv(uvs[idx])
-		st.add_vertex(corners[idx] + Vector3(0, 0.12, 0))
+	var lay := []
+	for w in corners:
+		lay.append([w.x + W / 2.0, -w.z + H / 2.0])
+	_quad_grid(st, lay, true, 0.3)
 	var g := MeshInstance3D.new()
 	g.mesh = st.commit()
 	var gm := _shader_mat("res://shaders/field.gdshader")
@@ -765,20 +880,30 @@ func _smoke(bid: String, on: bool) -> void:
 
 func _camera() -> void:
 	cam = Camera3D.new()
-	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.far = 20000.0
+	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+	cam.fov = CAM_FOV
+	cam.near = 1.0
+	cam.far = 60000.0
 	add_child(cam)
 	_place_camera()
 
 
 func _place_camera() -> void:
-	cam.size = cam_size
+	## A perspective camera that looks down steeply over the region and tilts toward the horizon as it closes in.
+	## cam_size = how many metres of ground fill the screen's height at the target.
 	var vp := get_viewport().get_visible_rect().size
-	var world_h := cam_size * (vp.y / vp.x if cam.keep_aspect == Camera3D.KEEP_WIDTH else 1.0)
-	cam.v_offset = -(covered_px / 2.0) / vp.y * world_h
-	var dir := Vector3(1, 1.25, 1).normalized()
-	cam.position = cam_target + dir * 6000.0
-	cam.look_at(cam_target, Vector3.UP)
+	var t := clampf(log(cam_size / 60.0) / log(5200.0 / 60.0), 0.0, 1.0)
+	var pitch := deg_to_rad(lerpf(26.0, 58.0, t))
+	var span := cam_size * (vp.y / vp.x if cam.keep_aspect == Camera3D.KEEP_WIDTH else 1.0)
+	var dist := cam_size * 0.5 / tan(deg_to_rad(CAM_FOV) * 0.5)   # fov spans the kept axis, which cam_size measures
+	var ground := cam_target
+	ground.y = ground_at(cam_target)
+	var dir := Vector3(sin(cam_yaw) * cos(pitch), sin(pitch), cos(cam_yaw) * cos(pitch))
+	cam.position = ground + dir * dist
+	cam.look_at(ground, Vector3.UP)
+	cam.v_offset = -(covered_px / 2.0) / vp.y * span
+	if env_res:
+		env_res.fog_density = 0.022 / dist
 	# far out, woods are drawn as canopy in the ground shader instead of single trees
 	var far := cam_size > TREE_FAR
 	for mmi in tree_mms:
@@ -1049,7 +1174,7 @@ func _marker(at: Vector3, text: String, col: Color, parent: Node3D, id := "") ->
 	l.text = text
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.fixed_size = true
-	l.pixel_size = 0.0012
+	l.pixel_size = 0.00035   # fixed on screen under the perspective camera
 	l.font_size = 26
 	l.outline_size = 8
 	l.modulate = col
@@ -1415,7 +1540,7 @@ func _pick(screen: Vector2) -> void:
 	var hit := from + dir * (-from.y / dir.y)
 	var x := hit.x + W / 2.0
 	var y := -hit.z + H / 2.0
-	var per_px := cam.size / get_viewport().get_visible_rect().size.y
+	var per_px := cam_size / get_viewport().get_visible_rect().size.y
 	bd = reach * per_px
 	for id in objs:
 		var o: Dictionary = objs[id]
@@ -1677,7 +1802,7 @@ func _on_record(m) -> void:
 
 
 func _pan(rel: Vector2) -> void:
-	var k := cam.size / (get_viewport().get_visible_rect().size.x if cam.keep_aspect == Camera3D.KEEP_WIDTH else get_viewport().get_visible_rect().size.y)
+	var k := cam_size / (get_viewport().get_visible_rect().size.x if cam.keep_aspect == Camera3D.KEEP_WIDTH else get_viewport().get_visible_rect().size.y)
 	var right := cam.global_transform.basis.x
 	var fwd := Vector3(-cam.global_transform.basis.z.x, 0, -cam.global_transform.basis.z.z).normalized()
 	cam_target += (-right * rel.x + fwd * rel.y * 1.4) * k
@@ -1757,6 +1882,12 @@ func _process(delta: float) -> void:
 	if not args.has("shot"):
 		RenderingServer.global_shader_parameter_set("clock", Time.get_ticks_msec() / 1000.0)
 	var pan := Vector3.ZERO
+	var turn := 0.0
+	if Input.is_key_pressed(KEY_Q): turn += 1.0
+	if Input.is_key_pressed(KEY_E): turn -= 1.0
+	if turn != 0.0:
+		cam_yaw += turn * delta * 1.2
+		_place_camera()
 	if Input.is_key_pressed(KEY_A): pan.x -= 1
 	if Input.is_key_pressed(KEY_D): pan.x += 1
 	if Input.is_key_pressed(KEY_W): pan.z -= 1
@@ -1764,7 +1895,7 @@ func _process(delta: float) -> void:
 	if pan != Vector3.ZERO:
 		var r := cam.global_transform.basis.x
 		var f := Vector3(-cam.global_transform.basis.z.x, 0, -cam.global_transform.basis.z.z).normalized()
-		cam_target += (r * pan.x - f * pan.z) * cam.size * delta * 0.6
+		cam_target += (r * pan.x - f * pan.z) * cam_size * delta * 0.6
 		_place_camera()
 	if playing:
 		play_acc += delta

@@ -1,6 +1,6 @@
 // Trodden ground round a lived-in house: a soft, uneven patch of bare earth. Renderer-only.
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, specular_disabled;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_disabled;
 
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
 uniform vec3 col : source_color = vec3(0.50, 0.42, 0.30);

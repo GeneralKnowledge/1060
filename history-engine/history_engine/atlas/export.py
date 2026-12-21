@@ -47,9 +47,11 @@ MISSING = [
 # with the living region (realm step 4) the first three gaps are closed by the simulation; these remain
 # looks the renderer adds everywhere; none of them is simulated
 RENDER_LOOKS = ["trees, crop rows, water ripples, light, season colour",
-                "hedges, trodden yards, kitchen gardens and river banks (the simulation has none of these)",
+                "hedges, trodden yards, kitchen gardens, river banks and the market cross (the simulation has none of these)",
+                "each house's thatch, wall wash and exact size (seeded from its id)",
                 "chimney smoke (shown only for a house the simulation says is lived in; the smoke itself is drawn)",
-                "the faded paper edge of the map"]
+                "the faded paper edge of the map",
+                "people drawn about twice life size so they can be seen beside the houses"]
 MISSING_LIVING = [
     {"what": "positions, routes and hours within a week",
      "now": "the simulation records each person's settlement every week and puts them at the market, on a road or at "

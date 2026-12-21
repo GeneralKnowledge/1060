@@ -5,6 +5,7 @@ extends Node3D
 
 const GROUND_COL := {"g": Color(0.34, 0.42, 0.20), "f": Color(0.25, 0.32, 0.15), "a": Color(0.40, 0.37, 0.22),
 	"w": Color(0.27, 0.37, 0.38), "s": Color(0.42, 0.41, 0.26), "m": Color(0.45, 0.40, 0.29)}
+const FIG_SCALE := 2.2   # people are drawn this many times life size (renderer-only, listed in Gaps)
 const TREE_FAR := 1400.0   # camera size (m) above which single trees give way to canopy
 const PAPER := Color(0.88, 0.83, 0.70)
 const NOTABLE := ["raid", "livestock_stolen", "grain_raided", "robbed_on_road", "raid_repelled", "death", "left",
@@ -24,6 +25,7 @@ var W := 6000.0
 var H := 4500.0
 var objs := {}            # id -> object dict
 var nodes := {}           # id -> Node3D (buildings)
+var house_of := {}   # household id -> house object id
 var puff_tex: Texture2D
 var detail_tex: Texture2D
 var terrain_mat: ShaderMaterial
@@ -105,6 +107,8 @@ func _ready() -> void:
 	u1 = int(world["meta"]["units"][1])
 	for o in world["objects"]:
 		objs[o["id"]] = o
+		if o["kind"] == "house" and o.has("household"):
+			house_of[o["household"]] = o["id"]
 	for p in world["people"]:
 		people[p["id"]] = p
 	for h in world["households"]:
@@ -343,6 +347,7 @@ func _parcels() -> void:
 			mm.set_shader_parameter("col", Color(0.56, 0.47, 0.34))
 			mm.set_shader_parameter("seed", tone * 5.0)
 			mi.material_override = mm
+			_market_cross(P((c[0][0] + c[2][0]) / 2.0, (c[0][1] + c[2][1]) / 2.0))
 		else:
 			var fm := _shader_mat("res://shaders/field.gdshader")
 			var w0 := Vector2(c[0][0], c[0][1]).distance_to(Vector2(c[1][0], c[1][1]))
@@ -354,6 +359,29 @@ func _parcels() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_tag(mi, o["id"], "crop rows and season colour are renderer-only; the parcel, holder and acres are simulated")
 		add_child(mi)
+
+
+func _market_cross(at: Vector3) -> void:
+	## A stepped stone cross at the middle of the market ground, so the place reads as a market from afar.
+	## Renderer-only: the simulation has a market place but no cross, stalls or goods laid out.
+	var root := Node3D.new()
+	root.position = at
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.62, 0.60, 0.55)
+	stone.roughness = 1.0
+	var parts := [[Vector3(5.0, 0.5, 5.0), 0.25], [Vector3(3.6, 0.5, 3.6), 0.75], [Vector3(2.3, 0.5, 2.3), 1.25],
+		[Vector3(0.7, 5.5, 0.7), 4.25], [Vector3(2.4, 0.6, 0.6), 6.2]]
+	for pr in parts:
+		var b := BoxMesh.new()
+		b.size = pr[0]
+		b.material = stone
+		var mi := MeshInstance3D.new()
+		mi.mesh = b
+		mi.position = Vector3(0, pr[1], 0)
+		root.add_child(mi)
+	root.rotation.y = 0.6
+	_tag(root, "", "renderer-only: market cross marking the market place (not simulated)")
+	add_child(root)
 
 
 func _hedge(c: Array) -> void:
@@ -407,11 +435,56 @@ func _buildings() -> void:
 		n.position = P(o["pos"][0], o["pos"][1])
 		n.rotation.y = float(o["angle"])
 		_tag(n, o["id"], "building model chosen by household kind (renderer-only look)")
+		if o["kind"] == "house":
+			_weather(n, int(o.get("seed", hash(o["id"]))))
 		add_child(n)
 		nodes[o["id"]] = n
 		if o["kind"] == "house":
 			_croft(o)
 	_finish_hedges()
+
+
+const THATCH_TINTS := [Color(1.0, 1.0, 1.0), Color(1.08, 1.0, 0.82), Color(0.78, 0.74, 0.66), Color(0.62, 0.60, 0.56)]
+const WALL_TINTS := [Color(1.0, 1.0, 1.0), Color(0.92, 0.86, 0.74), Color(1.05, 0.98, 0.88)]
+var weather_mats := {}
+
+
+func _weather(n: Node3D, sd: int) -> void:
+	## Each house gets its own thatch age, wall wash and a little size difference, chosen from its seed.
+	## Renderer-only: the simulation does not track thatch or plaster.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = sd
+	var ti := rng.randi() % THATCH_TINTS.size()
+	var wi := rng.randi() % WALL_TINTS.size()
+	var k := rng.randf_range(0.92, 1.08)
+	n.scale = Vector3(k, rng.randf_range(0.94, 1.06) * k, k)
+	var stack: Array = [n]
+	while stack.size() > 0:
+		var c: Node = stack.pop_back()
+		stack.append_array(c.get_children())
+		if not c is MeshInstance3D:
+			continue
+		var mi := c as MeshInstance3D
+		for si in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(si) as StandardMaterial3D
+			if m == null:
+				continue
+			var nm := m.resource_name
+			var tint: Color
+			var key := ""
+			if "Thatch" in nm:
+				tint = THATCH_TINTS[ti]
+				key = "%s|t%d" % [nm, ti]
+			elif "Daub" in nm or "Wattle" in nm or "Plaster" in nm:
+				tint = WALL_TINTS[wi]
+				key = "%s|w%d" % [nm, wi]
+			else:
+				continue
+			if not weather_mats.has(key):
+				var d := m.duplicate() as StandardMaterial3D
+				d.albedo_color = m.albedo_color * tint
+				weather_mats[key] = d
+			mi.set_surface_override_material(si, weather_mats[key])
 
 
 func _croft(o: Dictionary) -> void:
@@ -899,17 +972,21 @@ func _set_transparency(n: Node, t: float) -> void:
 
 func _home_pos(pid: String) -> Vector3:
 	var hid: String = st_people.get(pid, {}).get("household", people[pid]["household"])
-	var bid := "bld:" + hid
+	var bid: String = house_of.get(hid, "bld:" + hid)   # living region: sim building ids; older packs: bld:<hid>
 	if objs.has(bid):
 		var o: Dictionary = objs[bid]
 		var a := float(hash(pid) % 628) / 100.0
-		return P(o["pos"][0] + cos(a) * 8.0, o["pos"][1] + sin(a) * 8.0)
+		return P(o["pos"][0] + cos(a) * 10.0, o["pos"][1] + sin(a) * 10.0)
 	return Vector3(INF, 0, 0)
 
 
 func _obj_pos(id: String, pid: String) -> Vector3:
 	var o: Dictionary = objs.get(id, {})
 	var a := float(hash(pid) % 628) / 100.0
+	if o.get("kind", "") == "market_place" and o.has("polygon"):
+		var mc: Array = o["polygon"]
+		var rr := 7.0 + float((hash(pid) / 628) % 90) / 10.0     # spread over the open ground, clear of the cross
+		return P((mc[0][0] + mc[2][0]) / 2.0 + cos(a) * rr, (mc[0][1] + mc[2][1]) / 2.0 + sin(a) * rr)
 	if o.has("pos"):
 		return P(o["pos"][0] + cos(a) * 6.0, o["pos"][1] + sin(a) * 6.0)
 	if o.has("polygon"):
@@ -944,6 +1021,7 @@ func _people() -> void:
 		if n == null:
 			n = Figures.build(pid, people[pid]["sex"], _age(pid), hh_kind.get(hid, ""))
 			n.set_meta("stage", stage)
+			n.rotation.y = float(hash(pid) % 628) / 100.0
 			_tag(n, pid, "clothes renderer-only; position simulated when located, else drawn at home (renderer-derived)")
 			add_child(n)
 			pnodes[pid] = n
@@ -962,7 +1040,7 @@ func _people() -> void:
 			n.position = pos
 			n.rotation.y = float(hash(pid) % 628) / 100.0
 			_set_transparency(n, tr)
-		n.scale = Vector3.ONE * (1.0 if pid != selected else 1.25)
+		n.scale = Vector3.ONE * FIG_SCALE * (1.0 if pid != selected else 1.25)   # drawn larger than life so people can be seen
 
 
 func _marker(at: Vector3, text: String, col: Color, parent: Node3D, id := "") -> void:

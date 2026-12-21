@@ -590,8 +590,8 @@ class Village:
             return p.persona[name]
         if name in p.skills:
             return p.skills[name]
-        if name.startswith("flag:"):
-            return p.flags.get(name[5:], 0)
+        if name.startswith("flag:"):                 # set or not: a flag's value is when (or where) it was set
+            return int(bool(p.flags.get(name[5:])))
         if name.startswith("cond:"):                 # an open condition on this person (wounded, maimed, ...)
             return self.cons.has(name[5:], p.id)
         if name.startswith("secret:"):

@@ -415,6 +415,7 @@ date = "1066-12"
 "t.flag:poacher" = "caught poaching before"
 "a.flag:violent" = "named violent at court before"
 "a.flag:killed" = "has killed before"
+"a.flag:took_holding" = "has taken up a holding"
 "mem.suspects" = "suspects them"
 "mem.absences" = "has noticed them often away"
 "mem.saw_together" = "saw them with someone"
@@ -772,7 +773,7 @@ when = ["a.is_head", "h.food < 1.5"]
 find = "neighbour_head"
 find_if = ["th.surplus >= 2"]
 find_weight = { "rel.affection" = 1.5, "rel.kin" = 1.0, "rel.trust" = 0.5, "mem.friendship" = 2.0, "rep.well_off" = 1.5 }
-because = ["h.food"]
+because = ["h.food", "h.debt"]
 actions = ["ask_help", "borrow", "ask_the_reeve", "sell_animal", "steal", "migrate", "endure"]
 urgency = 3.0
 urgency_from = { "h.food" = -1.0 }
@@ -783,7 +784,7 @@ id = "hunger_alone"
 category = "everyday"
 text = "{a}'s household is running short of food, and nobody nearby has much to spare."
 when = ["a.is_head", "h.food < 1"]
-because = ["h.food"]
+because = ["h.food", "h.debt"]
 actions = ["ask_the_reeve", "sell_animal", "migrate", "endure"]
 urgency = 2.5
 cooldown = 3
@@ -1520,7 +1521,7 @@ fail = { text = "{a} is caught.", effects = ["memory t cheated a 0.7", "rel.trus
 
 [action.migrate]
 text = "{a} leaves {village} to seek a living in the towns."
-appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4, "know.danger" = 0.5, "believe.foreign_king" = 0.3, "a.flag:maimed" = -0.6 }
+appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4, "know.danger" = 0.5, "believe.foreign_king" = 0.3, "a.flag:maimed" = -0.6, "a.flag:took_holding" = -0.6, "h.debt" = 0.03 }
 base = -0.7
 requires = ["a.age <= 45"]
 effects = ["leave a town", "memory a grievance t 0.3"]

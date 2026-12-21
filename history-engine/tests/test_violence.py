@@ -62,6 +62,8 @@ def test_the_court_hears_witnesses_and_the_dead_mans_price_is_paid_or_the_killer
     resolver.moot(v, accuser, a, "murder", v.now, court)
     assert "what they saw" in court.text                     # the witnesses speak
     assert "guilty, convicted with chance 95%" in court.outcome  # the court can still get it wrong
+    # the judgment is its own record, and it depends on the accusation that brought the case
+    assert any(r.cause == [court.id] and "gives judgment" in r.text for r in v.records)
     # found guilty: the dead man's price, or outlawry if it cannot be paid
     crime = v.pack["court"]["crime"]["murder"]
     verdict = _rec(v, "verdict", accuser, a)

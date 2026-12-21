@@ -448,44 +448,50 @@ def moot(v, a, t, what: str, u: int, rec):
         rec.involved += [m.id for m in for_t + for_a if m.id not in rec.involved]
     pr = max(0.02, min(0.95, pr))
     convicted = v.roll("moot", a.id, t.id, u) < pr
-    for m in for_t:                                 # those who stood by him are remembered, by both sides
-        v.cons.memory(t, "gratitude", m.id, rec.id, 0.5, f"{m.name} swore for {t.name} at the court")
-        v.cons.memory(a, "grievance", m.id, rec.id, 0.2, f"{m.name} swore against {a.name}'s word")
-    for m in for_a:
-        v.cons.memory(a, "gratitude", m.id, rec.id, 0.4, f"{m.name} swore for {a.name} at the court")
-        v.cons.memory(t, "grievance", m.id, rec.id, 0.3, f"{m.name} swore against {t.name}")
     rec.outcome = (rec.outcome + "; " if rec.outcome else "") + \
         f"court: {'guilty' if guilty else 'innocent'}, convicted with chance {pr:.0%}: {'yes' if convicted else 'no'}"
+    from .village import Record
+    # the court's judgment is its own record: it depends on the accusation that brought the case
+    verdict = v.add_record(Record("", u, "local", "conflict", f"The hundred court gives judgment on {a.name}'s charge "
+                                  f"of {crime['word']} against {t.name}.", a.id, t.id, [rec.id],
+                                  involved=[a.id, t.id] + [m.id for m in seen + for_t + for_a]))
+    verdict.cause_types[rec.id] = "institutional"
+    for m in for_t:                                 # those who stood by him are remembered, by both sides
+        v.cons.memory(t, "gratitude", m.id, verdict.id, 0.5, f"{m.name} swore for {t.name} at the court")
+        v.cons.memory(a, "grievance", m.id, verdict.id, 0.2, f"{m.name} swore against {a.name}'s word")
+    for m in for_a:
+        v.cons.memory(a, "gratitude", m.id, verdict.id, 0.4, f"{m.name} swore for {a.name} at the court")
+        v.cons.memory(t, "grievance", m.id, verdict.id, 0.3, f"{m.name} swore against {t.name}")
     if convicted and crime.get("wergild_pm"):
-        _wergild(v, a, t, crime, rec, u, k)
+        _wergild(v, a, t, crime, verdict, u, k)
         return
     if convicted:
         fine = round(min(crime.get("fine_pm", k.get("fine_pm", 6.0)), max(0.0, v.houses[t.household].food())) * v.pm, 1)
         if fine > 0:
             v.cons.act({"kind": "transfer", "from": t.household, "to": a.household, "amount": round(fine / 2, 1),
-                        "note": "bot to the one robbed"}, rec.id)
+                        "note": "bot to the one robbed"}, verdict.id)
             lord = v.state.get("lord_house")
             if lord and lord in v.houses and lord != t.household:
                 v.cons.act({"kind": "transfer", "from": t.household, "to": lord, "amount": round(fine / 2, 1),
-                            "note": "wite to the lord"}, rec.id)
-        t.flags[crime["flag"]], t.flags[crime["flag"] + "#rec"] = u, rec.id
+                            "note": "wite to the lord"}, verdict.id)
+        t.flags[crime["flag"]], t.flags[crime["flag"] + "#rec"] = u, verdict.id
         for m in v.members(a.household):           # those at the court know it first-hand; the rest hear it said
             if m.age(u) >= 14:
-                v.cons.memory(m, crime["memory"], t.id, rec.id, 0.8, f"{t.name} was found guilty of {crime['word']}")
-        v.cons.person(t, "standing", -k.get("standing_loss", 0.15), rec.id)
-        v.cons.memory(t, "grievance", a.id, rec.id, 0.6, f"accused by {a.name} before the court")
-        v.cons.memory(t, "shame", None, rec.id, 0.5, f"fined for {crime['word']}")
+                v.cons.memory(m, crime["memory"], t.id, verdict.id, 0.8, f"{t.name} was found guilty of {crime['word']}")
+        v.cons.person(t, "standing", -k.get("standing_loss", 0.15), verdict.id)
+        v.cons.memory(t, "grievance", a.id, verdict.id, 0.6, f"accused by {a.name} before the court")
+        v.cons.memory(t, "shame", None, verdict.id, 0.5, f"fined for {crime['word']}")
         t.secrets.pop(what, None) if guilty else None
-        rec.text += f" The court finds {t.name} guilty and {t.name} is fined" + \
+        verdict.text += f" The court finds {t.name} guilty and {t.name} is fined" + \
             (f" ({fine / v.pm:.1f} months' food)." if fine > 0 else ", though there is nothing to pay with.")
     else:
         # the court clears him, but the accuser's suspicion does not simply go away
-        v.cons.memory(a, "suspects", t.id, rec.id, k.get("lingering_suspicion", 0.5), f"still thinks {t.name} took it")
-        v.cons.person(a, "standing", -k.get("false_loss", 0.08), rec.id)
-        v.cons.memory(t, "grievance", a.id, rec.id, 0.7 if not guilty else 0.3, f"falsely accused by {a.name}"
+        v.cons.memory(a, "suspects", t.id, verdict.id, k.get("lingering_suspicion", 0.5), f"still thinks {t.name} took it")
+        v.cons.person(a, "standing", -k.get("false_loss", 0.08), verdict.id)
+        v.cons.memory(t, "grievance", a.id, verdict.id, 0.7 if not guilty else 0.3, f"falsely accused by {a.name}"
                       if not guilty else f"accused by {a.name}")
-        v.cons.relationship(t.id, a.id, "affection", -0.4, rec.id, lo=-1.0)
-        rec.text += f" The court clears {t.name}" + (", and the neighbours think the less of " + a.name + "." if not guilty else ".")
+        v.cons.relationship(t.id, a.id, "affection", -0.4, verdict.id, lo=-1.0)
+        verdict.text += f" The court clears {t.name}" + (", and the neighbours think the less of " + a.name + "." if not guilty else ".")
 
 
 def violence_kin(v, p):

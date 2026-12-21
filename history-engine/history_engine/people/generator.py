@@ -79,6 +79,11 @@ def provenance(v, path: str, a, t) -> tuple[str | None, str]:
     head, _, rest = path.partition(".")
     if head in ("h", "th"):
         p = a if head == "h" else t
+        if rest == "debt" and p:                      # the household's newest debt still owed
+            ds = sorted((d for (dh, _), d in v.debts.items() if dh == p.household and d["amount"] > 0.5
+                         and str(d.get("record") or "start") != "start"),
+                        key=lambda d: int(str(d["record"]).split(":")[-1]) if str(d["record"]).split(":")[-1].isdigit() else 0)
+            return (ds[-1].get("record") if ds else None), ""
         return (v.houses[p.household]["cause"].get(rest) if p else None), ""
     if head in ("owes", "owed") and a and t:
         d, c = (a, t) if head == "owes" else (t, a)
@@ -108,8 +113,9 @@ def provenance(v, path: str, a, t) -> tuple[str | None, str]:
         p = a if head == "a" else t
         c = v.cons.current(rest[5:], p.id) if p is not None and getattr(v, "cons", None) else None
         return (c.record if c else None), ""
-    if head == "a" and rest.startswith("flag:") and a:
-        return a.flags.get(rest[5:] + "#rec"), ""
+    if head in ("a", "t") and rest.startswith("flag:"):
+        p = a if head == "a" else t
+        return (p.flags.get(rest[5:] + "#rec") if p else None), ""
     if head in ("a", "t") and rest in LIFE_STATE:               # married, widowed, a parent: the record that made it so
         p = a if head == "a" else t
         return (p.flags.get(LIFE_STATE[rest]) if p else None), ""

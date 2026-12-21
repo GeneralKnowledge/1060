@@ -321,6 +321,12 @@ def buy_land(v, p, u: int, rec):
     v.cons.person(p, "standing", cfg["standing"], rec.id)
     p.flags["risen"], p.flags["risen#rec"] = u, rec.id
     rec.text += f" ({got:g} acres.)"
+    # land changing hands is seen by every household in the village: the buyer is thought well off (each one's
+    # own memory, read through rep.well_off when they look for a lender, envy a barn, or think of a match)
+    for hid2 in sorted(v.houses):
+        h = v.head_of(hid2)
+        if h is not None and hid2 != hid and h.present(u) and not h.away:
+            v.cons.memory(h, "saw_plenty", p.id, rec.id, cfg.get("seen", 0.6), f"{p.name} bought land of the lord")
 
 
 def watch(v, a, t, u: int, rec):

@@ -1620,6 +1620,7 @@ effects = []
 acres = 5
 price_kg_acre = 100       # grain for an acre (inferred: an acre worth well under an ox)
 standing = 0.1
+seen = 0.6                # every other head of household sees the land change hands (saw_plenty)
 [provenance.rise]
 kind = "model"
 

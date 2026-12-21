@@ -177,6 +177,12 @@ def test_a_poacher_is_known_by_those_who_saw_or_were_told_and_treated_accordingl
     po = next(r for r in reversed(v.records) if "passes over" in r.text)
     assert "passes over" in po.text and po.cause == [caught.id]
     assert any(x.kind == "grievance" and x.about == lord.id and x.record == po.id for x in poacher.memories)
+    # and, shut out of the land, he is readier to seek a living elsewhere
+    opts = [v.pack["action"][x] | {"id": x} for x in ("migrate", "endure")]
+    shut = _scores(v, poacher, None, opts)
+    poacher.flags.pop("passed_over")
+    open_ = _scores(v, poacher, None, opts)
+    assert shut["migrate"] > open_["migrate"]
 
 
 def test_a_poaching_case_at_court_is_heard_by_the_households(base):
@@ -193,3 +199,37 @@ def test_a_poaching_case_at_court_is_heard_by_the_households(base):
     court = next(r for r in reversed(v.records) if r.situation == "caught_poaching")
     st, m = mind.reputation(v.pack, neighbour, poacher.id, "poacher")
     assert st > 0 and m.record == court.id
+
+
+# ---------------------------------------------------------------- 4. a theft by night, found out step by step
+
+def test_a_theft_found_watched_for_and_taken_to_court(base):
+    """Theft -> the store found short and someone suspected (what was seen, not the truth) -> watching -> caught
+    with the goods -> accused -> heard -> sentenced. Each step is its own record resting on the one before."""
+    v = copy.deepcopy(base)
+    v.pack = dict(v.pack, court=dict(v.pack["court"], trail_chance=10.0, watch_catch=10.0, guilty=0.95))
+    v.p["choice_noise"] = 0.0
+    u = v.end
+    victim, thief, *_ = _heads(v)
+    theft = v.add_record(Record("", u, "decision", "conflict", f"{thief.name} goes by night to the store (test).",
+                                thief.id, victim.id, ["start"], action="steal"))
+    thief.secrets["theft"] = {"with": victim.id, "since": u, "record": theft.id}
+    victim.flags["robbed"], victim.flags["robbed#rec"] = u, theft.id
+    resolver.traces(v, thief, victim, u, theft)
+    found = next(r for r in v.records if theft.id in r.cause and "finds grain gone" in r.text)
+    assert "suspects" in found.text and victim.flags["robbed#rec"] == found.id
+    assert mind.recall(victim, "saw_near_store", thief.id) > 0
+    sit = v.work._situation("robbed", victim, thief, [found.id])
+    sit.options = [o for o in sit.options if o["id"] == "watch_quietly"]
+    resolver.resolve(v, sit, u)
+    watched = next(r for r in reversed(v.records) if r.action == "watch_quietly")
+    assert found.id in watched.cause
+    seen = next(r for r in v.records if watched.id in r.cause and r.text.startswith("Watching,"))
+    sit = v.work._situation("robbed", victim, thief, [found.id])
+    sit.options = [o for o in sit.options if o["id"] == "accuse_at_court"]
+    resolver.resolve(v, sit, u + 1)
+    acc = next(r for r in reversed(v.records) if r.action == "accuse_at_court")
+    assert seen.id in acc.cause                     # the accusation rests on what the watching turned up
+    hearing = next(r for r in v.records if acc.id in r.cause and "gives judgment" in r.text)
+    sentence = next(r for r in v.records if hearing.id in r.cause)
+    assert "guilty" in sentence.text and thief.flags["thief#rec"] == sentence.id

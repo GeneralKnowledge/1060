@@ -318,7 +318,11 @@ def watch(v, a, t, u: int, rec):
     did = (t.secrets.get("theft") or {}).get("with")
     if did and did in {m.id for m in v.members(a.household)} | {a.id} and \
             v.roll("watch", a.id, t.id, u) < cfg.get("watch_catch", 0.35) * (1.2 - t.persona.get("intrigue", 0.5)):
-        v.cons.memory(a, "saw_near_store", t.id, rec.id, 0.8, f"{a.name} catches {t.name} with what was taken")
+        from .village import Record
+        seen = v.add_record(Record("", u, "everyday", "conflict", f"Watching, {a.name} sees {t.name} with what went "
+                                   "missing.", a.id, t.id, [rec.id]))
+        seen.cause_types[rec.id] = "physical"
+        v.cons.memory(a, "saw_near_store", t.id, seen.id, 0.8, f"{a.name} catches {t.name} with what was taken")
         rec.text += f" Before long {a.name} sees {t.name} with what went missing."
         rec.outcome = "seen"
 
@@ -440,25 +444,39 @@ def traces(v, thief, victim, u: int, rec):
     """After a theft by night, what the victim's household might have seen: someone about near the store. It may
     be the thief (if they were met this month, with a chance that falls with the thief's intrigue), or someone
     innocent they also met (a wrong suspicion). These memories are all the victim has to go on; the truth is
-    never consulted when they choose whom to suspect."""
+    never consulted when they choose whom to suspect. Finding the store short is its own record (an
+    observation the theft caused), and what they saw rests on it."""
+    from .village import Record
     met = getattr(getattr(v, "work", None), "met", {}) or {}
     home = [m for m in v.members(victim.household) if m.age(u) >= 10]
     seen_by = [m for m in home if thief.id in met.get(m.id, ())]
     k = v.pack.get("court", {})
+    notes = []                                       # (who remembers, kind, about, weight, what)
     for m in seen_by:
         if v.roll("trace", m.id, thief.id, u) < k.get("seen_chance", 0.5) * (1.2 - thief.skills.get("intrigue", 0.5)):
-            v.cons.memory(m, "saw_near_store", thief.id, rec.id, 0.6, f"saw {thief.name} about near the store")
+            notes.append((m, thief.id, 0.6, f"saw {thief.name} about near the store"))
             if m.id != victim.id:
-                v.cons.memory(victim, "saw_near_store", thief.id, rec.id, 0.4, f"{m.name} saw {thief.name} about")
+                notes.append((victim, thief.id, 0.4, f"{m.name} saw {thief.name} about"))
     if home and v.roll("trail", thief.id, victim.id, u) < k.get("trail_chance", 0.3) * (1.2 - thief.skills.get("intrigue", 0.5)):
         # spilt grain, a trodden path: the trail leads to the thief's door
-        v.cons.memory(victim, "saw_near_store", thief.id, rec.id, 0.5, f"a trail of spilt grain leads toward {thief.name}'s house")
+        notes.append((victim, thief.id, 0.5, f"a trail of spilt grain leads toward {thief.name}'s house"))
     for m in home:                                  # someone else who happened to be about
         others = sorted(x for x in met.get(m.id, ()) if x != thief.id and x in v.people and v.people[x].household != victim.household)
         if others and v.roll("trace_wrong", m.id, u) < k.get("wrong_chance", 0.25):
             o = v.people[stable_pick(v, others, "wrong", m.id, u)]
-            v.cons.memory(victim, "saw_near_store", o.id, rec.id, 0.4, f"{o.name} was about that night")
+            notes.append((victim, o.id, 0.4, f"{o.name} was about that night"))
             break
+    if not notes:
+        return
+    sus = sorted({about for _, about, _, _ in notes}, key=lambda x: v.people[x].name)
+    found = v.add_record(Record("", u, "everyday", "conflict", f"{victim.name} finds grain gone from the store, and "
+                                f"suspects {' or '.join(v.people[x].name for x in sus)}: "
+                                f"{'; '.join(dict.fromkeys(w for _, _, _, w in notes))}.", victim.id, None, [rec.id],
+                                involved=[victim.id] + sus))
+    found.cause_types[rec.id] = "physical"
+    victim.flags["robbed#rec"] = found.id
+    for who, about, w, what in notes:
+        v.cons.memory(who, "saw_near_store", about, found.id, w, what)
 
 
 def stable_pick(v, xs, *key):

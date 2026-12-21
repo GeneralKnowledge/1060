@@ -414,6 +414,7 @@ date = "1066-12"
 "a.flag:distinguished" = "was honoured for courage"
 "a.flag:hid_grain" = "has hidden grain before"
 "t.flag:poacher" = "caught poaching before"
+"a.flag:passed_over" = "passed over for a holding"
 "a.flag:violent" = "named violent at court before"
 "a.flag:killed" = "has killed before"
 "a.flag:took_holding" = "has taken up a holding"
@@ -1581,11 +1582,11 @@ appeal = { morality = -1.5, courage = 0.5, intrigue = 0.8, "mem.grievance" = 0.8
 base = -0.9
 check = { skill = "intrigue", difficulty = 0.45 }
 success = { text = "Nobody sees.", effects = ["transfer food 8 t a", "secret a theft t alone", "a.morality -= 0.03", "flag t robbed", "traces a t"] }
-fail = { text = "{a} is caught.", effects = ["memory t cheated a 0.7", "rel.trust -= 0.5", "rel.affection -= 0.4", "rel.rivalry += 0.4", "a.stress += 0.2", "a.standing -= 0.2", "flag a thief"] }
+fail = { text = "{a} is caught.", effects = ["memory t cheated a 0.7", "rel.trust -= 0.5", "rel.affection -= 0.4", "rel.rivalry += 0.4", "a.stress += 0.2", "a.standing -= 0.2", "flag a thief", "secret a theft t alone", "memory t saw_near_store a 0.9", "flag t robbed"] }   # caught at it: the one robbed saw who, and may take it to the court
 
 [action.migrate]
 text = "{a} leaves {village} to seek a living in the towns."
-appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4, "know.danger" = 0.5, "believe.foreign_king" = 0.3, "a.flag:maimed" = -0.6, "a.flag:took_holding" = -0.6, "a.flag:accepted" = -0.4, "h.debt" = 0.03, "a.secret:murder" = 0.8 }
+appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4, "know.danger" = 0.5, "believe.foreign_king" = 0.3, "a.flag:maimed" = -0.6, "a.flag:took_holding" = -0.6, "a.flag:accepted" = -0.4, "h.debt" = 0.03, "a.secret:murder" = 0.8, "a.flag:passed_over" = 0.5 }
 base = -0.7
 requires = ["a.age <= 45"]
 effects = ["leave a town", "memory a grievance t 0.3"]
@@ -2327,7 +2328,7 @@ effects = ["a.stress += 0.05"]
 [[situation]]
 id = "robbed"
 category = "conflict"
-text = "{a} finds the store short and suspects {t}."
+text = "{a} thinks on the theft and suspects {t}."
 when = ["a.flag:robbed"]
 find = "villager"
 find_if = ["t.age >= 14"]

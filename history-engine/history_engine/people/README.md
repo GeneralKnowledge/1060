@@ -204,3 +204,39 @@ friendships last a median 4-6 years, debts 2-3; 34-84 people alive in 1160
 1064, the first villager decision changed in March 1064 (a garbled report of
 Odo's claim to Normandy: "the lords over the sea are gathering ships against
 England") and 36 of 42 founders lived different lives.
+
+## The Living Village viewer (`visual.py`, `../../visual/`)
+
+A window into a village run, not a second simulation. `visual.py` runs the real village unchanged and
+reads it: each week, where everyone was and what they chose to do (the weekly work loop's own places
+and activities, after errands) and why someone could not work; each month, every resident's state,
+memories, beliefs (source, teller, confidence, and whether they match what happened), households,
+debts and relationships; every record in the window with the records it cites and its consequence-ledger
+entries. The window's records are identical to a normal run of the same seed (checked for Aug 1066 to
+Jan 1067, seed 1: 91 of 91 non-everyday records match).
+
+```bash
+python -m history_engine.people.visual --start 1103-04 --months 18 --horizon 24 --tests 12 --out build/visual/ashford-1103.json
+python -m history_engine.people.visual --start 1066-08 --months 7 --horizon 36 --tests 8 --out build/visual/ashford-1066.json
+cp build/visual/ashford-1103.json visual/data-1103.json   # index.html fetches data-<w>.json (?w=1103|1066)
+```
+
+Also exported: each person's views of others (`mind.reputation`, the reading their own choices use, with
+the memory each rests on), every telling between people (`Village.talk`; the teller is the person whose
+trust the listener weighed just before remembering it), and the engine's truth (secrets) in a separate
+`truth` table that the viewer shows only with its reality layer switched on, never in a person's own
+panel. Records are followed `--horizon` months past the window through cause links (marked `later`).
+`--tests` re-runs the village with one key decision taken away (`capcheck.patched(block=...)`), plus every
+action matching `--focus` (thefts, accusations), and reports which records citing it vanish against the
+background change of records with no link to it; untested records are shown as untested. Evidence is
+kept as separate markers (observed, reported, held by N people, cause links, counterfactual), never a score.
+
+`lineage` covers the whole run (the village is run to the pack's end; records past the window stop at the
+horizon): everyone's birth, death, parents, children, last spouse, leaving, arrival, households by year
+(`house_history`) and family records. The viewer's Family line view offers who could carry the story on
+when someone dies and marks where a line breaks (someone leaves: life away is not simulated). "Their world"
+darkens the map except the places the engine put the selected person in; what they heard of comes from their
+beliefs; the engine has no place knowledge, routes, directions or origins yet, and the page says so.
+
+The viewer decides only where a figure stands inside a place and how it walks between two places. River,
+woodland, roads and the neighbouring Domesday places (real bearing and distance) are labelled scenery.

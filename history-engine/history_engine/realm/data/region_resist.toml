@@ -1,0 +1,225 @@
+# Protector, tyrant and community: the regional protection world with collective resistance possible, and
+# two controlled variables (ox replacement, wealth drawing raiders). Extends region.toml; region.toml itself
+# is the frozen baseline and is not changed.
+extends = "region.toml"
+
+[pack]
+id = "realm_region"      # same id as region.toml on purpose: personalities and skills are keyed by it, so the
+                           # same seed gives the same people and every comparison with the frozen runs is paired
+start_year = 1
+years = 10
+categories = ["crisis", "economy", "politics", "security"]
+
+[security]
+resistance = true          # households may form leagues against a protector's demands (variant no_collective turns it off)
+wealth_draw = 0.0          # >0: a village that has grown richer than at the start draws more raids (variant wealth_draws)
+ox_price_goods = 250       # what an ox costs at market, in goods, when ox replacement is on (variant ox_market)
+informer_chance = 0.25     # chance per member per month that the captain hears of a league from someone who trusts him
+break_take = 0.5           # share of the organiser's grain a captain takes when he breaks a league (model assumption)
+inform_delay = 6           # variant delayed: months before a member can let a league slip
+weak_enforcement_factor = 0.5  # variant weak_enforcement: share of a seizure that succeeds
+league_hurt = 0.3          # health lost by members hurt when an armed rising fails
+
+# ------------------------------------------------------------------ situations
+
+[[situation]]
+id = "oppressed"
+category = "security"
+when = ["a.adult", "a.oppression > 0.3"]
+actions = ["call_meeting", "join_league", "bear_it"]
+
+[[situation]]
+id = "league"
+category = "security"
+trigger = "code"
+actions = ["conceal_together", "league_to_court", "league_to_lord", "back_rival", "take_up_arms", "leave_together", "disband", "wait_together"]
+
+[[situation]]
+id = "league_heard"
+category = "security"
+trigger = "code"
+actions = ["break_league", "concede", "ignore_league"]
+
+[[situation]]
+id = "petitioned"
+category = "politics"
+trigger = "code"
+actions = ["forbid_demands", "side_with_captain", "ignore_petition"]
+
+[[situation]]
+id = "lacking_oxen"
+category = "economy"
+trigger = "code"
+actions = ["buy_ox", "make_do"]
+
+# ------------------------------------------------------------------ actions
+
+[action.call_meeting]
+requires = ["able", "collective_open", "cond:a.shared_grievance >= 0.3", "cond:a.in_league == 0"]
+appeal = { courage = 0.8, social = 0.6, pride = 0.4, "a.shared_grievance" = 1.0, "a.oppression" = 0.8, "memany.fear" = -0.8 }
+base = -1.4
+effects = []
+
+[action.join_league]
+requires = ["able", "collective_open", "other:league_organiser", "cond:a.in_league == 0"]
+appeal = { courage = 0.6, loyalty = -0.2, "rel.trust" = 1.2, "a.oppression" = 0.8, "memany.fear" = -0.6 }
+base = -0.6
+effects = []
+
+[action.bear_it]
+requires = []
+appeal = { courage = -0.5, "memany.fear" = 0.8, loyalty = 0.3 }
+base = 0.3
+effects = []
+
+[action.conceal_together]
+requires = ["cond:a.league_size >= 2"]
+appeal = { intrigue = 0.6, "a.oppression" = 0.6, courage = 0.2 }
+base = 0.0
+effects = []
+
+[action.league_to_court]
+requires = ["cond:a.league_size >= 2", "court_reachable", "access:court"]
+appeal = { diplomacy = 0.6, morality = 0.4, "recog_court" = 0.9, "a.league_strength" = 0.6 }
+base = -0.2
+effects = []
+
+[action.league_to_lord]
+requires = ["cond:a.league_size >= 2", "other:lord_of_place"]
+appeal = { diplomacy = 0.5, loyalty = 0.4, "rel.trust" = 0.6 }
+base = -0.4
+effects = []
+
+[action.back_rival]
+requires = ["cond:a.league_size >= 2"]
+appeal = { intrigue = 0.4, ambition = 0.3, "a.rival_near" = 0.8, martial = 0.4 }
+base = -0.5
+effects = []
+
+[action.take_up_arms]
+requires = ["able", "cond:a.league_size >= 3"]
+appeal = { courage = 1.0, temperament = 0.8, martial = 0.8, vengeance = 0.6, "a.league_strength" = 1.2, "memany.fear" = -0.8 }
+base = -1.8
+effects = []
+
+[action.leave_together]
+requires = ["cond:a.league_size >= 2"]
+appeal = { courage = -0.3, loyalty = -0.4, "a.oppression" = 0.8 }
+base = -1.2
+effects = []
+
+[action.disband]
+requires = []
+appeal = { courage = -0.6, "memany.fear" = 0.8, "a.oppression" = -0.8 }
+base = -0.8
+effects = []
+
+[action.wait_together]
+requires = []
+appeal = { courage = -0.2 }
+base = 0.2
+effects = []
+
+[action.break_league]
+requires = ["followers>=1"]
+appeal = { temperament = 0.8, pride = 0.6, morality = -0.6, "a.league_threat" = 0.8 }
+base = -0.4
+effects = []
+
+[action.concede]
+requires = []
+appeal = { morality = 0.6, diplomacy = 0.4, "a.league_threat" = 1.0, pride = -0.5 }
+base = -0.6
+effects = []
+
+[action.ignore_league]
+requires = []
+appeal = { pride = 0.4, courage = 0.2 }
+base = 0.2
+effects = []
+
+[action.forbid_demands]
+requires = ["followers>=1"]
+appeal = { pride = 0.6, loyalty = 0.3, "rel.trust" = 0.6, ambition = 0.4 }
+base = -0.2
+effects = []
+
+[action.side_with_captain]
+requires = []
+appeal = { morality = -0.4, "a.captain_trust" = 1.0 }
+base = -0.6
+effects = []
+
+[action.ignore_petition]
+requires = []
+appeal = { courage = -0.4 }
+base = 0.1
+effects = []
+
+# protector styles (variant style = voluntary | reciprocal | exploitative): the same actions as region.toml,
+# with a style gate; with no style set the gates always hold
+[action.ask_for_help]
+requires = ["style:ask"]
+appeal = { social = 0.6, diplomacy = 0.6, "a.short_of_upkeep" = 1.0 }
+base = -0.2
+effects = []
+
+[action.protect_all]
+requires = ["style:protect_all", "cond:a.covers_all == 0"]
+appeal = { morality = 0.8, social = 0.5, "a.standing" = 0.4, ambition = -0.2 }
+base = -0.4
+effects = []
+
+[action.claim_protection_due]
+requires = ["can_claim_protection", "style:claim", "claim_ready"]
+appeal = { ambition = 1.0, pride = 0.6, morality = -0.4, "a.short_of_upkeep" = 0.8 }
+base = -1.0
+effects = []
+
+[action.demand_due]
+requires = ["right:protection_due", "followers>=1", "style:demand"]
+appeal = { ambition = 0.6, stewardship = 0.4, "a.short_of_upkeep" = 1.0 }
+base = -0.1
+effects = []
+
+[action.squeeze]
+requires = ["right:protection_due", "style:squeeze", "squeeze_ready"]
+appeal = { ambition = 0.8, morality = -1.2, temperament = 0.6, pride = 0.4 }
+base = -1.1
+effects = []
+
+[action.buy_ox]
+requires = ["head", "access:market"]
+appeal = { stewardship = 0.8, "a.oxen_lost" = 0.6 }
+base = 0.2
+effects = []
+
+[action.make_do]
+requires = []
+appeal = { stewardship = -0.3 }
+base = -0.2
+effects = []
+
+# households answer demands knowing whether they stand with a league
+[action.conceal]
+requires = ["own:grain>=40"]
+appeal = { "hardship" = 0.6, intrigue = 0.8, morality = -0.6, courage = 0.3, "recog" = -0.8, "league" = 1.0 }
+base = -0.5
+effects = ["h.food += 1"]
+
+[action.refuse]
+requires = []
+appeal = { "hardship" = 0.8, courage = 0.8, pride = 0.6, loyalty = -0.6, "recog" = -1.5, "fear" = -1.0, "mem.grievance*vengeance" = 1.5, "league" = 1.0 }
+base = -0.6
+effects = ["recognition -= 0.1"]
+
+[labels]
+"a.oppression" = "suffers demands they think unjust"
+"a.shared_grievance" = "knows others feel the same"
+"a.league_size" = "has others standing with them"
+"a.league_strength" = "thinks they are strong enough together"
+"a.rival_near" = "knows another who could protect them"
+"a.league_threat" = "fears the league"
+"a.oxen_lost" = "has lost oxen"
+"league" = "stands with a league"
+"a.captain_trust" = "trusts the captain"

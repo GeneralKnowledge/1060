@@ -1,0 +1,471 @@
+# Content pack for the realm prototype: a generated hundred with two villages and a market place.
+#
+# Nothing here is a real place or person. The world is generated from the seed; personality dimensions,
+# skills, labels and the base goal tables are taken from the village pack (england_1066) so that every
+# person in both simulations has the same schema and is judged by the same decision function.
+#
+# The rule of this pack: no action names an occupation. An action declares what it needs, typed:
+#   own:<thing>>=N      the actor owns it (grain, land, money)
+#   use:grain>=N        grain the actor may eat (their household's store)
+#   control:grain>=N    grain the actor owns or may dispose of by an exercised right (an office's store)
+#   right:<kind>        the actor holds an office through which their entity exercises that kind of right
+#   office              the actor holds any office
+#   followers>=N        people who follow the actor
+#   access:<place kind> the actor can reach one this month (market, court)
+#   believe:<tag>       the actor has heard and accepted it (true or not)
+#   member:<entity>     the actor is a member of an entity of that kind
+#   recognise:<entity>.<right> the actor believes that entity holds that right (confidence >= 0.4)
+#   other:<cond>        the other party satisfies a condition (t.grain >= 100)
+# Options are the situation's actions whose requirements hold; the rest are recorded as could-not, with
+# the requirement that failed.
+
+[pack]
+id = "realm_hundred"
+title = "A generated hundred (prototype)"
+status = "generated"
+start_year = 1
+years = 8
+categories = ["economy", "politics", "conflict", "crisis", "relationships"]
+
+[params]
+choice_noise = 0.55
+need_kg = 20.0               # grain a person eats a month (adult; children 0.6 of it)
+yield_kg_acre = 150.0        # net grain a year from an acre held (fallow included), ordinary weather
+acres_per_worker = 15.0
+render_kg_acre = 14.0        # what a tenant of the manor owes at Michaelmas per acre
+labour_days = 1              # one labour call a year, before harvest
+weather_sd = 0.12
+bad_harvest = 0.5
+starve_health = 0.10         # health lost in a month with no food (scaled by how short)
+price_pence_kg = 0.25        # ordinary price of grain at market
+import_markup = 1.6          # grain brought from outside the hundred costs this much more
+spoil = 0.004                # share of a store lost a month
+alms_kg = 15.0
+relief_kg = 60.0
+court_every = 3              # months between hundred court sessions
+gossip_pairs = 0.6           # chance a person talks to someone in their place this month
+
+[world]
+# Generated households per village: (kind of holding, acres, count). Labels are for the generator only.
+villages = [
+  { id = "ashby", name = "manor village", manor = true, market_reach = true, households = [
+      ["lordship", 0, 1], ["virgate", 30, 3], ["half_virgate", 15, 3], ["cottage", 10, 4] ] },
+  { id = "brook", name = "free village", manor = false, market_reach = false, households = [
+      ["freehold", 24, 2], ["freehold", 16, 3], ["freehold", 10, 3] ] },
+]
+market = { id = "cheaping", name = "market place", households = [["trade", 0, 1]] }
+beggars = 2
+demesne_acres = 70
+manor_store_kg = 2500
+merchant_grain_kg = 4000
+merchant_money = 1500
+# MODEL GAP: trade outside the hundred is not simulated; the trading household gets this yearly (goods, kg grain eq.)
+trade_income_kg = 1600
+
+# ------------------------------------------------------------------ entities
+# An entity is a group that claims and exercises rights. Its rights are claimed by the entity; whether a
+# person recognises one is that person's own belief; an office exercises it. `over` names who it binds.
+[entity.manor]
+offices = ["lord", "reeve"]
+appoints = { reeve = "lord" }       # the lord may appoint and dismiss the reeve (delegation)
+right = [
+  { kind = "render", type = "taxation", over = "tenants", by = "reeve", source = "custom", delegated_from = "lord" },
+  { kind = "labour", type = "economic", over = "tenants", by = "reeve", source = "custom", delegated_from = "lord" },
+  { kind = "dispose", type = "economic", over = "store", by = "lord", source = "custom" },
+  { kind = "tenure", type = "land", over = "tenant_land", by = "lord", source = "custom" },
+  { kind = "remit", type = "taxation", over = "tenants", by = "lord", source = "custom" },
+  { kind = "justice", type = "legal", over = "tenants", by = "lord", source = "custom" },
+]
+[entity.court]
+offices = ["hundredman"]
+right = [
+  { kind = "judge", type = "legal", over = "hundred", by = "hundredman", source = "custom" },
+  { kind = "fine", type = "taxation", over = "convicted", by = "hundredman", source = "custom" },
+  { kind = "dispose", type = "economic", over = "store", by = "hundredman", source = "custom" },
+]
+[entity.community]
+offices = ["elder"]
+right = [
+  { kind = "collect", type = "economic", over = "members", by = "elder", source = "custom" },
+  { kind = "relieve", type = "economic", over = "store", by = "elder", source = "custom" },
+  { kind = "hue", type = "legal", over = "members", by = "elder", source = "custom" },
+]
+# A right an office holder may claim that no custom gives: offered when the holder believes in a shortage.
+[claimable.requisition]
+entity = "manor"
+type = "taxation"
+over = "tenants"
+by = "reeve"
+delegated_from = "lord"
+start_recognition = 0.2
+
+# ------------------------------------------------------------------ situations
+# Detected from circumstances. `when` reads paths on the person; trigger = "code" ones are raised by the world
+# (an order arrives, an order is refused, a theft is found, a case comes to court).
+[[situation]]
+id = "hunger"
+category = "crisis"
+when = ["a.adult", "a.months_food < 1.0"]
+actions = ["beg", "ask_kin", "borrow", "sell_land", "buy_grain", "petition_lord", "petition_community", "work_for_food", "steal", "move_away", "endure"]
+
+[[situation]]
+id = "surplus"
+category = "economy"
+when = ["a.adult", "a.surplus_kg > 400"]
+actions = ["sell_grain", "lend_grain", "hoard", "give_alms", "keep"]
+
+[[situation]]
+id = "dearth_in_office"
+category = "politics"
+when = ["a.office", "believe.shortage"]
+actions = ["open_store", "remit_render", "hold_to_custom", "claim_requisition", "collect_for_relief", "sell_dear", "wait_and_see"]
+
+[[situation]]
+id = "order"
+category = "politics"
+trigger = "code"
+actions = ["comply", "comply_part", "offer_goods", "delay", "conceal", "refuse", "appeal_court", "flee"]
+
+[[situation]]
+id = "refused"
+category = "politics"
+trigger = "code"
+actions = ["enforce", "refer_up", "take_to_court", "evict", "remit_this", "let_be"]
+
+[[situation]]
+id = "wronged"
+category = "conflict"
+trigger = "code"
+actions = ["accuse_at_court", "complain_to_lord", "raise_hue", "seize_back", "let_go"]
+
+[[situation]]
+id = "case"
+category = "conflict"
+trigger = "code"
+actions = ["convict", "acquit", "take_gift"]
+
+[[situation]]
+id = "vacant"
+category = "economy"
+when = ["a.vacant_land > 0"]
+actions = ["grant_land", "add_to_demesne"]
+
+[[situation]]
+id = "report"
+category = "politics"
+trigger = "code"
+actions = ["report_true", "report_less"]
+
+[[situation]]
+id = "begged"
+category = "relationships"
+trigger = "code"
+actions = ["give", "refuse_beggar"]
+
+# ------------------------------------------------------------------ actions
+# appeal: personality and skill terms (as in the village pack), and context paths: a.months_food, recog
+# (the receiver's belief in the right used), fear (what they believe the issuer can do), mem.<kind>
+# (memories about the other party), rel.trust. effects: what the option intends, read by the goal tables.
+
+[action.beg]
+requires = []
+appeal = { pride = -1.2, social = 0.3, "a.means" = -1.0 }
+base = 0.2
+effects = ["h.food += 0.5", "a.standing -= 0.03"]
+[action.ask_kin]
+requires = ["other:kin_with_grain"]
+appeal = { social = 0.6, pride = -0.3 }
+base = 0.6
+effects = ["h.food += 2"]
+[action.borrow]
+requires = ["other:lender"]
+appeal = { pride = -0.3, stewardship = 0.3 }
+base = 0.3
+effects = ["h.food += 3", "debt"]
+[action.sell_land]
+requires = ["own:land>=1", "other:land_buyer"]
+appeal = { ambition = -0.8, stewardship = -0.2 }
+base = -0.6
+effects = ["h.food += 4", "h.land -= 4"]
+[action.buy_grain]
+requires = ["own:goods>=10", "access:market"]
+appeal = { stewardship = 0.6, "a.means" = 0.8 }
+base = 0.8
+effects = ["h.food += 3"]
+[action.petition_lord]
+requires = ["member:manor", "recognise:manor.dispose"]
+appeal = { pride = -0.6, loyalty = 0.6, "recog" = 0.8 }
+base = 0.1
+effects = ["h.food += 2"]
+[action.petition_community]
+requires = ["member:community"]
+appeal = { social = 0.5, pride = -0.4 }
+base = 0.3
+effects = ["h.food += 2"]
+[action.work_for_food]
+requires = ["able", "other:employer"]
+appeal = { pride = -0.2, ambition = 0.2 }
+base = 0.4
+effects = ["h.food += 1"]
+[action.steal]
+requires = ["able", "other:store_nearby"]
+appeal = { morality = -1.6, courage = 0.5, intrigue = 0.4, "a.months_food" = -0.4 }
+base = -0.8
+effects = ["h.food += 3", "a.standing -= 0.1"]
+[action.move_away]
+requires = ["able", "cond:a.hunger_streak >= 3"]
+appeal = { courage = 0.5, loyalty = -0.5, social = -0.3 }
+base = -0.9
+effects = ["leave"]
+[action.endure]
+requires = []
+appeal = { pride = 0.4, courage = -0.2 }
+base = -0.1
+effects = ["a.stress += 0.1"]
+
+[action.sell_grain]
+requires = ["control:grain>=200", "access:market"]
+appeal = { ambition = 0.6, stewardship = 0.4, "a.market_price" = 0.8 }
+base = 0.2
+effects = ["h.food -= 2", "a.money += 1", "a.standing += 0.01"]
+[action.lend_grain]
+requires = ["own:grain>=200", "other:borrower"]
+appeal = { social = 0.4, stewardship = 0.3, morality = 0.2 }
+base = 0.0
+effects = ["h.food -= 1", "rel.trust += 0.1", "memory:gratitude"]
+[action.hoard]
+requires = ["control:grain>=200"]
+appeal = { morality = -0.5, ambition = 0.3, courage = -0.4, "believe.shortage" = 0.6 }
+base = -0.1
+effects = ["h.food += 1"]
+[action.give_alms]
+requires = ["own:grain>=100", "other:hungry_near"]
+appeal = { morality = 0.9, social = 0.3, pride = 0.2 }
+base = -0.3
+effects = ["h.food -= 0.5", "a.standing += 0.04", "memory:gratitude"]
+[action.keep]
+requires = []
+appeal = { ambition = -0.3 }
+base = 0.3
+effects = []
+
+[action.open_store]
+requires = ["right:dispose", "control:grain>=300"]
+appeal = { morality = 0.8, social = 0.4, loyalty = 0.2, ambition = -0.2 }
+base = -0.2
+effects = ["a.standing += 0.05", "recognition += 0.1", "memory:gratitude"]
+[action.remit_render]
+requires = ["right:remit"]
+appeal = { morality = 0.7, ambition = -0.5, pride = -0.2 }
+base = -0.3
+effects = ["recognition += 0.08", "remit"]
+[action.hold_to_custom]
+requires = ["right:render"]
+appeal = { loyalty = 0.3, stewardship = 0.3 }
+base = 0.4
+effects = ["exercise"]
+[action.claim_requisition]
+requires = ["right:tenure", "claimable:requisition"]
+appeal = { ambition = 0.9, pride = 0.6, morality = -0.7, "a.store_months" = -0.3 }
+base = -0.7
+effects = ["exercise", "claim", "recognition -= 0.1"]
+[action.collect_for_relief]
+requires = ["right:collect"]
+appeal = { social = 0.6, morality = 0.6 }
+base = 0.1
+effects = ["exercise", "recognition += 0.05", "a.standing += 0.03"]
+[action.sell_dear]
+requires = ["control:grain>=500", "access:market"]
+appeal = { ambition = 0.8, morality = -0.6, stewardship = 0.3, "a.market_price" = 1.0 }
+base = -0.2
+effects = ["a.money += 2", "a.standing -= 0.02"]
+[action.wait_and_see]
+requires = []
+appeal = { courage = -0.3, intellect = -0.2 }
+base = 0.2
+effects = []
+
+[action.comply]
+requires = ["able_to_pay"]
+appeal = { "hardship" = -1.5, loyalty = 0.6, courage = -0.4, "recog" = 1.4, "fear" = 0.8 }
+base = 0.4
+effects = ["recognition += 0.02"]
+[action.comply_part]
+requires = ["able_to_pay_part"]
+appeal = { "hardship" = 0.4, stewardship = 0.4, loyalty = 0.2, "recog" = 0.6, "fear" = 0.4 }
+base = 0.1
+effects = []
+[action.offer_goods]
+requires = ["can_substitute"]
+appeal = { "hardship" = 1.0, diplomacy = 0.4, stewardship = 0.3, "recog" = 0.5 }
+base = -0.3
+effects = []
+[action.delay]
+requires = []
+appeal = { "hardship" = 0.8, diplomacy = 0.5, "a.months_food" = -0.2 }
+base = -0.2
+effects = []
+[action.conceal]
+requires = ["own:grain>=40"]
+appeal = { "hardship" = 0.6, intrigue = 0.8, morality = -0.6, courage = 0.3, "recog" = -0.8 }
+base = -0.5
+effects = ["h.food += 1"]
+[action.refuse]
+requires = []
+appeal = { "hardship" = 0.8, courage = 0.8, pride = 0.6, loyalty = -0.6, "recog" = -1.5, "fear" = -1.0, "mem.grievance*vengeance" = 1.5 }
+base = -0.6
+effects = ["recognition -= 0.1"]
+[action.appeal_court]
+requires = ["member:court", "access:court", "recognise:court.judge", "order_is_new_right"]
+appeal = { courage = 0.4, diplomacy = 0.5, "recog_court" = 1.0 }
+base = 0.2
+effects = []
+[action.flee]
+requires = ["able", "cond:hardship >= 0.7", "cond:a.hunger_streak >= 2"]
+appeal = { "hardship" = 0.6, courage = -0.5, loyalty = -0.6, "fear" = 0.5 }
+base = -1.4
+effects = ["leave"]
+
+[action.enforce]
+requires = ["followers>=1"]
+appeal = { temperament = 0.6, pride = 0.6, morality = -0.3, "mem.grievance" = 0.5 }
+base = 0.0
+effects = ["exercise", "t.standing -= 0.02"]
+[action.refer_up]
+requires = ["delegated"]
+appeal = { courage = -0.4, loyalty = 0.4 }
+base = 0.3
+effects = []
+[action.take_to_court]
+requires = ["member:court", "access:court", "recognise:court.judge"]
+appeal = { diplomacy = 0.4, morality = 0.3, "recog_court" = 0.8 }
+base = 0.0
+effects = ["exercise"]
+[action.evict]
+requires = ["right:tenure", "other:tenant"]
+appeal = { temperament = 0.5, morality = -0.8, pride = 0.4 }
+base = -0.9
+effects = ["exercise", "th.land -= 15"]
+[action.remit_this]
+requires = []
+appeal = { morality = 0.6, social = 0.3, "rel.trust" = 0.6 }
+base = -0.2
+effects = ["remit"]
+[action.let_be]
+requires = []
+appeal = { courage = -0.4 }
+base = 0.0
+effects = []
+
+[action.accuse_at_court]
+requires = ["member:court", "access:court", "recognise:court.judge"]
+appeal = { morality = 0.3, vengeance = 0.4, "recog_court" = 1.0 }
+base = 0.3
+effects = []
+[action.complain_to_lord]
+requires = ["member:manor", "recognise:manor.justice"]
+appeal = { loyalty = 0.5 }
+base = 0.0
+effects = []
+[action.raise_hue]
+requires = ["member:community", "recognise:community.hue"]
+appeal = { social = 0.4, courage = 0.4 }
+base = 0.0
+effects = []
+[action.seize_back]
+requires = ["able"]
+appeal = { temperament = 0.8, courage = 0.6, vengeance = 0.5, morality = -0.2 }
+base = -0.5
+effects = ["t.standing -= 0.02"]
+[action.let_go]
+requires = []
+appeal = { vengeance = -0.8, temperament = -0.4 }
+base = 0.0
+effects = ["a.stress += 0.05"]
+
+[action.convict]
+requires = ["righttype:legal"]
+appeal = { morality = 0.6, "evidence" = 1.6, "rel.trust" = -0.4 }
+base = 0.0
+effects = ["exercise"]
+[action.acquit]
+requires = ["righttype:legal"]
+appeal = { "evidence" = -1.6, "rel.trust" = 0.4, social = 0.2 }
+base = 0.3
+effects = []
+[action.take_gift]
+requires = ["righttype:legal", "other:can_pay_gift"]
+appeal = { morality = -1.4, ambition = 0.5, intrigue = 0.4 }
+base = -0.6
+effects = ["a.money += 1"]
+
+[action.grant_land]
+requires = ["right:tenure", "other:landless"]
+appeal = { social = 0.4, stewardship = 0.3, "rel.trust" = 0.8 }
+base = 0.2
+effects = ["recognition += 0.05", "memory:gratitude"]
+[action.add_to_demesne]
+requires = ["right:tenure"]
+appeal = { ambition = 0.5, social = -0.3 }
+base = 0.0
+effects = ["h.land += 4"]
+
+[action.report_true]
+requires = []
+appeal = { morality = 0.8, loyalty = 0.6, "rel.trust" = 0.4 }
+base = 0.4
+effects = []
+[action.report_less]
+requires = ["right:render"]
+appeal = { morality = -1.2, intrigue = 0.8, ambition = 0.4, "mem.grievance" = 0.5 }
+base = -0.6
+effects = ["h.food += 1"]
+
+[action.give]
+requires = ["control:grain>=60"]
+appeal = { morality = 0.8, social = 0.4, "a.comfort" = 0.8, "rel.trust" = 0.6 }
+base = -0.1
+effects = ["h.food -= 0.2", "memory:gratitude"]
+[action.refuse_beggar]
+requires = []
+appeal = { morality = -0.4, "a.comfort" = -0.8 }
+base = 0.2
+effects = []
+
+# Goals added to the village pack's goal tables (generalised: an office holder can want authority).
+[goals.authority]
+"a.standing" = 2.0
+exercise = 0.5
+remit = -0.3
+recognition = 2.0
+claim = 0.4
+
+[labels]
+"recog" = "believes the order is rightful"
+"recog_court" = "trusts the hundred court"
+"fear" = "fears what refusing would bring"
+"hardship" = "paying would leave them short"
+"evidence" = "how sure the case seems"
+"a.months_food" = "months of food in hand"
+"a.comfort" = "has food to spare"
+"a.means" = "has goods to buy with"
+"a.store_months" = "months the store would last"
+"a.market_price" = "grain fetches a high price"
+"believe.shortage" = "believes there is a dearth"
+
+# ------------------------------------------------------------------ provenance
+[provenance.params]
+kind = "model"
+note = "grain needs and yields are round numbers in the range of standard estimates for medieval England; untuned"
+[provenance.world]
+kind = "invented"
+note = "a generated hundred; holding sizes echo the virgate / half-virgate / cottage pattern (evidence of shape only)"
+[provenance.entity]
+kind = "model"
+note = "manor, hundred court and village community are the three overlapping authorities named in the audit"
+[provenance.claimable]
+kind = "invented"
+[provenance.action]
+kind = "model"
+[provenance.goals]
+kind = "model"

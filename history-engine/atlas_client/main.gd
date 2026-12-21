@@ -1341,13 +1341,21 @@ func audit() -> Dictionary:
 		var f: Node3D = pnodes[pid]
 		if f.visible:
 			var gi := _first_mesh(f)
-			st[pid] = [snappedf(f.position.x, 0.01), snappedf(f.position.z, 0.01), snappedf(gi.transparency if gi else 0.0, 0.01)]
+			var fade: float = f.get_meta("fade", 0.0) if sprites else (gi.transparency if gi else 0.0)
+			st[pid] = [snappedf(f.position.x, 0.01), snappedf(f.position.z, 0.01), snappedf(fade, 0.01)]
 	for bid in nodes:
 		var gi := _first_mesh(nodes[bid])
 		st[bid] = snappedf(gi.transparency if gi else 0.0, 0.01)
 	var markers := []
 	for c in event_root.get_children():
 		markers.append(c.get_meta("atlas_id", ""))
+	if sprites:     # one MultiMesh draws everyone: count its instances by the person each one shows
+		renderer_only -= 1
+		for pid in sprites.rows:
+			if people.has(pid):
+				tagged += 1
+			elif not unknown_ids.has(pid):
+				unknown_ids.append(pid)
 	return {"unit": unit, "tagged": tagged, "renderer_only": renderer_only, "untagged": untagged.slice(0, 20),
 		"untagged_count": untagged.size(), "unknown_ids": unknown_ids, "state": st, "markers": markers}
 

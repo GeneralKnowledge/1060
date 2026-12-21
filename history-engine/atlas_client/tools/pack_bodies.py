@@ -3,7 +3,8 @@
 Input: a bake directory with bodies.json and raw/<deg>/<body>/{idle,id_idle}_<facing>_<ff>.png: a shaded render and a
 flat material-id render of the same frame, every coloured part drawn in a key colour (one per slot: skin, hair, cloth...).
 Output (into atlas_client/kit/bodies/, generated, not committed):
-  atlas.png   R = shade (render brightness / key brightness, /2), G = slot (1..13 key slots, 14+ fixed colours), A = alpha
+  atlas.png   R = shade (render brightness / key brightness, /2), G = slot (0 empty, 1..13 key slots, 14+ fixed
+              colours), B unused; the client keeps R and G only (2 bytes a texel on the GPU)
   bodies.json layout (cell size, bodies per row, facings, frames, slot names, fixed colours, metres per pixel)
 The shader multiplies a per-person palette colour for the slot by the shade, so one sheet per body shape serves every
 person who wears it. Nothing about a person is baked in: colours come from the palette at draw time.
@@ -24,7 +25,9 @@ def main(bake, out):
     K = np.array([[int(keys[s][i:i + 2], 16) for i in (1, 3, 5)] for s in slots], float)
     deg = "%02d" % int(meta["pitch_deg"])
     nfr = meta["frames"]["idle"]
-    bodies = [b for b in meta["bodies"] if os.path.isdir(os.path.join(bake, "raw", deg, b))]
+    # every body baked at this pitch (several bake runs may share one directory), in a fixed order
+    bodies = sorted(b for b in os.listdir(os.path.join(bake, "raw", deg))
+                    if os.path.isfile(os.path.join(bake, "raw", deg, b, "id_idle_s_00.png")))
     fixed = {}                        # exact rgb -> slot index
     cells = {}
     x0, x1 = 10 ** 9, -1
@@ -63,7 +66,7 @@ def main(bake, out):
     cx0, cw = int(W0 // 2 - half), int(2 * half)
     bpr = max(1, int(np.ceil(np.sqrt(len(bodies) * 8 * nfr * cw * H) / (8 * cw))))
     rows = int(np.ceil(len(bodies) / bpr))
-    atlas = np.zeros((rows * nfr * H, bpr * 8 * cw, 4), np.uint8)
+    atlas = np.zeros((rows * nfr * H, bpr * 8 * cw, 3), np.uint8)
     for i, b in enumerate(bodies):
         bx, by = i % bpr, i // bpr
         for fi, f in enumerate(FACINGS):
@@ -73,10 +76,9 @@ def main(bake, out):
                 blk = atlas[y:y + H, x:x + cw]
                 sl = slice(cx0, cx0 + cw)
                 blk[..., 0] = np.round(shade[:, sl] / 2 * 255)
-                blk[..., 1] = slot[:, sl]
-                blk[..., 3] = np.where(a[:, sl], 255, 0)
+                blk[..., 1] = np.where(a[:, sl], slot[:, sl], 0)
     os.makedirs(out, exist_ok=True)
-    Image.fromarray(atlas, "RGBA").save(os.path.join(out, "atlas.png"))
+    Image.fromarray(atlas, "RGB").save(os.path.join(out, "atlas.png"))
     tpm = 52.0
     info = {"source": "baked with the Emberglass folk baker (unlicensed, private test); packed by tools/pack_bodies.py",
             "bodies": bodies, "bodies_per_row": bpr, "rows": rows, "cell_px": [cw, H], "facings": FACINGS,

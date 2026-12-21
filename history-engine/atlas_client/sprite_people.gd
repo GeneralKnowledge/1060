@@ -28,6 +28,7 @@ var pal_tex: ImageTexture
 var mat: ShaderMaterial
 var cell_m := 2.46            # metres the full cell height spans at the baked scale
 var dirty := false
+var shadows: MultiMeshInstance3D       # one soft disc per person on the ground (renderer-only)
 
 
 static func available() -> bool:
@@ -40,6 +41,7 @@ func setup(capacity: int) -> void:
 		body_index[info["bodies"][i]] = i
 	var img := Image.load_from_file(ProjectSettings.globalize_path("res://kit/bodies/atlas.png")) \
 		if not ResourceLoader.exists("res://kit/bodies/atlas.png") else (load("res://kit/bodies/atlas.png") as Texture2D).get_image()
+	img.convert(Image.FORMAT_RG8)          # shade and slot: 2 bytes a texel
 	var cell: Array = info["cell_px"]
 	cell_m = float(cell[1]) / float(info["texels_per_m"])
 	var cap := 1
@@ -67,6 +69,22 @@ func setup(capacity: int) -> void:
 	# the quads are moved in the shader; a generous box keeps the MultiMesh from being culled
 	custom_aabb = AABB(Vector3(-1e5, -1e3, -1e5), Vector3(2e5, 2e3, 2e5))
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var disc := PlaneMesh.new()
+	disc.size = Vector2(1.0, 0.6)
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/sprite_shadow.gdshader")
+	disc.material = sm
+	var smm := MultiMesh.new()
+	smm.transform_format = MultiMesh.TRANSFORM_3D
+	smm.use_colors = true
+	smm.mesh = disc
+	smm.instance_count = cap
+	smm.visible_instance_count = 0
+	shadows = MultiMeshInstance3D.new()
+	shadows.multimesh = smm
+	shadows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadows.custom_aabb = custom_aabb
+	add_child(shadows)
 
 
 static func body_for(pid: String, sex: String, age: float, r: Dictionary) -> String:
@@ -99,8 +117,9 @@ func palette_for(r: Dictionary, body: String) -> Dictionary:
 		hat = under.darkened(0.1)
 	elif body.contains("scarf"):
 		hat = LINEN
+	# the baked bodies wear the shirt as the main garment, so it takes the recipe's cloth like the 3D figure's coat
 	return {"skin": r["skin"], "hair": r["hair"], "hat": hat, "beard": (r["hair"] as Color).darkened(0.08),
-		"shirt": under if not r["dress"] else cloth, "sleeve": under, "legs": under.darkened(0.25), "shoes": LEATHER.darkened(0.2),
+		"shirt": cloth, "sleeve": cloth.darkened(0.06), "legs": under.darkened(0.25), "shoes": LEATHER.darkened(0.2),
 		"tunic": cloth, "dress": cloth, "apron": LINEN, "belt": LEATHER, "trim": cloth.lightened(0.15) if r["lord"] else cloth.darkened(0.2)}
 
 
@@ -138,6 +157,12 @@ func place(pid: String, pos: Vector3, visible_now: bool, fade: float, scale_k: f
 	var facing := float(hash(pid) % 628) / 100.0          # seeded, like the 3D figures: not simulated
 	multimesh.set_instance_custom_data(i, Color(float(body_index.get(body_of[pid], 0)), float(i), facing, fade if visible_now else 1.0))
 	multimesh.visible_instance_count = maxi(multimesh.visible_instance_count, i + 1)
+	var sh: float = s * 0.42
+	var smm := shadows.multimesh
+	# offset away from the sun's side, like the figures' cast shadows; faded people get no shadow
+	smm.set_instance_transform(i, Transform3D(Basis().rotated(Vector3.UP, 0.5).scaled(Vector3(sh, 1.0, sh)), t.origin + Vector3(0.25, 0.04, 0.12) * sh))
+	smm.set_instance_color(i, Color(0, 0, 0, 1.0 if not visible_now or fade > 0.0 else 0.0))
+	smm.visible_instance_count = multimesh.visible_instance_count
 
 
 func commit() -> void:

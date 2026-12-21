@@ -1,5 +1,5 @@
 // One person as a billboard cut from the shared body atlas (sprite_people.gd). The atlas stores, per texel,
-// R = shade / 2, G = colour slot, A = coverage; the colour comes from the person's palette row at draw time.
+// R = shade / 2 and G = colour slot (0 = empty); the colour comes from the person's palette row at draw time.
 // INSTANCE_CUSTOM = (body index, palette row, facing in radians, fade 0..1). The idle loop runs on the global
 // `clock` (frozen in shot mode), so frames repeat run to run.
 shader_type spatial;
@@ -42,7 +42,8 @@ void fragment() {
 	vec2 cell = vec2(mod(body, bodies_per_row) * 8.0 + facing_ix, floor(body / bodies_per_row) * frames + frame);
 	ivec2 px = ivec2((cell + clamp(UV, 0.0, 0.999)) * cell_px);
 	vec4 t = texelFetch(atlas, px, 0);
-	if (t.a < 0.5) {
+	int slot = int(t.g * 255.0 + 0.5);
+	if (slot == 0) {
 		discard;
 	}
 	// faded = not simulated where they are: dithered see-through, no sorting needed
@@ -51,7 +52,6 @@ void fragment() {
 	if (cd.w > 0.0 && (bayer[f.y * 4 + f.x] + 0.5) / 16.0 < cd.w) {
 		discard;
 	}
-	int slot = int(t.g * 255.0 + 0.5);
 	vec3 c = texelFetch(palette, ivec2(slot, int(row + 0.5)), 0).rgb * (t.r * 2.0);
 	ALBEDO = pow(clamp(c * brightness, 0.0, 1.0), vec3(gamma));   // palette and shade are sRGB values
 }

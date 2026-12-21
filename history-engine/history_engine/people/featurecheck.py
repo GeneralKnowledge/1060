@@ -174,6 +174,21 @@ def _feature(path):
 ACTOR_POOLS = {"remembered", "comrade", "secret_partner"}    # pools that depend on what the actor remembers or hides
 
 
+def _marks(v, sit, u) -> dict:
+    """The marks a decision weighs on the other party: t.flag:x (the bearer's own flag, i.e. truth) or rep.x (what
+    the decider believes of them). Key 'flag:x' / 'rep:x', value whether it is there for this decision."""
+    keys = sorted({k for o in sit.options for k in (o.get("appeal") or {}) if k.startswith(("t.flag:", "rep."))})
+    out = {}
+    ctx = V.Ctx(v, u, sit.actor, sit.other)
+    for k in keys:
+        name = ("flag:" + k[7:]) if k.startswith("t.flag:") else ("rep:" + k[4:])
+        try:
+            out[name] = bool(ctx.get(k))
+        except Exception:
+            continue
+    return out
+
+
 def _redecide(v, s_def, a, t, u, key):
     """What this person would do now, in this situation: None if the situation would not arise, else the action id."""
     ctx = V.Ctx(v, u, a, t)
@@ -543,9 +558,13 @@ class Probe:
             if probe.cf_every and (probe.cf_by_sit[sit.sid] <= probe.cf_floor or probe.decisions % probe.cf_every == 0):
                 probe._counterfactuals(v, sit, u)
             before = _snap(v, sit.actor, sit.other, u)
-            marks_before = {} if sit.other is None else {      # read before the outcome, which may set the mark
-                f: bool(sit.other.flags.get(f)) for f in
-                sorted({k[7:] for o in sit.options for k in (o.get("appeal") or {}) if k.startswith("t.flag:")})}
+            marks_before = {}
+            if sit.other is not None:             # read before the outcome, which may set it; not counted as reads
+                probe._quiet += 1
+                try:
+                    marks_before = _marks(v, sit, u)
+                finally:
+                    probe._quiet -= 1
             with probe.phased("outcome"):
                 out = resolve(v, sit, u)
             if out is not None:
@@ -2301,10 +2320,10 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
         gap = max((abs(with_[a] / nw - without[a] / nn) for a in acts), default=0) if nw and nn else 0
         st = "PASS" if nw >= 10 and nn >= 10 and gap >= 0.15 else "WARN" if nw >= 10 and nn >= 10 else "INFO"
         row(f"mark:{f}:{sid}", "mark", "mark", st,
-            f"{sid}: when the other party carries {f} ({nw} decisions): {share(with_, nw)}; when not ({nn}): {share(without, nn)}; "
+            f"{sid}: when {'the decider believes the other party ' + f[4:] if f.startswith('rep:') else 'the other party carries ' + f} ({nw} decisions): {share(with_, nw)}; when not ({nn}): {share(without, nn)}; "
             f"largest difference {100 * gap:.0f} points",
             "a mark must change how others treat its bearer (needs 10+ decisions each way and a 15-point difference); "
-            "it is read from the bearer, so whether the decider could know of it is a separate question")
+            "rep:* is the decider's own belief (knowledge-gated); flag:* is read from the bearer (truth)")
     lo = [r["lore"] for r in runs if r.get("lore")]
     if runs and not lo:
         row("religion:start_has_history", "religion", "religion", "FAIL",

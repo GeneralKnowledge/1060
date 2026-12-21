@@ -2307,7 +2307,6 @@ func _bench(extra: int) -> void:
 	## Cost test only (--bench=N, with --people=figures|sprites): adds N copies of the village's living people,
 	## spread round the view centre, then times frames and prints one JSON line. The copies are labelled
 	## renderer-only, are never written anywhere and never appear without --bench.
-	print("BENCH start")
 	var src: Array = []
 	for pid in pnodes:
 		if pnodes[pid].visible:

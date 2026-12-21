@@ -1645,7 +1645,7 @@ effects = ["sell_animal a"]
 
 [action.steal]
 text = "{a} goes by night to {t}'s store."
-appeal = { morality = -1.5, courage = 0.5, intrigue = 0.8, "mem.grievance" = 0.8, "a.secret:theft" = 0.6, "memany.faith" = -0.8 }
+appeal = { morality = -1.5, courage = 0.5, intrigue = 0.8, "mem.grievance" = 0.8, "a.secret:theft" = 0.6, "memany.faith" = -0.8, "a.flag:reeve" = -1.0 }
 base = -0.9
 check = { skill = "intrigue", difficulty = 0.45 }
 success = { text = "Nobody sees.", effects = ["transfer food 8 t a", "secret a theft t alone", "a.morality -= 0.03", "flag t robbed", "traces a t"] }

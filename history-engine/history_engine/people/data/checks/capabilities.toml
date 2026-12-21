@@ -433,7 +433,7 @@ any = [{ text = "(is known as|has a name for|has a name in the village|they say 
 id = "renown"
 area = "Community life"
 name = "Become known beyond those who met you (how widely a reputation travels)"
-any = [{ text = "(word of .* spreads|is spoken of in)" }]
+any = [{ text = "([Ww]ord of .* spreads|is spoken of in|having heard of (him|her|them) at market)" }]
 
 [[capability]]
 id = "trustworthiness"

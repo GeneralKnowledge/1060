@@ -617,6 +617,11 @@ class Probe:
                     b = "under 1 year" if age < 1 else "1-5 years" if age < 5 else "5+ years"
                     self.cf_age_n[(fid, b)] += 1
                     self.cf_age_c[(fid, b)] += alt != base
+            if t is not None:                           # the other party's flags (t.flag:*, e.g. a known poacher)
+                for f in sorted(_flags(t)):
+                    t2 = dataclass_replace(t, flags={k: x for k, x in t.flags.items() if k != f})
+                    alt = _redecide(v, s_def, a, t2, u, key)
+                    self._count(f"flag:{f}", sit, base, alt)
             if t is not None:                           # the relationship with the other party, set back to neutral
                 k = (a.id, t.id) if a.id < t.id else (t.id, a.id)
                 r = v.rels.get(k)

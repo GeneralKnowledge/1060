@@ -70,8 +70,8 @@ away = "remarry|share_ale|boast"
 
 [memory.grievance]
 context = ["category:conflict", "friction", "gossip"]
-toward = "challenge|plot_revenge|avoid|slander|strike_at_property|settle_score|confront|insult|spread_gossip"
-away = "forgive|let_it_go|make_peace|hold_tongue|keep_secret"
+toward = "challenge|plot_revenge|avoid|slander|strike_at_property|settle_score|confront|insult|spread_gossip|come_to_blows|lie_in_wait|repay_blow|take_up_feud|accuse_of_assault|accuse_of_killing"
+away = "forgive|let_it_go|make_peace|hold_tongue|keep_secret|let_blow_go|mourn_and_wait"
 
 [memory.fear]
 context = ["category:military", "category:conflict", "category:politics"]

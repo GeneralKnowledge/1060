@@ -208,6 +208,10 @@ age = [16, 26]
 occupation = "miller"
 age = [24, 45]
 food = 4.0
+[incomer.tenant]          # comes for a vacant holding no one in the village took (Village.relet)
+occupation = "ceorl"
+age = [20, 35]
+food = 6.0
 [incomer.settler]
 occupation = "cottar"
 age = [18, 35]
@@ -2128,6 +2132,41 @@ year = 1060
 title = "The Battle of Hastings does not happen"
 block = "battle:hastings"
 year = 1066
+
+# ---- a vacant holding: the reeve offers it by the manor's custom (made by Village.relet at Michaelmas)
+[[situation]]
+id = "vacant_holding"
+trigger = "activity"
+category = "ambition"
+text = "The reeve offers {a} a holding that has fallen vacant, for rent and the lord's work."
+actions = ["take_up_holding", "stay_as_before"]
+
+[action.take_up_holding]
+text = "{a} takes up the vacant holding."
+appeal = { ambition = 0.6, stewardship = 0.4, courage = 0.2, "h.food" = -0.05 }
+base = 0.3
+effects = ["take_holding a"]
+
+[action.stay_as_before]
+text = "{a} will not take on the holding and its rent."
+appeal = { courage = -0.4, ambition = -0.3, loyalty = 0.2 }
+base = 0.0
+effects = []
+
+[relet]                   # Village.relet: vacant holdings are let again rather than left to the demesne
+let_min = 8               # acres vacant before the reeve offers a holding
+holding_acres = 15        # the size of holding offered
+landless_below = 4        # acres: who counts as landless
+age = [18, 50]
+not = ["priest", "thegn", "knight", "slave", "retainer"]
+tries = 3                 # villagers asked in turn, for each holding
+per_year = 3              # holdings the reeve can let in one Michaelmas
+ask_again = 36            # months before the reeve asks someone who refused again
+tenant_chance = 0.5       # a year with no taker: a tenant from elsewhere comes for it
+tenant_wife = 0.6
+[provenance.relet]
+kind = "model"
+note = "re-letting vacant villein holdings was normal manorial practice (general history); sizes and rates are ours"
 
 # ---- households split: a married son under his father's roof wants a hearth of his own
 [[situation]]

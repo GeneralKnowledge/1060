@@ -1123,6 +1123,85 @@ class Village:
                 elif rec is not None and p.id in q.children:
                     self.cons.life(q, "lost_child", rec.id, (p.id,))
 
+    def vacate(self, acres: float, rid: str):
+        """A holding has gone back to the lord with no one to hold it: the manor's books list it as vacant."""
+        self.state.setdefault("vacant", []).append([round(float(acres), 1), rid])
+
+    def let_land(self, hid: str, acres: float, rid: str) -> float:
+        """Demesne land let to a household (logged with the record that let it). Returns the acres let."""
+        take = round(min(float(acres), self.settlement.demesne_acres), 1)
+        if take <= 0:
+            return 0.0
+        self.settlement.demesne_acres -= take
+        self.houses[hid].hh.land_acres += take
+        self.econ.log.append({"kind": "village", "what": "land", "household": hid, "acres": take, "from": "demesne",
+                              "record": rid})
+        left = take
+        for v in self.state.get("vacant", []):        # oldest vacancies are filled first
+            d = min(v[0], left)
+            v[0], left = round(v[0] - d, 1), left - d
+        self.state["vacant"] = [v for v in self.state.get("vacant", []) if v[0] >= 0.5]
+        return take
+
+    def relet(self, u: int):
+        """Michaelmas: by the custom of the manor the lord's reeve lets a holding that has fallen vacant rather
+        than leave it to the demesne. It is offered in turn to a few landless villagers (each decides on their own
+        circumstances: pack situation vacant_holding); if none takes it, a tenant from elsewhere may come for it.
+        What the reeve does is the manor's custom resolving, not anyone's private choice."""
+        rl = self.pack.get("relet")
+        if not rl or not self.state.get("lord"):
+            return
+
+        def landless(p):
+            if not p.present(u) or p.away or p.age(u) < rl["age"][0] or p.age(u) > rl["age"][1]:
+                return False
+            if p.role == "lord" or p.household == self.state.get("lord_house") or p.occupation in rl["not"]:
+                return False
+            if p.household not in self.houses or self.houses[p.household]["land"] >= rl["landless_below"]:
+                return False
+            if u - p.flags.get("refused_holding", -10 ** 6) < rl["ask_again"]:
+                return False                          # the reeve does not ask again so soon
+            head = self.head_of(p.household)
+            if head is not None and head.id == p.id:
+                return True
+            return p.sex == "m" and (p.spouse is not None or p.age(u) >= 20)
+
+        asked = set()
+        for k in range(rl["per_year"]):
+            vac = self.state.get("vacant", [])
+            acres = round(min(sum(v[0] for v in vac), rl["holding_acres"], self.settlement.demesne_acres), 1)
+            if acres < rl["let_min"]:
+                return
+            pool = sorted((p for p in self.living(u) if p.id not in asked and landless(p)),
+                          key=lambda q: self.roll("relet", u, k, q.id))[:rl["tries"]]
+            tenant = self.roll("relet_tenant", u, k) < rl["tenant_chance"]
+            if not pool and not tenant:
+                return
+            rec = self.add_record(Record("", u, "economy", "lordship", f"The reeve offers a vacant holding of {acres:g} "
+                                         "acres for rent and the lord's work.", cause=[v[1] for v in vac][:4]))
+            self.state["holding_offer"] = {"acres": acres, "record": rec.id, "taken": 0.0}
+            for p in pool:
+                asked.add(p.id)
+                sit = self.work._situation("vacant_holding", p, None, [rec.id]) if self.work is not None else None
+                if sit is not None:
+                    resolver.resolve(self, sit, u)
+                if self.state["holding_offer"]["taken"]:
+                    break
+                p.flags["refused_holding"] = u
+            if not self.state["holding_offer"]["taken"]:
+                if not tenant:
+                    self.state.pop("holding_offer", None)
+                    return
+                r2 = self.add_record(Record("", u, "economy", "lordship", "No one in the village takes the holding; "
+                                            "a tenant comes from elsewhere for it.", cause=[rec.id]))
+                p = resolver.incomer(self, "tenant", u, r2, None)
+                self.let_land(p.household, acres, r2.id)
+                p.flags["took_holding"] = u
+                p.flags["took_holding#rec"] = r2.id
+                if self.roll("relet_wife", u, k) < rl["tenant_wife"]:
+                    resolver.incomer(self, "spouse", u, r2, p)
+            self.state.pop("holding_offer", None)
+
     def settle_holding(self, p: Person, u: int, rec: Record | None):
         """A head has died. If a grown member is still at home (a widow, a son) the holding stays with them: the
         widow's claim. If no one grown is left, the holding goes with an heir in another household of the village:
@@ -1144,6 +1223,7 @@ class Village:
             if land >= 1:
                 r = self.add_record(Record("", u, "economy", "family", f"No one is left to hold {p.name}'s land; "
                                            f"{land:g} acres go back to the lord.", p.id, None, [rid], involved=[p.id]))
+                self.vacate(land, r.id)
                 self.cons.act({"kind": "seize_land", "household": old, "acres": land, "note": "escheat"}, r.id)
             return
         heir = heirs[0]
@@ -1291,6 +1371,7 @@ class Village:
                 h.pop("hungry", None)
         if month == e["harvest_month"]:
             self.michaelmas(u)
+            self.relet(u)
 
     def michaelmas(self, u: int, quiet: bool = False):
         """The shared economy's harvest step: harvest, eating, tithe, rent and wages for the year, then its

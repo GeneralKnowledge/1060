@@ -256,28 +256,53 @@ def effect(v, e: str, c, rec):
     elif verb == "moot" and R(args[0]) and R(args[1]):    # moot <accuser> <accused> <what>: the hundred court
         moot(v, R(args[0]), R(args[1]), args[2] if len(args) > 2 else "theft", c.u, rec)
     elif verb == "new_house" and R(args[0]):                 # new_house <who> [<from whom> <share of their land>]
-        p = R(args[0])
-        old = p.household
-        hid = v.new_house(p.occupation if p.occupation in ("ceorl", "cottar", "smith", "miller") else "cottar",
-                          cls="villein" if len(args) > 2 else "cottar")
-        if len(args) > 2 and R(args[1]):
-            src = v.houses[R(args[1]).household]
-            acres = round(src["land"] * float(args[2]))
-            if acres >= 1 and src.id != hid:
-                v.act({"kind": "seize_land", "household": src.id, "to": hid, "acres": acres,
-                       "note": "a share of the family land"}, rec.id)
-        v.act({"kind": "transfer", "from": old, "to": hid, "amount": round(min(6.0, max(0.0, v.houses[old].food())) * v.pm, 1),
-               "note": "food to start the new household"}, rec.id)
-        p.household = hid
-        if p.spouse and v.people[p.spouse].household == old:
-            v.people[p.spouse].household = hid
-        for q in v.people.values():
-            if q.household == old and p.id in q.parents and q.age(c.u) < 14:
-                q.household = hid
-        v.houses[hid]["cause"]["food"] = rec.id
-        v.sync()
+        set_up_house(v, R(args[0]), c.u, rec, R(args[1]) if len(args) > 2 else None,
+                     float(args[2]) if len(args) > 2 else 0.0, cls="villein" if len(args) > 2 else "cottar")
+    elif verb == "take_holding" and R(args[0]):              # take_holding <who>: the holding the reeve offers
+        take_holding(v, R(args[0]), c.u, rec)
     else:
         raise ValueError(f"unknown effect {e!r}")
+
+
+def set_up_house(v, p, u: int, rec, src_person=None, share: float = 0.0, cls: str = "cottar") -> str:
+    """p moves out with spouse and children under 14 into a new household, with food to start from the old one
+    and, if given, a share of src_person's land."""
+    old = p.household
+    hid = v.new_house(p.occupation if p.occupation in ("ceorl", "cottar", "smith", "miller") else "cottar", cls=cls)
+    if src_person is not None:
+        src = v.houses[src_person.household]
+        acres = round(src["land"] * share)
+        if acres >= 1 and src.id != hid:
+            v.act({"kind": "seize_land", "household": src.id, "to": hid, "acres": acres,
+                   "note": "a share of the family land"}, rec.id)
+    v.act({"kind": "transfer", "from": old, "to": hid, "amount": round(min(6.0, max(0.0, v.houses[old].food())) * v.pm, 1),
+           "note": "food to start the new household"}, rec.id)
+    p.household = hid
+    if p.spouse and v.people[p.spouse].household == old:
+        v.people[p.spouse].household = hid
+    for q in v.people.values():
+        if q.household == old and p.id in q.parents and q.age(u) < 14:
+            q.household = hid
+    v.houses[hid]["cause"]["food"] = rec.id
+    v.sync()
+    return hid
+
+
+def take_holding(v, p, u: int, rec):
+    """p takes up the vacant holding the lord's reeve offered (Village.relet): a head of a landless household
+    takes the land into it; anyone else sets up a new household on it with spouse and small children."""
+    offer = v.state.get("holding_offer")
+    if not offer:
+        return
+    head = v.head_of(p.household)
+    hid = p.household if head is not None and head.id == p.id else set_up_house(v, p, u, rec, cls="villein")
+    got = v.let_land(hid, offer["acres"], rec.id)
+    offer["taken"] = got
+    p.flags["took_holding"] = u
+    p.flags["took_holding#rec"] = rec.id
+    if p.occupation == "cottar":
+        p.occupation = "ceorl"
+    rec.text += f" ({got:g} acres.)"
 
 
 def leave(v, p, where: str, u: int, rec):
@@ -313,6 +338,7 @@ def leave(v, p, where: str, u: int, rec):
     if hid in v.houses and not v.members(hid):
         h = v.houses[hid]
         if h.hh.land_acres >= 1:
+            v.vacate(h.hh.land_acres, rec.id)
             v.cons.act({"kind": "seize_land", "household": hid, "acres": h.hh.land_acres, "note": "left empty"}, rec.id)
             rec.text += " The holding goes back to the lord."
     v.sync()
@@ -709,7 +735,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "tell_spouse", "help_fields", "apprentice", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
+         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "take_holding", "tell_spouse", "help_fields", "apprentice", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
 
 
 PROVENANCE_KINDS = ("evidence", "model", "invented")

@@ -1496,6 +1496,40 @@ def _lineage(L, vid):
         vid = x["parent"]
 
 
+LIFE_PATHS = {   # one person's life must hold these capabilities in this order (scenarios count them across a village)
+    "master_craftsman": ["apprentice", "practise_skill", "independent_practice|paid_service", "reputation", "rise_in_station|office"],
+}
+
+
+def life_paths(v) -> dict:
+    """For each LIFE_PATHS entry: how many people's own records (as actor, target or involved) hold every step in
+    order, how many reach each step, and one example. A step 'a|b' is met by either capability."""
+    caps = {c["id"]: c for c in load_capabilities()}
+    mine = defaultdict(list)
+    for r in v.records:
+        for pid in {x for x in [r.actor, r.target, *(r.involved or [])] if x}:
+            mine[pid].append(r)
+    out = {}
+    for name, steps in LIFE_PATHS.items():
+        reach, done, example = Counter(), 0, None
+        for pid, recs in mine.items():
+            recs.sort(key=lambda r: r.unit)
+            i, at = 0, []
+            for r in recs:
+                if i < len(steps) and any(_matches(r, alt) for c in steps[i].split("|") for alt in caps[c].get("any", [])):
+                    at.append(r)
+                    i += 1
+            for k in range(i):
+                reach[k] += 1
+            if i == len(steps):
+                done += 1
+                if example is None:
+                    example = {"person": pid, "years": [ym // 12 for ym in (x.unit for x in at)],
+                               "steps": [x.text[:90] for x in at]}
+        out[name] = {"steps": steps, "reach": [reach[k] for k in range(len(steps))], "done": done, "example": example}
+    return out
+
+
 def run_one(args):
     scenario, seed, end, offline, cf_every, busy_rule = args[:6]
     cf_floor = args[6] if len(args) > 6 else T["cf_floor"]
@@ -1571,6 +1605,7 @@ def run_one(args):
                   for r, c in probe.rank_sits.items()},
         "interactions": interactions(v, load_capabilities(part="interaction"), probe),
         "lore": lore_summary(v, before),
+        "life_paths": life_paths(v),
         "knowledge": knowledge(v, probe),
         "causes": causes_typed(v),
         "culture": culture(v, probe),
@@ -2324,6 +2359,18 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
             f"largest difference {100 * gap:.0f} points",
             "a mark must change how others treat its bearer (needs 10+ decisions each way and a 15-point difference); "
             "rep:* is the decider's own belief (knowledge-gated); flag:* is read from the bearer (truth)")
+    for name, steps in LIFE_PATHS.items():
+        lp = [r["life_paths"][name] for r in runs if r.get("life_paths", {}).get(name)]
+        if not lp:
+            continue
+        done = sum(x["done"] for x in lp)
+        reach = [sum(x["reach"][k] for x in lp) for k in range(len(steps))]
+        ex = next((x["example"] for x in lp if x["example"]), None)
+        row(f"life:{name}", "life", "life", "PASS" if done else "WARN",
+            f"{done} people lived the whole path in {sum(1 for x in lp if x['done'])} of {len(lp)} runs; reached each step: "
+            + ", ".join(f"{st} {n}" for st, n in zip(steps, reach))
+            + (f"; e.g. {ex['person']} in years {ex['years']}: " + " / ".join(ex["steps"]) if ex else ""),
+            "one person's own life holds every step in order (a scenario only counts them across the village)")
     lo = [r["lore"] for r in runs if r.get("lore")]
     if runs and not lo:
         row("religion:start_has_history", "religion", "religion", "FAIL",

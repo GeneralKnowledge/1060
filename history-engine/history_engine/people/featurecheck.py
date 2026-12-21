@@ -1544,15 +1544,19 @@ def _reeve_vacancy(v, u):
 LIFE_PATHS = {   # one person's life must hold these capabilities in this order (scenarios count them across a village)
     "master_craftsman": ["apprentice", "practise_skill", "independent_practice|paid_service", "reputation", "rise_in_station|office"],
 }
+# Whose step a record is: the one taken on (target), the one who practises, sets up, mends, buys or takes office
+# (actor), the one the village names (target). Being merely involved (working beside the master on his mend) is not it.
+STEP_ROLE = {"apprentice": "target", "reputation": "target"}
 
 
 def life_paths(v) -> dict:
-    """For each LIFE_PATHS entry: how many people's own records (as actor, target or involved) hold every step in
-    order, how many reach each step, and one example. A step 'a|b' is met by either capability."""
+    """For each LIFE_PATHS entry: how many people's own records hold every step in
+    order, how many reach each step, and one example. A step 'a|b' is met by either capability; the person must hold
+    the step's role in the record (STEP_ROLE, default actor)."""
     caps = {c["id"]: c for c in load_capabilities()}
     mine = defaultdict(list)
     for r in v.records:
-        for pid in {x for x in [r.actor, r.target, *(r.involved or [])] if x}:
+        for pid in {x for x in [r.actor, r.target] if x}:
             mine[pid].append(r)
     out, ready = {}, {}
     for name, steps in LIFE_PATHS.items():
@@ -1561,7 +1565,8 @@ def life_paths(v) -> dict:
             recs.sort(key=lambda r: r.unit)
             i, at = 0, []
             for r in recs:
-                if i < len(steps) and any(_matches(r, alt) for c in steps[i].split("|") for alt in caps[c].get("any", [])):
+                if i < len(steps) and any(getattr(r, STEP_ROLE.get(c, "actor")) == pid and _matches(r, alt)
+                                          for c in steps[i].split("|") for alt in caps[c].get("any", [])):
                     at.append(r)
                     i += 1
             for k in range(i):

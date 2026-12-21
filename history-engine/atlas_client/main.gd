@@ -2365,7 +2365,19 @@ func _bench(extra: int) -> void:
 		times.append((now - last) / 1000.0)
 		last = now
 	times.sort()
-	var out := {"mode": "sprites" if sprites else "figures", "people_drawn": src.size() + extra, "build_ms": snappedf(build_ms, 0.1),
+	var vp := get_viewport().get_visible_rect()
+	var on_screen := 0
+	var spots: Array = []
+	for pid in src:
+		spots.append(pnodes[pid].position)
+	for k in extra:
+		var a := float(k) * 2.39996
+		var r := 4.0 + 2.2 * sqrt(float(k))
+		spots.append(cam_target + Vector3(cos(a) * r, 0.0, sin(a) * r))
+	for p in spots:
+		if not cam.is_position_behind(p) and vp.has_point(cam.unproject_position(p)):
+			on_screen += 1
+	var out := {"mode": "sprites" if sprites else "figures", "people_in_scene": src.size() + extra, "people_on_screen": on_screen, "build_ms": snappedf(build_ms, 0.1),
 		"frame_ms_median": snappedf(times[n_frames / 2], 0.01), "frame_ms_p90": snappedf(times[n_frames * 9 / 10], 0.01),
 		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"objects": Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),

@@ -57,3 +57,43 @@ def test_without_the_custom_the_land_stays_with_the_lord():
     v = Village(pk, 1, 1066, [], end="1095-12", domesday=None).run()
     assert not [r for r in v.records if "reeve offers a vacant holding" in r.text]
     assert not [p for p in v.people.values() if p.flags.get("took_holding")]
+
+
+def _head(v):
+    u = v.end
+    for hid in sorted(v.houses):
+        p = v.head_of(hid)
+        if p and hid != v.state["lord_house"] and v.houses[hid].hh.cls not in ("slave", "lord") and p.age(u) >= 16:
+            return hid, p
+    raise AssertionError("no head")
+
+
+def test_an_ox_bought_costs_grain_and_is_logged(run):
+    v = copy.deepcopy(run)
+    hid, p = _head(v)
+    h = v.houses[hid]
+    h.hh.store_kg += 2000
+    store, oxen = h.hh.store_kg, h.hh.livestock
+    rec = v.add_record(Record("", v.end, "decision", "work", "buys an ox (test)", p.id, cause=["start"]))
+    assert v.buy_ox(hid, rec.id)
+    assert h.hh.livestock == oxen + 1 and h.hh.store_kg < store
+    assert any(e.get("what") == "oxen" and e.get("record") == rec.id for e in v.econ.log)
+    h.hh.store_kg = 0
+    assert not v.buy_ox(hid, rec.id)                       # no grain, no ox
+
+
+def test_the_reeve_lends_from_the_lords_barn_as_a_debt_to_the_lord(run):
+    from history_engine.people import resolver
+    v = copy.deepcopy(run)
+    hid, p = _head(v)
+    v.settlement.lord_store_kg = 20000.0
+    store = v.houses[hid].hh.store_kg
+    rec = v.add_record(Record("", v.end, "decision", "everyday", "asks the reeve (test)", p.id, cause=["start"]))
+    resolver.manor_loan(v, p, v.end, rec)
+    assert rec.outcome == "lent"
+    assert v.houses[hid].hh.store_kg > store and v.settlement.lord_store_kg < 20000
+    assert any(o.kind == "debt" and o.to == v.state["lord_house"] for o in v.econ.household(hid).obligations)
+    v.settlement.lord_store_kg = 0.0                        # an empty barn: nothing to lend
+    rec2 = v.add_record(Record("", v.end, "decision", "everyday", "asks again (test)", p.id, cause=["start"]))
+    resolver.manor_loan(v, p, v.end, rec2)
+    assert rec2.outcome == "refused"

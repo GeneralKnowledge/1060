@@ -204,6 +204,11 @@ def effect(v, e: str, c, rec):
         if h["animals"] >= 1:
             v.act({"kind": "sell_livestock", "household": h.id, "head": 1}, rec.id)
             h["cause"]["food"] = h["cause"]["animals"] = rec.id
+    elif verb == "manor_loan" and R(args[0]):              # manor_loan <who>: grain from the lord's barn, by custom
+        manor_loan(v, R(args[0]), c.u, rec)
+    elif verb == "buy_ox" and R(args[0]):
+        if not v.buy_ox(R(args[0]).household, rec.id):
+            rec.text += " (but cannot raise the price.)"
     elif verb == "seize" and R(args[0]) and R(args[1]):
         seize(v, R(args[0]), R(args[1]), rec)
     elif verb == "levy" and R(args[0]):
@@ -262,6 +267,32 @@ def effect(v, e: str, c, rec):
         take_holding(v, R(args[0]), c.u, rec)
     else:
         raise ValueError(f"unknown effect {e!r}")
+
+
+def manor_loan(v, p, u: int, rec):
+    """A tenant asks the reeve for grain from the manor's reserve in a hungry time. By the manor's custom the reeve
+    lends what can be spared, as a debt to the lord due after the next harvest; a household already deep in the
+    lord's debt, or a barn with nothing to spare, gets nothing. The reeve's answer is the manor's resolution: the
+    asker only knew the lord's barn was there."""
+    cfg = v.pack["manor_loan"]
+    hid, lh = p.household, v.state.get("lord_house")
+    need = mind.hh_need(v, hid) or 1
+    owed = sum(d["amount"] for (dh, ch), d in v.debts.items() if dh == hid and ch == lh)
+    spare = v.settlement.lord_store_kg - cfg["keep_kg"]
+    amt = round(min(cfg["months"] * need * v.pm, spare), 1)
+    if lh is None or owed >= cfg["owed_cap"] * need or amt < need * v.pm:
+        rec.text += " " + ("The reeve will lend no more to a household so deep in the lord's debt." if lh and owed >= cfg["owed_cap"] * need
+                           else "The reeve has nothing to spare.")
+        rec.outcome = "refused"
+        return
+    y, m = divmod(u + cfg["due_months"], 12)
+    r = v.act({"kind": "lend", "from": v.sid, "to": hid, "amount": amt, "due_year": y, "due_month": m + 1,
+               "note": "grain from the lord's barn"}, rec.id)
+    ob = next(o for o in v.econ.household(hid).obligations if o.id == r["effect"]["obligation"])
+    ob.to = lh                                        # owed to the lord, repaid into his barn
+    v.houses[hid]["cause"]["food"] = rec.id
+    rec.text += f" The reeve lends {amt / v.pm / need:.0f} months' grain, to be repaid after the harvest."
+    rec.outcome = "lent"
 
 
 def set_up_house(v, p, u: int, rec, src_person=None, share: float = 0.0, cls: str = "cottar") -> str:
@@ -387,7 +418,7 @@ def moot(v, a, t, what: str, u: int, rec):
     guilty = wronged is not None and (wronged.id == a.id or wronged.household == a.household
                                       or a.id in {x.id for x in violence_kin(v, wronged)})
     pr = k.get("guilty", 0.7) if guilty else k.get("innocent", 0.15)
-    pr += k.get("standing", 0.3) * (a.standing - t.standing) + (k.get("known_thief", 0.2) if t.flags.get("thief") else 0.0)
+    pr += k.get("standing", 0.3) * (a.standing - t.standing) + (k.get("known_thief", 0.2) if t.flags.get(crime["flag"]) else 0.0)
     # oath-helpers: the accused clears himself with neighbours who will swear to his word, the accuser brings his
     # own. Who swears is a matter of friendship, kin and liking, and of what each swearer thinks of the accused
     # (a man they believe a thief finds no one to swear for him), never of the truth.
@@ -735,7 +766,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "take_holding", "tell_spouse", "help_fields", "apprentice", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
+         "transfer", "lend", "sell_animal", "buy_ox", "manor_loan", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "take_holding", "tell_spouse", "help_fields", "apprentice", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
 
 
 PROVENANCE_KINDS = ("evidence", "model", "invented")

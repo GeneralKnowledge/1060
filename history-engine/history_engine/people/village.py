@@ -341,6 +341,18 @@ class Village:
             self.econ.log.append({"kind": "village", "what": "oxen", "household": hh.id, "head": oxen, "record": rid})
         return hh.id
 
+    def buy_ox(self, hid: str, rid: str) -> bool:
+        """An ox bought from outside the village (at market or from a drover) for grain at the economy's price."""
+        price = S.param("ox_price_kg_grain", self.pick)
+        h = self.houses[hid]
+        if h.hh.store_kg < price:
+            return False
+        self.adjust(hid, -price, "food", rid)
+        h.hh.livestock = round(h.hh.livestock + 1, 1)
+        self.econ.log.append({"kind": "village", "what": "oxen", "household": hid, "head": 1, "record": rid})
+        h["cause"]["animals"] = rid
+        return True
+
     def adjust(self, hid: str, kg: float, what: str = "food", rid: str | None = None):
         """An outcome the economy has no action for (ale sold, a court's award, silver from town): logged in the
         economy's own log with the record that caused it."""
@@ -507,6 +519,11 @@ class Village:
             return len(self.members(hid))
         if name.startswith("cond:"):
             return self.cons.has(name[5:], hid)
+        if name in ("oxen_short", "spare_after_ox"):     # the household's own fields and barn
+            per_ox = S.param("acres_per_ploughland", self.pick) / S.TEAM_OXEN
+            if name == "oxen_short":
+                return round(max(0.0, h["land"] / per_ox - h["animals"]), 1)
+            return round(h["food"] / need - S.param("ox_price_kg_grain", self.pick) / self.pm / need, 2)
         if name == "debt":
             return sum(d["amount"] for (dh, _), d in self.debts.items() if dh == hid)
         if name == "credit":

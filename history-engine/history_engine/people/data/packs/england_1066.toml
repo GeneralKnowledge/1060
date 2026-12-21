@@ -386,6 +386,8 @@ date = "1066-12"
 "h.food" = "the household's food (months)"
 "h.surplus" = "food to spare (months)"
 "h.animals" = "animals left"
+"h.oxen_short" = "oxen too few for the land"
+"h.spare_after_ox" = "food left after buying an ox (months)"
 "h.debt" = "the household's debts"
 "h.land" = "land held (acres)"
 "th.land" = "their family's land (acres)"
@@ -410,6 +412,9 @@ date = "1066-12"
 "t.flag:talked_about" = "talked about in the village"
 "a.flag:distinguished" = "was honoured for courage"
 "a.flag:hid_grain" = "has hidden grain before"
+"t.flag:poacher" = "caught poaching before"
+"a.flag:violent" = "named violent at court before"
+"a.flag:killed" = "has killed before"
 "mem.suspects" = "suspects them"
 "mem.absences" = "has noticed them often away"
 "mem.saw_together" = "saw them with someone"
@@ -768,7 +773,7 @@ find = "neighbour_head"
 find_if = ["th.surplus >= 2"]
 find_weight = { "rel.affection" = 1.5, "rel.kin" = 1.0, "rel.trust" = 0.5, "mem.friendship" = 2.0, "rep.well_off" = 1.5 }
 because = ["h.food"]
-actions = ["ask_help", "borrow", "sell_animal", "steal", "migrate", "endure"]
+actions = ["ask_help", "borrow", "ask_the_reeve", "sell_animal", "steal", "migrate", "endure"]
 urgency = 3.0
 urgency_from = { "h.food" = -1.0 }
 cooldown = 3
@@ -779,9 +784,20 @@ category = "everyday"
 text = "{a}'s household is running short of food, and nobody nearby has much to spare."
 when = ["a.is_head", "h.food < 1"]
 because = ["h.food"]
-actions = ["sell_animal", "migrate", "endure"]
+actions = ["ask_the_reeve", "sell_animal", "migrate", "endure"]
 urgency = 2.5
 cooldown = 3
+
+[[situation]]
+id = "short_of_oxen"
+category = "work"
+text = "{a}'s holding has more land than {a.her} oxen can plough."
+when = ["a.is_head", "h.oxen_short >= 1", "h.spare_after_ox >= 6"]
+because = ["h.oxen_short", "h.food"]
+actions = ["buy_ox", "make_do_with_oxen"]
+urgency = 0.6
+chance = 0.1
+cooldown = 12
 
 [[situation]]
 id = "debt_due"
@@ -1390,18 +1406,18 @@ appeal = { craft = -0.5, ambition = -0.3 }
 
 [action.fine_poacher]
 text = "{a} fines {t} for the deer."
-appeal = { pride = 0.4, ambition = 0.3, morality = -0.1, "rel.affection" = -0.5 }
+appeal = { pride = 0.4, ambition = 0.3, morality = -0.1, "rel.affection" = -0.5, "t.flag:poacher" = 0.4 }
 base = 0.3
 effects = ["transfer food 40 t a", "memory t grievance a 0.4", "t.standing -= 0.05", "flag t poacher"]
 
 [action.let_poacher_off]
 text = "{a} lets {t} off with a warning."
-appeal = { morality = 0.5, social = 0.3, pride = -0.4, "rel.affection" = 0.8, "rel.kin" = 0.5 }
+appeal = { morality = 0.5, social = 0.3, pride = -0.4, "rel.affection" = 0.8, "rel.kin" = 0.5, "t.flag:poacher" = -1.0 }
 effects = ["memory t gratitude a 0.4", "memory t fear a 0.2", "flag t poacher"]
 
 [action.take_poacher_to_court]
 text = "{a} has {t} brought before the hundred court for poaching."
-appeal = { pride = 0.6, vengeance = 0.4, morality = -0.2, "rel.affection" = -0.8 }
+appeal = { pride = 0.6, vengeance = 0.4, morality = -0.2, "rel.affection" = -0.8, "t.flag:poacher" = 1.0 }
 base = -0.3
 effects = ["transfer food 80 t a", "memory t grievance a 0.6", "memory t shame - 0.3", "t.standing -= 0.1", "flag t poacher"]
 
@@ -1458,6 +1474,34 @@ id = "refuse"
 text = "{t} will not lend."
 appeal = { morality = -0.3, "mem.cheated" = 2.0, "mem.grievance" = 1.2, "rel.rivalry" = 1.0, "owed.amount" = 0.1, "rep.thief" = 1.0, "mem.cheated*rel.trust" = -2.0 }
 effects = ["memory a grievance t 0.35", "rel.affection -= 0.15"]
+
+[action.ask_the_reeve]
+text = "{a} goes to the reeve to borrow grain from the lord's barn."
+appeal = { stewardship = 0.4, loyalty = 0.3, pride = -0.3, "h.debt" = -0.05 }
+base = 0.4
+requires = ["not a.is_lord", "a.free"]
+effects = ["manor_loan a"]
+
+[manor_loan]             # resolver.manor_loan: the reeve lends from the manor's reserve by custom
+months = 6               # months of the household's food lent at most
+owed_cap = 12            # months of food already owed to the lord: no more
+keep_kg = 1000           # the reeve keeps this much back
+due_months = 12
+[provenance.manor_loan]
+kind = "model"
+note = "manors lent seed and bread corn to tenants in dearth (general history); amounts are ours"
+
+[action.buy_ox]
+text = "{a} buys an ox with grain from the store."
+appeal = { stewardship = 0.8, ambition = 0.4, intellect = 0.2, "h.oxen_short" = 0.3 }
+base = 0.2
+effects = ["buy_ox a"]
+
+[action.make_do_with_oxen]
+text = "{a} keeps the grain and makes do with the beasts {a.she} has."
+appeal = { stewardship = -0.3, courage = -0.2, "h.food" = -0.05 }
+base = 0.0
+effects = []
 
 [action.sell_animal]
 text = "{a} sells one of the animals."
@@ -1615,14 +1659,14 @@ effects = ["unflag a revenge", "soothe a t 0.4"]
 
 [action.come_to_blows]
 text = "{a} goes for {t}."
-appeal = { temperament = 1.0, courage = 0.6, pride = 0.4, morality = -0.5, diplomacy = -0.4, "mem.grievance" = 1.0, "mem.grievance*vengeance" = 1.0, "memany.faith" = -0.3, "rep.violent" = -0.6, "mem.fear" = -1.0 }
+appeal = { temperament = 1.0, courage = 0.6, pride = 0.4, morality = -0.5, diplomacy = -0.4, "mem.grievance" = 1.0, "mem.grievance*vengeance" = 1.0, "memany.faith" = -0.3, "rep.violent" = -0.6, "mem.fear" = -1.0, "a.flag:violent" = 0.4, "a.flag:killed" = 0.4 }
 base = -1.6
 requires = ["mem.grievance >= 0.3", "a.age >= 14", "a.age <= 60"]
 effects = ["brawl a t", "rel.rivalry += 0.3", "rel.affection -= 0.3"]
 
 [action.lie_in_wait]
 text = "{a} lies in wait for {t} on the woodland path."
-appeal = { vengeance = 1.2, morality = -2.0, courage = 0.5, intrigue = 0.5, "mem.grievance*vengeance" = 2.0, "memany.faith" = -0.8 }
+appeal = { vengeance = 1.2, morality = -2.0, courage = 0.5, intrigue = 0.5, "mem.grievance*vengeance" = 2.0, "memany.faith" = -0.8, "a.flag:killed" = 0.8 }
 base = -3.0
 requires = ["mem.grievance >= 0.7", "a.age >= 16"]
 effects = ["ambush a t", "unflag a revenge"]

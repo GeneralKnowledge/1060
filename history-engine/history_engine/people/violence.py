@@ -98,7 +98,6 @@ def death(v, dead, killer, rec, how: str, secret: bool):
             continue
         m.flags["kin_killed"] = u
         m.flags["kin_killed#rec"] = rec.id
-        m.flags["kin_killed_who"] = dead.id
         if not secret:
             v.cons.memory(m, "grievance", killer.id, rec.id, 0.9, f"{killer.name} killed {dead.name}")
     if secret:

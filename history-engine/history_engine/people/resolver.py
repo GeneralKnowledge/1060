@@ -765,7 +765,9 @@ def incomer(v, kind: str, u: int, rec, partner):
             v.new_house(spec["occupation"], food=spec.get("food", 6.0), rid=rec.id)
     occ = spec["occupation"]
     if partner is not None:
-        occ = "housewife" if sex == "f" else (partner.occupation if partner.occupation in v.occupations else "ceorl")
+        # a husband moving in takes up work fit for a man (not his wife's place as housewife or maid)
+        occ = "housewife" if sex == "f" else (partner.occupation if partner.occupation in v.occupations
+                                              and partner.occupation not in ("housewife", "maid") else "ceorl")
     p = v.add(pid, sex, u - 12 * r.randint(*spec["age"]) - r.randint(0, 11), occ, hid, role=kind,
               culture=spec.get("culture", "english"), incomer=True, persona=spec.get("personality"))
     p.flags["arrived"] = u

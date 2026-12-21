@@ -935,6 +935,13 @@ text = "{a} could take {t} on to learn the trade."
 actions = ["teach_trade", "keep_the_trade"]
 
 [[situation]]
+id = "journeyman"
+trigger = "activity"         # made by knowhow.py at Martinmas: an apprentice now skilled enough to work alone
+category = "work"
+text = "{a}'s apprentice {t} can now do the work without help."
+actions = ["keep_on_hand", "let_hand_go"]
+
+[[situation]]
 id = "trade_failing"
 trigger = "activity"         # made by knowhow.py: a year with no work for the trade
 category = "work"
@@ -1422,6 +1429,28 @@ effects = ["apprentice a t", "memory t gratitude a 0.3", "rel.trust += 0.05"]
 id = "decline"
 text = "{t} would rather stay with the fields."
 appeal = { ambition = -0.3, loyalty = 0.3, social = 0.2, "rel.rivalry" = 1.0 }
+
+[action.keep_on_hand]
+text = "{a} keeps {t} on at the work."
+appeal = { stewardship = 0.4, social = 0.3, ambition = 0.2, "rel.kin" = 1.0, "rel.affection" = 0.8, "rep.skilled" = 0.6, "rep.reliable" = 0.4, "rep.poor_hand" = -1.0, "rep.thief" = -1.5, "rep.poacher" = -0.5, "mem.grievance" = -1.0 }
+base = 0.2
+effects = ["hand a t", "rel.trust += 0.1"]
+
+[action.let_hand_go]
+text = "{a} has no fees to spare for {t}; {t} must find another living."
+appeal = { ambition = 0.5, pride = 0.3, social = -0.2, "rel.rivalry" = 1.0, "mem.grievance" = 1.0, "rep.poor_hand" = 0.8 }
+effects = ["memory t grievance a 0.2", "flag t let_go"]
+[[action.let_hand_go.response]]
+id = "take_trade_elsewhere"
+text = "{t} takes the trade to the towns, where there is work for it."
+appeal = { ambition = 0.8, courage = 0.5, loyalty = -0.4, "a.young_children" = -0.6, "a.married" = -0.4, "rel.kin" = -0.3 }
+base = -0.4
+effects = ["leave t town"]
+[[action.let_hand_go.response]]
+id = "stay_on_the_land"
+text = "{t} stays, and works the land with the trade in hand."
+appeal = { loyalty = 0.5, social = 0.3, stewardship = 0.3, "a.married" = 0.4 }
+effects = []
 
 [action.keep_the_trade]
 text = "{a} will not teach anyone the trade that feeds {a.her} household."
@@ -2521,6 +2550,7 @@ watch_chance = 0.01
 watch_max = 0.2
 max = 0.9
 situation = "take_apprentice"
+hand_share = 0.3          # a hand kept on takes this share of each fee (a model value)
 
 # ---------------------------------------------------------------- production chains (craft.py)
 # What a piece of work uses, where it comes from, and how good it is. Mending a ploughshare: iron (bought at

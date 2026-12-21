@@ -99,6 +99,7 @@ def month(v, u: int):
         _learn(v, tech, s, u)
         _take_up(v, tech, s, u)
         if ym(u)[1] == s.get("hiring_month", 11):
+            _journeyman(v, tech, s, u)
             _apprentice(v, tech, s, u)
         if ym(u)[1] == s.get("newcomer_month", 4):
             _newcomer(v, tech, s, u)
@@ -202,6 +203,48 @@ def _apprentice(v, tech, s, u):
         resolver.resolve(v, sit, u)
         v.state.pop("tech_teaching", None)
         return
+
+
+def _journeyman(v, tech, s, u):
+    """At Martinmas, a master whose apprentice can now work alone decides whether to keep him on as a paid hand
+    (a share of each fee: pack hand_share) or let him go to find his own living (pack situation journeyman)."""
+    from . import resolver
+    if not s.get("hand_share"):
+        return
+    lv = s.get("level", 0.5)
+    for p in sorted(v.living(u), key=lambda q: q.id):
+        m = v.people.get(p.flags.get(f"apprentice_of:{tech}", ""))
+        if m is None or not p.present(u) or prof(p, tech) < lv or p.flags.get(f"hand_of:{tech}") \
+                or p.flags.get("let_go") or p.occupation == s["job"]:
+            continue
+        if not m.alive(u) or not m.present(u) or m.occupation != s["job"]:
+            continue
+        t = p.techniques[tech]
+        sit = v.work._situation("journeyman", m, p, [t["record"] if t["record"] != "start" else None])
+        if sit is None:
+            continue
+        v.state["tech_teaching"] = tech
+        resolver.resolve(v, sit, u)
+        v.state.pop("tech_teaching", None)
+
+
+def take_on_hand(v, master, hand, rec):
+    """The verb `hand a t`: the master keeps the skilled youth on at the work, for a share of the fees."""
+    tech = v.state.get("tech_teaching") or next((t for t in specs(v) if prof(master, t) > 0), None)
+    if tech is None:
+        return
+    s = specs(v)[tech]
+    hand.flags[f"hand_of:{tech}"], hand.flags[f"hand_of:{tech}#rec"] = master.id, rec.id
+    rec.technique = tech
+    rec.text += f" {hand.name} is taken on as a hand at {s.get('place_word', s['place'])}, for a share of the fees."
+
+
+def hand_of(v, master, tech: str, u: int):
+    """The hand working beside this master now, if any."""
+    for p in sorted(v.living(u), key=lambda q: q.id):
+        if p.flags.get(f"hand_of:{tech}") == master.id and p.present(u) and not p.away:
+            return p
+    return None
 
 
 def apprentice(v, master, youth, rec):

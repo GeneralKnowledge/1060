@@ -430,6 +430,16 @@ class Work:
                         C.resource(smith.household, "goods", fee, rec.id)
                     else:
                         C.act({"kind": "transfer", "from": hid, "to": smith.household, "amount": fee}, rec.id)
+                    hand = knowhow.hand_of(v, smith, "smithing", u)
+                    share = knowhow.specs(v).get("smithing", {}).get("hand_share", 0.0)
+                    if hand is not None and share and hand.household != smith.household:
+                        # the hand at the bellows takes his share of what the work earned
+                        C.act({"kind": "transfer", "from": smith.household, "to": hand.household,
+                               "amount": round(fee * share, 1), "note": "a hand's share of the fee"}, rec.id)
+                        v.houses[hand.household]["cause"]["food"] = rec.id
+                        rec.text += f" {hand.name} works beside {smith.name} and takes a share of the fee."
+                        rec.involved.append(hand.id)
+                        knowhow.practise(v, hand, "smithing", [smith.id], u)
                     craft.use(v, smith.household, "smithing")
                     self._mended(hid, rec.id, q)
                     C.memory(p, "poor_work" if rough else "good_work", smith.id, rec.id, round(q if not rough else 1 - q, 2),

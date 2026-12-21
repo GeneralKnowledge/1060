@@ -163,6 +163,9 @@ def effect(v, e: str, c, rec):
             v.people[s["with"]].secrets.pop(args[1], None)
     elif verb == "occupation" and R(args[0]):                 # occupation <who> <job>: a change of trade
         R(args[0]).occupation = args[1]
+    elif verb == "hand" and R(args[0]) and R(args[1]):          # hand <master> <youth>: kept on for a share of fees
+        from . import knowhow
+        knowhow.take_on_hand(v, R(args[0]), R(args[1]), rec)
     elif verb == "apprentice" and R(args[0]) and R(args[1]):    # apprentice <master> <youth>
         from . import knowhow
         knowhow.apprentice(v, R(args[0]), R(args[1]), rec)
@@ -864,7 +867,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "buy_ox", "buy_land", "manor_loan", "seize", "levy", "lord", "incomer", "new_house", "moot", "at_court", "traces", "wound", "watch", "take_holding", "tell_spouse", "help_fields", "apprentice", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
+         "transfer", "lend", "sell_animal", "buy_ox", "buy_land", "manor_loan", "seize", "levy", "lord", "incomer", "new_house", "moot", "at_court", "traces", "wound", "watch", "take_holding", "tell_spouse", "help_fields", "apprentice", "hand", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
 
 
 PROVENANCE_KINDS = ("evidence", "model", "invented")

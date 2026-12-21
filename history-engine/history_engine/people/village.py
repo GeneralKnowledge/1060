@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import activity, econ, generator, market, mind, resolver, work
+from . import abroad, activity, carrier, craft, econ, generator, knowhow, land, lore, market, mind, resolver, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -97,6 +97,8 @@ class Person:
     incomer: bool = False
     culture: str = "english"
     counters: dict = field(default_factory=dict)   # bookkeeping, not story: fatigue, how often a life event came
+    lore: dict = field(default_factory=dict)       # story -> what this person holds of it (lore.py)
+    techniques: dict = field(default_factory=dict)  # name -> {proficiency, learned_from, since, record} (knowhow.py)
 
     def alive(self, u: int) -> bool:
         return self.born <= u and (self.died is None or self.died > u)
@@ -131,6 +133,9 @@ class Record:
     involved: list = field(default_factory=list)
     acting_on: str = ""
     ref: str = ""                      # the economy signal or action this record reports
+    technique: str = ""                # the technique this record is a use (or the learning) of
+    cause_types: dict = field(default_factory=dict)   # cause id -> physical, economic, social, informational,
+                                       # psychological, institutional or environmental (generator.CAUSE_KINDS)
 
 
 # ---------------------------------------------------------------- conditions
@@ -180,6 +185,8 @@ class Ctx:
             return mind.recall(self.a, rest, self.t.id if self.t else None) if self.a else 0.0
         if head == "memany":
             return mind.recall(self.a, rest) if self.a else 0.0
+        if head == "lore":                        # how strongly the actor holds to a reading of the stories they know
+            return lore.strength(self.a, rest)[0] if self.a else 0.0
         if head == "rep":                         # what the actor believes of the other: their own view, never the truth
             return mind.reputation(v.pack, self.a, self.t.id, rest)[0] if (self.a and self.t) else 0.0
         try:
@@ -257,6 +264,11 @@ class Village:
         self.end = parse_ym(end or pack["pack"]["end"])
         self.occupations = {o["id"]: o for o in pack["occupation"]}
         self.found()
+        if self.pack.get("technique"):
+            knowhow.found(self)
+        land.found(self)
+        craft.found(self)
+        lore.found(self)
 
     # ---- identity and founding
 
@@ -328,6 +340,18 @@ class Village:
             hh.livestock = float(oxen)
             self.econ.log.append({"kind": "village", "what": "oxen", "household": hh.id, "head": oxen, "record": rid})
         return hh.id
+
+    def buy_ox(self, hid: str, rid: str) -> bool:
+        """An ox bought from outside the village (at market or from a drover) for grain at the economy's price."""
+        price = S.param("ox_price_kg_grain", self.pick)
+        h = self.houses[hid]
+        if h.hh.store_kg < price:
+            return False
+        self.adjust(hid, -price, "food", rid)
+        h.hh.livestock = round(h.hh.livestock + 1, 1)
+        self.econ.log.append({"kind": "village", "what": "oxen", "household": hid, "head": 1, "record": rid})
+        h["cause"]["animals"] = rid
+        return True
 
     def adjust(self, hid: str, kg: float, what: str = "food", rid: str | None = None):
         """An outcome the economy has no action for (ale sold, a court's award, silver from town): logged in the
@@ -463,6 +487,8 @@ class Village:
             else:
                 father = self.people.get(p.parents[0]) if p.parents else None
                 job = father.occupation if father else "ceorl"
+                if not knowhow.can_follow(self, p, job, u):     # a trade is learned, not born into
+                    job = "ceorl"
                 p.occupation = job if job in ("ceorl", "cottar", "smith", "miller", "slave") else "ceorl"
             fresh = P.skills(self.pack, p.persona, self.occupations[p.occupation], p.id)
             p.skills = {k: max(v, fresh[k]) for k, v in p.skills.items()}
@@ -493,6 +519,11 @@ class Village:
             return len(self.members(hid))
         if name.startswith("cond:"):
             return self.cons.has(name[5:], hid)
+        if name in ("oxen_short", "spare_after_ox"):     # the household's own fields and barn
+            per_ox = S.param("acres_per_ploughland", self.pick) / S.TEAM_OXEN
+            if name == "oxen_short":
+                return round(max(0.0, h["land"] / per_ox - h["animals"]), 1)
+            return round(h["food"] / need - S.param("ox_price_kg_grain", self.pick) / self.pm / need, 2)
         if name == "debt":
             return sum(d["amount"] for (dh, _), d in self.debts.items() if dh == hid)
         if name == "credit":
@@ -559,8 +590,8 @@ class Village:
             return p.persona[name]
         if name in p.skills:
             return p.skills[name]
-        if name.startswith("flag:"):
-            return p.flags.get(name[5:], 0)
+        if name.startswith("flag:"):                 # set or not: a flag's value is when (or where) it was set
+            return int(bool(p.flags.get(name[5:])))
         if name.startswith("cond:"):                 # an open condition on this person (wounded, maimed, ...)
             return self.cons.has(name[5:], p.id)
         if name.startswith("secret:"):
@@ -722,9 +753,21 @@ class Village:
             return
         months_left = (self.pack["economy"]["harvest_month"] - ym(u)[1]) % 12 or 12
         give_now = pool / months_left
-        needy = sorted((self.hattr(hid, "food"), hid) for hid, h in self.houses.items()
-                       if self.members(hid) and h.hh.cls not in ("lord",) and self.hattr(hid, "food") < a.get("below", 0.5))
         priest = next((p for p in self.living(u) if p.occupation == "priest" and p.present(u)), None)
+        # the priest gives to the hunger he knows of: households he has seen lately (met at work, at the mill, or
+        # in church when they come to pray), not to every empty store in the village
+        seen = self.state.setdefault("priest_seen", {})
+        if priest is not None and self.work is not None:
+            for q in getattr(self.work, "met", {}).get(priest.id, ()):
+                if q in self.people:
+                    seen[self.people[q].household] = [u, seen.get(self.people[q].household, [0, "start"])[1]]
+        for p in self.living(u):
+            if p.flags.get("at_church", -99) == u and p.household in self.houses:
+                seen[p.household] = [u, p.flags.get("at_church#rec", "start")]
+        window = a.get("seen_months", 3)
+        needy = sorted((self.hattr(hid, "food"), hid) for hid, h in self.houses.items()
+                       if self.members(hid) and h.hh.cls not in ("lord",) and self.hattr(hid, "food") < a.get("below", 0.5)
+                       and (priest is None or u - seen.get(hid, [-99])[0] <= window))
         for food, hid in needy:
             if give_now < 1:
                 break
@@ -734,7 +777,8 @@ class Village:
                                          f"{priest.name if priest else 'The priest'} gives {head.name}'s household "
                                          f"alms from the tithe: {kg / self.pm:.1f} months' food.",
                                          priest.id if priest else None, head.id,
-                                         [self.state.get("alms_record", "start"), self.houses[hid]["cause"].get("food", "start")],
+                                         [self.state.get("alms_record", "start"), self.houses[hid]["cause"].get("food", "start")]
+                                         + [x for x in (seen.get(hid, [0, None])[1],) if x and x != "start"],
                                          involved=[head.id] + ([priest.id] if priest else [])))
             self.adjust(hid, kg, "food", rec.id)
             self.houses[hid]["cause"]["food"] = rec.id
@@ -763,11 +807,11 @@ class Village:
             for kind in sorted(R):
                 for about in sorted({m.about for m in p.memories if m.about}):
                     st, m = mind.reputation(self.pack, p, about, kind)
-                    if st >= k.get("min_view", 0.25) and m is not None:
-                        views.append((st, kind, about, m))
+                    if st >= k.get("min_view", 0.25) and m is not None:   # some things are more worth telling
+                        views.append((st * R[kind].get("talk", 1.0), kind, about, m, st))
             if not views:
                 continue
-            st, kind, about, src = max(views, key=lambda x: (x[0], x[2]))
+            _, kind, about, src, st = max(views, key=lambda x: (x[0], x[2]))
             for qid in sorted(met[pid]):
                 q = self.people.get(qid)
                 if q is None or q.id == about or q.age(u) < 14 or not q.present(u):
@@ -792,6 +836,197 @@ class Village:
                                                  involved=[p.id, q.id] + ([about] if about in self.people else [])))
                     rid = rec.id
                 self.cons.memory(q, "heard_" + kind, about, rid, w, f"{p.name} says {kind}")
+
+    def notice(self, u: int):
+        """What people see of each other when they meet: someone at prayer (they were at church this month), and
+        after harvest a full barn (a household with more than a year's food and `plenty_months` to spare). Each is
+        the observer's own memory, read through their reputation views (pack [reputation]); nothing is known of a
+        household that no one met."""
+        k = self.pack.get("notice", {})
+        met = getattr(self.work, "met", {}) if self.work is not None else {}
+        if not k or not met:
+            return
+        mo = ym(u)[1]
+        for pid in sorted(met):
+            p = self.people.get(pid)
+            if p is None or not p.present(u) or p.age(u) < 14:
+                continue
+            for qid in sorted(met[pid]):
+                q = self.people.get(qid)
+                if q is None or q.age(u) < 14 or q.id == p.id:
+                    continue
+                # working beside someone who has grown skilled at the work: seen, and remembered (a good hand)
+                if u - p.counters.get(f"saw_work:{q.id}", -99) >= 12:
+                    grown = [t for t in q.techniques.values() if t.get("record") and t["record"] != "start"
+                             and t["proficiency"] >= k.get("good_hand", 0.6)]
+                    if grown:
+                        p.counters[f"saw_work:{q.id}"] = u
+                        t = max(grown, key=lambda x: x["proficiency"])
+                        if not mind.recall(p, "good_work", q.id):
+                            self.cons.memory(p, "good_work", q.id, t["record"], round(0.3 * t["proficiency"], 2),
+                                             f"saw how well {q.name} works")
+                if q.flags.get("at_church", -99) == u and not mind.recall(p, "saw_at_prayer", q.id):
+                    self.cons.memory(p, "saw_at_prayer", q.id, q.flags.get("at_church#rec", "start"), 0.4,
+                                     f"saw {q.name} at prayer")
+                if mo >= k.get("plenty_from", 10) and q.household in self.houses and self.head_of(q.household) is q:
+                    spare = self.hattr(q.household, "surplus")
+                    if spare >= k.get("plenty_months", 6) and \
+                            u - p.counters.get(f"saw_plenty:{q.id}", -99) >= 12:
+                        p.counters[f"saw_plenty:{q.id}"] = u
+                        self.cons.memory(p, "saw_plenty", q.id, self.houses[q.household]["cause"].get("food", "start"),
+                                         round(min(0.5, spare / 24), 2), f"saw {q.name}'s full barn")
+
+    def views(self, observers, kinds) -> dict:
+        """Each observer's view (mind.reputation, read for many people at once): {(about, kind): [(strength,
+        memory), ...]} over every observer who holds one."""
+        R = self.pack.get("reputation", {})
+        own = {}
+        for kind in kinds:
+            for mk in R.get(kind, {}).get("own", ()):
+                own.setdefault(mk, []).append(kind)
+            own.setdefault("heard_" + kind, []).append(kind)
+            own.setdefault("name_" + kind, []).append(kind)
+        out: dict = {}
+        for p in observers:
+            best: dict = {}
+            for m in p.memories:
+                if m.about is None or m.kind not in own:
+                    continue
+                for kind in own[m.kind]:
+                    w = m.weight * (R[kind].get("hearsay", 0.7) if m.kind in ("heard_" + kind, "name_" + kind) else 1.0)
+                    if w > best.get((m.about, kind), (0.0, None))[0]:
+                        best[(m.about, kind)] = (min(1.0, w), m)
+            for key, val in best.items():
+                out.setdefault(key, []).append((val[0], val[1], p.id))
+        return out
+
+    def names(self, u: int):
+        """A name in the village. Each neighbour's view of someone is their own (what they saw, or were told);
+        when enough of the adults hold the same view, it has become a name the village knows them by, and that is
+        recorded, citing the memories it rests on. When too few still hold it, the name fades. No score is raised:
+        a name is only many people, each on their own grounds, thinking the same (pack [names])."""
+        from .resolver import pron
+        k = self.pack.get("names")
+        if not k or ym(u)[1] != k.get("month", 12):
+            return
+        adults = [p for p in sorted(self.living(u), key=lambda q: q.id) if p.present(u) and p.age(u) >= 16]
+        need = max(k.get("min", 4), k.get("share", 0.2) * len(adults))
+        held = k.get("held", 0.3)
+        V = self.views(adults, k["kinds"])
+        R = self.pack["reputation"]
+        for q in adults:
+            for kind in k["kinds"]:
+                vs = sorted((x for x in V.get((q.id, kind), []) if x[0] >= held and x[2] != q.id), key=lambda x: (-x[0], x[2]))
+                key = f"name:{kind}"
+                if len(vs) >= need and not q.flags.get(key):
+                    why = list(dict.fromkeys(m.record for _, m, _ in vs if m.record and m.record != "start"))[:3]
+                    rec = self.add_record(Record("", u, "local", "relationships", f"{q.name} has a name in the village: "
+                                                 f"{len(vs)} of the neighbours think {pron(q, 'him')} {R[kind]['word']}.",
+                                                 None, q.id, why or ["start"], involved=[q.id]))
+                    for c in why:
+                        rec.cause_types[c] = "informational"
+                    q.flags[key], q.flags[key + "#rec"] = u, rec.id
+                    lord = self.people.get(self.state.get("lord", ""))
+                    if lord is not None and lord.alive(u) and lord.id != q.id:   # what the village says reaches the hall
+                        self.cons.memory(lord, "name_" + kind, q.id, rec.id, k.get("lord_hears", 0.6),
+                                         f"the village says {q.name} is {R[kind]['word']}")
+                elif q.flags.get(key) and len(vs) >= need / 2:
+                    # a standing name keeps being said: a lord who has not heard it (new to the manor, or it has
+                    # slipped his mind) hears it again
+                    lord = self.people.get(self.state.get("lord", ""))
+                    if lord is not None and lord.alive(u) and lord.id != q.id and \
+                            mind.reputation(self.pack, lord, q.id, kind)[0] < 0.5 * k.get("lord_hears", 0.6) * R[kind].get("hearsay", 0.7):
+                        self.cons.memory(lord, "name_" + kind, q.id, q.flags.get(key + "#rec", "start"),
+                                         k.get("lord_hears", 0.6), f"the village says {q.name} is {R[kind]['word']}")
+                elif q.flags.get(key) and len(vs) < need / 2:
+                    rec = self.add_record(Record("", u, "local", "relationships", f"Few now think {q.name} "
+                                                 f"{R[kind]['word']}; the name has faded.", None, q.id,
+                                                 [q.flags.get(key + "#rec", "start")], involved=[q.id]))
+                    q.flags.pop(key, None)
+                    q.flags[key + "#rec"] = rec.id
+
+    def tell_newcomer(self, p, u: int, rid: str):
+        """A newcomer hears, soon enough, what the village says of its people: its names (hearsay, discounted)."""
+        k = self.pack.get("names")
+        if not k:
+            return
+        for q in sorted(self.living(u), key=lambda x: x.id):
+            for kind in k["kinds"]:
+                if q.id != p.id and q.flags.get(f"name:{kind}"):
+                    # a name spoken of at market has reached them before they came, and is held more firmly
+                    far = q.flags.get(f"renown:{kind}#rec")
+                    self.cons.memory(p, "name_" + kind, q.id, far or q.flags.get(f"name:{kind}#rec", rid),
+                                     self.pack.get("abroad", {}).get("renown_hears", 0.7) if far else k.get("newcomer_hears", 0.5),
+                                     f"the village says {q.name} is {self.pack['reputation'][kind]['word']}")
+
+    def reeve(self) -> object:
+        p = self.people.get(self.state.get("reeve") or "")
+        return p if p is not None and p.alive(self.now) and p.present(self.now) and not p.away else None
+
+    def choose_reeve(self, u: int):
+        """At Michaelmas, a manor with no reeve has one chosen: the lord picks the man he thinks best (his own
+        view of each: pack [reeve] weigh, read through rep.<kind>; never the truth), and that man decides whether
+        to take it on (situation offered_reeve). A reeve's own labour service is remitted while he serves."""
+        from . import resolver
+        k = self.pack.get("reeve")
+        lord = self.people.get(self.state.get("lord", ""))
+        if not k or lord is None or not lord.alive(u) or self.reeve() is not None:
+            return
+        for score, p, why in self.reeve_candidates(u)[: k.get("tries", 2)]:
+            sit = self.work._situation("offered_reeve", p, lord, why[:3])
+            if sit is None:
+                continue
+            resolver.resolve(self, sit, u)
+            if self.state.get("reeve") == p.id:
+                return
+
+    def reeve_candidates(self, u: int) -> list:
+        """The heads the lord would ask, best first, each with the records his view of them rests on."""
+        k = self.pack["reeve"]
+        lord = self.people[self.state["lord"]]
+        cands = []
+        for hid in sorted(self.houses):
+            p = self.head_of(hid)
+            if p is None or hid == self.state.get("lord_house") or not p.present(u) or p.away or p.sex != "m" \
+                    or not (k["age"][0] <= p.age(u) <= k["age"][1]) or p.occupation in k["not"] \
+                    or u - p.flags.get("declined_reeve", -10 ** 6) < k.get("ask_again", 60):
+                continue
+            score, why = k.get("standing", 1.0) * p.standing, []
+            for kind, w in k["weigh"].items():
+                st, m = mind.reputation(self.pack, lord, p.id, kind)
+                score += w * st
+                if m is not None and w * st > 0.1 and m.record != "start":
+                    why.append(m.record)
+            if p.flags.get("risen") and p.flags.get("risen#rec"):    # bought land of the lord himself: he knows
+                score += k.get("risen", 0.5)
+                why.append(p.flags["risen#rec"])
+            score += 0.3 * self.rel(lord.id, p.id)["affection"] + 0.05 * self.roll("reeve", u, p.id)
+            cands.append((score, p, why))
+        return sorted(cands, key=lambda x: (-x[0], x[1].id))
+
+    def accidents(self, u: int):
+        """Farm work hurts people: a fall from a rick, an ox's kick, a sickle in the leg. A chance a month for each
+        working adult, weighted by how much field work the month holds (pack [work] field_season), and the
+        hurt keep them from work until they mend (wounded). Pack [accident]; the rate is a model value."""
+        k = self.pack.get("accident", {})
+        if not k:
+            return
+        season = self.pack["work"]["field_season"]
+        mo = ym(u)[1]
+        share = season[mo - 1] / (sum(season) / 12)
+        how = k.get("how", {})
+        for p in sorted(self.living(u), key=lambda q: q.id):
+            if not (14 <= p.age(u) <= 60) or not p.present(u) or p.away or self.cons.has("wounded", p.id) \
+                    or p.occupation in ("lord", "knight", "thegn", "priest") or p.role == "lord":
+                continue
+            if self.roll("accident", p.id, u) >= k.get("per_year", 0.02) / 12 * share:
+                continue
+            what = how.get(str(mo), "is hurt in a fall")
+            rec = self.add_record(Record("", u, "life", "health", f"{p.name} {what}, and cannot work for a while.",
+                                         p.id, None, ["roll:accident"], involved=[p.id]))
+            self.cons.person(p, "health", -k.get("health", 0.5), rec.id, lo=0.2)
+            self.cons.open("wounded", p.id, rec.id, rec.text[:80])
+            self.cons.memory(p, "fear", None, rec.id, 0.2, rec.text)
 
     def signs(self, u: int):
         """What a hidden affair lets others see. The truth leaves signs, and only the signs reach anyone's mind:
@@ -1011,6 +1246,8 @@ class Village:
         was_home = p.present(u)                    # read before the death is set (else no one ever inherits)
         was_head = was_home and p.household in self.houses and bool(self.attr(p, "is_head", u))
         p.died, p.death_cause = u, cause
+        if rec is not None:
+            p.flags["died#rec"] = rec.id
         if rec is not None and self.work is not None and p.age(u) >= 12:
             self.work.absent[p.household].add(rec.id)      # the household's work this year is short of them
         if p.household in self.houses and p.id in self.houses[p.household].hh.people:
@@ -1041,6 +1278,122 @@ class Village:
                 elif rec is not None and p.id in q.children:
                     self.cons.life(q, "lost_child", rec.id, (p.id,))
 
+    def vacate(self, acres: float, rid: str):
+        """A holding has gone back to the lord with no one to hold it: the manor's books list it as vacant."""
+        self.state.setdefault("vacant", []).append([round(float(acres), 1), rid])
+
+    def let_land(self, hid: str, acres: float, rid: str) -> float:
+        """Demesne land let to a household (logged with the record that let it). Returns the acres let."""
+        take = round(min(float(acres), self.settlement.demesne_acres), 1)
+        if take <= 0:
+            return 0.0
+        self.settlement.demesne_acres -= take
+        self.houses[hid].hh.land_acres += take
+        self.econ.log.append({"kind": "village", "what": "land", "household": hid, "acres": take, "from": "demesne",
+                              "record": rid})
+        left = take
+        for v in self.state.get("vacant", []):        # oldest vacancies are filled first
+            d = min(v[0], left)
+            v[0], left = round(v[0] - d, 1), left - d
+        self.state["vacant"] = [v for v in self.state.get("vacant", []) if v[0] >= 0.5]
+        return take
+
+    def lord_view(self, p, kinds) -> tuple:
+        """What the lord thinks of p, of the worst of `kinds` (poacher, thief...): his own memories and what he has
+        been told (mind.reputation), never the truth. Returns (strength, memory or None)."""
+        lord = self.people.get(self.state.get("lord", ""))
+        best = (0.0, None)
+        if lord is None:
+            return best
+        for kind in kinds:
+            st, m = mind.reputation(self.pack, lord, p.id, kind)
+            if st > best[0]:
+                best = (st, m)
+        return best
+
+    def pass_over(self, p, why, u: int):
+        """The reeve passes p over for a holding because of what the lord thinks of him; p knows why, and resents it."""
+        if why is None or p.flags.get("passed_over") == u:
+            return
+        kind = next((k for k, spec in self.pack.get("reputation", {}).items() if why.kind in spec.get("own", ())
+                     or why.kind == "heard_" + k), why.kind)
+        word = self.pack.get("reputation", {}).get(kind, {}).get("word", kind)
+        rec = self.add_record(Record("", u, "economy", "lordship", f"The reeve passes over {p.name} for the vacant "
+                                     f"holding: the lord thinks {p.name} {word}.", None, p.id, [why.record]))
+        rec.cause_types[why.record] = "informational"
+        p.flags["passed_over"], p.flags["passed_over#rec"] = u, rec.id
+        lord = self.people.get(self.state.get("lord", ""))
+        if lord is not None:
+            self.cons.memory(p, "grievance", lord.id, rec.id, 0.3, f"passed over for a holding by {lord.name}'s reeve")
+
+    def relet(self, u: int):
+        """Michaelmas: by the custom of the manor the lord's reeve lets a holding that has fallen vacant rather
+        than leave it to the demesne. It is offered in turn to a few landless villagers (each decides on their own
+        circumstances: pack situation vacant_holding); if none takes it, a tenant from elsewhere may come for it.
+        What the reeve does is the manor's custom resolving, not anyone's private choice."""
+        rl = self.pack.get("relet")
+        if not rl or not self.state.get("lord"):
+            return
+
+        def landless(p):
+            if not p.present(u) or p.away or p.age(u) < rl["age"][0] or p.age(u) > rl["age"][1]:
+                return False
+            if p.role == "lord" or p.household == self.state.get("lord_house") or p.occupation in rl["not"]:
+                return False
+            if p.household not in self.houses or self.houses[p.household]["land"] >= rl["landless_below"]:
+                return False
+            if u - p.flags.get("refused_holding", -10 ** 6) < rl["ask_again"]:
+                return False                          # the reeve does not ask again so soon
+            head = self.head_of(p.household)
+            if head is not None and head.id == p.id:
+                return True
+            return p.sex == "m" and (p.spouse is not None or p.age(u) >= 20)
+
+        asked = set()
+        for k in range(rl["per_year"]):
+            vac = self.state.get("vacant", [])
+            acres = round(min(sum(v[0] for v in vac), rl["holding_acres"], self.settlement.demesne_acres), 1)
+            if acres < rl["let_min"]:
+                return
+            pool = []
+            for q in sorted((p for p in self.living(u) if p.id not in asked and landless(p)),
+                            key=lambda q: self.roll("relet", u, k, q.id)):
+                if len(pool) >= rl["tries"]:
+                    break
+                st, why = self.lord_view(q, rl.get("distrust", ()))
+                if st >= rl.get("distrust_at", 1.1):
+                    self.pass_over(q, why, u)
+                    asked.add(q.id)
+                    continue
+                pool.append(q)
+            tenant = self.roll("relet_tenant", u, k) < rl["tenant_chance"]
+            if not pool and not tenant:
+                return
+            rec = self.add_record(Record("", u, "economy", "lordship", f"The reeve offers a vacant holding of {acres:g} "
+                                         "acres for rent and the lord's work.", cause=[v[1] for v in vac][:4]))
+            self.state["holding_offer"] = {"acres": acres, "record": rec.id, "taken": 0.0}
+            for p in pool:
+                asked.add(p.id)
+                sit = self.work._situation("vacant_holding", p, None, [rec.id]) if self.work is not None else None
+                if sit is not None:
+                    resolver.resolve(self, sit, u)
+                if self.state["holding_offer"]["taken"]:
+                    break
+                p.flags["refused_holding"] = u
+            if not self.state["holding_offer"]["taken"]:
+                if not tenant:
+                    self.state.pop("holding_offer", None)
+                    return
+                r2 = self.add_record(Record("", u, "economy", "lordship", "No one in the village takes the holding; "
+                                            "a tenant comes from elsewhere for it.", cause=[rec.id]))
+                p = resolver.incomer(self, "tenant", u, r2, None)
+                self.let_land(p.household, acres, r2.id)
+                p.flags["took_holding"] = u
+                p.flags["took_holding#rec"] = r2.id
+                if self.roll("relet_wife", u, k) < rl["tenant_wife"]:
+                    resolver.incomer(self, "spouse", u, r2, p)
+            self.state.pop("holding_offer", None)
+
     def settle_holding(self, p: Person, u: int, rec: Record | None):
         """A head has died. If a grown member is still at home (a widow, a son) the holding stays with them: the
         widow's claim. If no one grown is left, the holding goes with an heir in another household of the village:
@@ -1061,7 +1414,8 @@ class Village:
         if not heirs:
             if land >= 1:
                 r = self.add_record(Record("", u, "economy", "family", f"No one is left to hold {p.name}'s land; "
-                                           f"{land:g} acres go back to the lord.", p.id, None, [rid], involved=[p.id]))
+                                           f"{land:g} acres go back to the lord, and the croft stands empty.", p.id, None, [rid], involved=[p.id]))
+                self.vacate(land, r.id)
                 self.cons.act({"kind": "seize_land", "household": old, "acres": land, "note": "escheat"}, r.id)
             return
         heir = heirs[0]
@@ -1123,7 +1477,10 @@ class Village:
             m.flags["last_birth"] = u
             rec = self.add_record(Record("", u, "life", "family", f"{m.name} and {father.name} have a "
                                          f"{'son' if sex == 'm' else 'daughter'}, {c.name}.", m.id, father.id,
-                                         ["roll:birth"], involved=[m.id, father.id, c.id]))
+                                         [x for x in (m.flags.get("married#rec"),) if x] + ["roll:birth"],
+                                         involved=[m.id, father.id, c.id]))
+            if m.flags.get("married#rec"):                    # no marriage, no child: the birth depends on it
+                rec.cause_types[m.flags["married#rec"]] = "social"
             m.flags["parent#rec"] = father.flags["parent#rec"] = rec.id     # the latest child: why they are parents now
             for q in self.members(m.household):
                 if q.id != c.id:
@@ -1142,14 +1499,17 @@ class Village:
             q = (m["infant"] if age < 1 else m["child"] if age < 5 else m["youth"] if age < 15 else m["adult"] if age < 45
                  else m["gompertz_a"] * math.exp(m["gompertz_b"] * (age - 45)))
             hungry = p.present(u) and self.hattr(p.household, "food") <= 0
+            cold = p.present(u) and (age < 5 or age >= 60) and self.cons.has("cold", p.household)
             q *= (1 + 2.5 * (1 - p.health)) * (1 + m["hunger"] * hungry) * (1 + m["fever"] * (self.state.get("fever", 0) > 0))
+            q *= 1 + m.get("cold", 0.0) * cold
             if self.roll("death", p.id, u) < 1 - (1 - min(q, 0.95)) ** (1 / 12):
-                why = ("in infancy" if age < 1 else "of fever" if self.state.get("fever", 0) > 0 else
-                       "of hunger" if hungry else "of a childhood illness" if age < 12 else
+                why = ("in infancy" if age < 1 and not cold else "of fever" if self.state.get("fever", 0) > 0 else
+                       "of hunger" if hungry else "of the cold" if cold else "in infancy" if age < 1 else "of a childhood illness" if age < 12 else
                        "of old age" if age >= 60 else "of an illness")
                 where = "" if p.present(u) else f" (away: {p.away})"
                 cause = [self.houses[p.household]["cause"].get("food", "roll:mortality")] if hungry else \
-                    [self.state.get("fever_record", "roll:mortality")] if why == "of fever" else ["roll:mortality"]
+                    [self.state.get("fever_record", "roll:mortality")] if why == "of fever" else \
+                    [self.cons.current("cold", p.household).record] if why == "of the cold" else ["roll:mortality"]
                 rec = self.add_record(Record("", u, "life", "everyday", f"{p.name} dies {why}, aged {int(age)}{where}.",
                                              p.id, cause=cause, involved=[p.id]))
                 self.die(p, u, why, rec)
@@ -1175,6 +1535,8 @@ class Village:
         self.sync()
         if self.market is not None:
             self.market.month(u)
+        carrier.month(self, u)
+        abroad.month(self, u)
         self.alms(u)
         for hid, h in sorted(self.houses.items()):
             ms = self.members(hid)
@@ -1203,6 +1565,8 @@ class Village:
                 h.pop("hungry", None)
         if month == e["harvest_month"]:
             self.michaelmas(u)
+            self.relet(u)
+            self.choose_reeve(u)
 
     def michaelmas(self, u: int, quiet: bool = False):
         """The shared economy's harvest step: harvest, eating, tithe, rent and wages for the year, then its
@@ -1348,9 +1712,15 @@ class Village:
                 continue
             ties = sum(1 for q in self.living(u) if self.rel(p.id, q.id)["affection"] >= 0.3)
             hz = r["per_year"] * (1 + 0.3 * min(ties, 4)) * (2 if p.away == "greenwood" and not self.world.get("war") else 1)
+            found = u - p.flags.get("recognised", -10 ** 6) <= 24       # met at market, and given the news of home
+            if found:
+                hz *= self.pack.get("abroad", {}).get("found_return", 1.0)
             if self.roll("return", p.id, u) < hz:
                 rec = resolver.come_home(self, p, u)
                 rec.cause.append(p.flags.get("left_record", "start"))
+                if found:
+                    rec.cause.append(p.flags["recognised#rec"])
+                    rec.cause_types[p.flags["recognised#rec"]] = "informational"
 
     def fever(self, u: int):
         if ym(u)[1] == 8 and self.roll("fever", ym(u)[0]) < self.pack["mortality"]["fever_per_year"]:
@@ -1422,6 +1792,13 @@ class Village:
                 self.adult_job(p, u)
             if self.world.get("soldiers") and u > self.world.get("soldiers_until", 0):
                 self.world["soldiers"] = 0
+            self.accidents(u)
+            if ym(u)[1] == 3:
+                land.regrow(self, u)
+            if self.pack.get("technique"):
+                knowhow.month(self, u)
+            if self.pack.get("chain"):
+                craft.month(self, u)
             if self.work is not None:
                 self.work.month(u)                   # the weeks' work, before Michaelmas reckons the year
             self.economy(u)
@@ -1431,6 +1808,9 @@ class Village:
             self.interactions(u)
             self.spread(u)
             self.talk(u)
+            self.notice(u)
+            self.names(u)
+            lore.month(self, u)
             self.signs(u)
             self.births(u)
             self.mortality(u)

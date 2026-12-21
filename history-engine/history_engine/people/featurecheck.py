@@ -1583,9 +1583,10 @@ LIFE_PATHS = {   # one person's life must hold these capabilities in this order 
 }
 # Whose step a record is: the one taken on (target), the one who practises, sets up, mends, buys or takes office
 # (actor), the one the village names (target), the one falsely accused (target). Being merely involved (working
-# beside the master on his mend) is not it. "either": actor or target (recognising and being recognised).
+# beside the master on his mend) is not it. Recognition records name the knower as actor and the one whose past
+# is known as target. "either" (actor or target) is available for capabilities without a fixed role.
 STEP_ROLE = {"apprentice": "target", "reputation": "target", "false_accusation": "target",
-             "investigate_punish": "target", "infamy": "target", "recognised": "either"}
+             "investigate_punish": "target", "infamy": "target", "recognised": "target"}
 # which scenario a life path is the one-life version of (the integrated scenario tier needs it lived once)
 SCENARIO_LIFE = {"master_craftsman": "master_craftsman", "wrongly_accused": "wrongly_accused",
                  "vcp_new_life": "leaver_recognised", "vcp_land_lost": "land_lost", "injured_farmer": "injured_farmer"}

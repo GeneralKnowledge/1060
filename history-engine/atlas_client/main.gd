@@ -72,9 +72,14 @@ var ui_right: PanelContainer
 var ui_bottom: PanelContainer
 var ui_bar: HFlowContainer
 var ui_play: Button
-var ui_truth: Button
+var ui_speed: Button
+var ui_dev: Button
+var ui_card_title: Label
+var dev := false           # developer drawer: ids, provenance, truth layer, gaps
+var menu := ""
+var you := ""             # the life the viewer follows
+var speed := 0
 var ui_scale := 1.0
-var panel_mode := "info"      # narrow screens show one panel at a time: info, events or none
 var touches := {}             # touch index -> position (pinch and pan)
 var press_at := Vector2.INF   # where the current left press / touch began (a tap selects, a drag pans)
 var dragged := false
@@ -161,17 +166,24 @@ func _ready() -> void:
 	_camera()
 	_ui()
 	if week_count > 0:
-		set_week(int(args["week"]) if args.has("week") else week_first.get(int(args.get("unit", str(u0 + 30))), 0))
+		var start_u := u0 + (4 if places.size() == 1 else 30)     # one village: open in May, when the fields are green
+		set_week(int(args["week"]) if args.has("week") else week_first.get(int(args.get("unit", str(start_u))), 0))
 	else:
 		set_unit(int(args.get("unit", str(u0 + 30))))
 	if args.has("view"):
 		focus(args["view"])
+	elif places.size() == 1:
+		focus(places[0])
 	if args.has("select"):
 		select(args["select"])
 		if args.has("follow") and pnodes.has(args["select"]):
 			cam_target = pnodes[args["select"]].position
 		elif args.has("follow") and nodes.has(args["select"]):
 			cam_target = nodes[args["select"]].position
+	if args.has("you"):
+		you = args["you"]
+	if args.has("menu"):
+		_menu(args["menu"])
 	if args.has("tap"):
 		await get_tree().process_frame
 		var xy: PackedStringArray = String(args["tap"]).split(",")
@@ -975,7 +987,7 @@ func focus(id: String) -> void:
 		cam_size = maxf(W, H) * 0.87
 	elif objs.has(id) and objs[id].has("pos"):
 		cam_target = P(objs[id]["pos"][0], objs[id]["pos"][1])
-		cam_size = (300.0 if objs[id].get("place_kind", "") == "village" and places.size() == 1 else 170.0) if objs[id]["kind"] == "place" else 70.0
+		cam_size = (520.0 if objs[id].get("place_kind", "") == "village" and places.size() == 1 else 170.0) if objs[id]["kind"] == "place" else 70.0
 	_place_camera()
 
 
@@ -1080,14 +1092,12 @@ func _apply() -> void:
 	_watches()
 	var y := unit / 12
 	var mo := unit % 12 + 1
-	if ui_layer != null and _narrow() and week_count > 0:
-		ui_month.text = "Year %d, month %d, week %d   (%d of %d)%s" % [y, mo, int(weeks["weeks"][week]["week"]) + 1, week, week_count, "   truth on" if show_truth else ""]
-	elif week_count > 0:
-		ui_month.text = "Year %d, month %d, week %d of the year   (week %d of %d)   [Space] play  [Left/Right] week  [Up/Down] month  [1-4] places  [0] region  [G] gaps  [T] truth %s" % [y, mo, int(weeks["weeks"][week]["week"]) + 1, week, week_count, "on" if show_truth else "off"]
-	else:
-		ui_month.text = "Year %d, month %d   (unit %d of %d-%d)   [Space] play  [Left/Right] month  [1-4] places  [0] region  [G] gaps  [T] truth %s" % [y, mo, unit, u0, u1, "on" if show_truth else "off"]
+	if ui_layer != null:
+		ui_month.text = _date_text()
 	if selected != "":
 		select(selected)
+	elif menu != "" and ui_right != null and ui_right.visible:
+		_menu(menu)
 
 
 func _fort(bid: String, frac: float, done: bool) -> void:
@@ -1245,15 +1255,17 @@ func _events() -> void:
 		c.queue_free()
 	var lines := []
 	for r in _current_records():
+		if r["kind"] == "decision":
+			continue
+		lines.append("· [url=rec:%s]%s[/url]" % [r["id"], r["text"]])
 		if not r["kind"] in NOTABLE:
 			continue
-		lines.append("[url=rec:%s]%s[/url]  %s" % [r["id"], r["kind"], r["text"]])
 		var objs_r: Array = r.get("objects", [])
 		if objs_r.size() > 0:
 			var p := _obj_pos(objs_r[0], r["id"])
 			if p.x != INF:
 				_marker(p, r["kind"].replace("_", " "), EVENT_COL.get(r["kind"], Color(1, 0.85, 0.3)), event_root, r["id"])
-	ui_events.text = ("[b]This week (records)[/b]\n" if week_count > 0 else "[b]This month (records)[/b]\n") + ("\n".join(lines) if lines else "nothing notable recorded")
+	ui_events.text = ("[b]This week[/b]\n" if week_count > 0 else "[b]This month[/b]\n") + ("\n".join(lines) if lines else "[i]a quiet week: nothing recorded[/i]")
 
 
 func _watches() -> void:
@@ -1423,7 +1435,7 @@ func story(rid: String) -> void:
 	t += "\n[b]Evidence, kept apart[/b]\nobserved by %d | reported to %d | believed (held) by %d | cited as cause by %d later records | counterfactually supported: [i]not tested here[/i] (the web viewer runs counterfactuals)" % [saw.size(), heard.size(), held, fol.size()]
 	if show_truth:
 		t += "\n[color=#e55]%d of these beliefs are false[/color] (truth layer on)" % wrong
-	_set_info(t)
+	_card("What happened", t)
 	selected = ""
 
 
@@ -1463,6 +1475,13 @@ func _pname(pid) -> String:
 
 func select(id: String) -> void:
 	selected = id
+	menu = ""
+	if not dev:
+		if people.has(id):
+			_person_card(id)
+		elif objs.has(id):
+			_place_card(id)
+		return
 	var t := ""
 	if people.has(id):
 		var p: Dictionary = people[id]
@@ -1625,44 +1644,67 @@ func _pick(screen: Vector2) -> void:
 # ------------------------------------------------------------------ UI and input
 
 func _ui() -> void:
-	## Works with a mouse, a keyboard or a touch screen. On a phone the text is scaled to the screen's pixel density
-	## and only one panel (info or this week's records) shows at a time, above a row of buttons.
+	## The presentation layer. The map fills the screen; a slim top bar holds the date and season, time controls and
+	## the menus (Your life, People, World, Chronicle); a card opens only when something is chosen; a strip at the
+	## bottom shows what was recorded this week. Ids, provenance, the truth layer and the gaps list live in the
+	## developer drawer (Dev), closed by default. Works with a mouse, a keyboard or a touch screen.
 	ui_layer = CanvasLayer.new()
 	add_child(ui_layer)
 	var th := _theme()
 	ui_top = PanelContainer.new()
 	ui_top.theme = th
+	ui_top.add_theme_stylebox_override("panel", _box(Color(0.12, 0.09, 0.06, 0.88), 0, 0.0))
 	ui_layer.add_child(ui_top)
+	ui_bar = HFlowContainer.new()
+	ui_bar.add_theme_constant_override("h_separation", 6)
+	ui_bar.add_theme_constant_override("v_separation", 4)
+	ui_top.add_child(ui_bar)
+	var title := Label.new()
+	title.text = String(objs[places[0]].get("name", "")) if places.size() == 1 else "The region"
+	title.add_theme_font_size_override("font_size", 22)
+	title.custom_minimum_size.y = 36
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ui_bar.add_child(title)
 	ui_month = Label.new()
-	ui_month.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ui_top.add_child(ui_month)
+	ui_month.custom_minimum_size = Vector2(210, 36)
+	ui_month.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ui_month.add_theme_color_override("font_color", Color(0.86, 0.80, 0.66))
+	ui_bar.add_child(ui_month)
+	_btn("‹", "Back a week (Left)", func(): _step(-1))
+	ui_play = _btn("Play", "Play or pause (Space)", func(): _toggle_play())
+	_btn("›", "On a week (Right)", func(): _step(1))
+	ui_speed = _btn("1×", "Speed", func(): _cycle_speed())
+	_btn("Your life", "The life you follow: character, family, work", func(): _menu("life"))
+	_btn("People", "The community and its households", func(): _menu("people"))
+	_btn("World", "Places, who rules, what has happened", func(): _menu("world"))
+	_btn("Chronicle", "Everything recorded so far, latest first", func(): _menu("chronicle"))
+	ui_dev = _btn("Dev", "Developer drawer: ids, provenance, truth layer, what is not simulated", func(): _toggle_dev())
 	ui_right = PanelContainer.new()
 	ui_right.theme = th
 	ui_layer.add_child(ui_right)
-	ui_info = _rich(ui_right)
-	_set_info(_gaps_text())
+	var col := VBoxContainer.new()
+	ui_right.add_child(col)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	ui_card_title = Label.new()
+	ui_card_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ui_card_title.add_theme_font_size_override("font_size", 21)
+	ui_card_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(ui_card_title)
+	var close := Button.new()
+	close.text = "×"
+	close.tooltip_text = "Close"
+	close.custom_minimum_size = Vector2(40, 36)
+	close.focus_mode = Control.FOCUS_NONE
+	close.pressed.connect(func(): _close_card())
+	head.add_child(close)
+	ui_info = _rich(col)
 	ui_bottom = PanelContainer.new()
 	ui_bottom.theme = th
+	ui_bottom.add_theme_stylebox_override("panel", _box(Color(0.12, 0.09, 0.06, 0.78), 7, 0.0))
 	ui_layer.add_child(ui_bottom)
 	ui_events = _rich(ui_bottom)
-	var barp := PanelContainer.new()
-	barp.theme = th
-	barp.add_theme_stylebox_override("panel", _box(Color(0.13, 0.10, 0.07, 0.92), 0, 0.0))
-	ui_layer.add_child(barp)
-	ui_bar = HFlowContainer.new()
-	barp.add_child(ui_bar)
-	_btn("<<", "Previous month", func(): _step_month(-1))
-	_btn("<", "Previous week" if week_count > 0 else "Previous month", func(): _step(-1))
-	ui_play = _btn("Play", "Play or pause", func(): _toggle_play())
-	_btn(">", "Next week" if week_count > 0 else "Next month", func(): _step(1))
-	_btn(">>", "Next month", func(): _step_month(1))
-	_btn("Region", "Whole region", func(): focus("region"))
-	for p in places:
-		if true:
-			_btn(String(objs[p].get("name", p)), "Go to " + p, func(): focus(p))
-	ui_truth = _btn("Truth: off", "Show the engine's truth beside beliefs", func(): _toggle_truth())
-	_btn("Gaps", "What is not simulated", func(): _show_gaps())
-	_btn("Panel", "Show info, this week's records, or neither", func(): _cycle_panel())
+	ui_right.visible = false
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
@@ -1693,7 +1735,7 @@ func _theme() -> Theme:
 	t.default_font = sans
 	t.default_font_size = 16
 	var ink := Color(0.95, 0.90, 0.78)
-	t.set_stylebox("panel", "PanelContainer", _box(Color(0.14, 0.11, 0.08, 0.86), 7, 1.0))
+	t.set_stylebox("panel", "PanelContainer", _box(Color(0.14, 0.11, 0.08, 0.90), 7, 1.0))
 	t.set_font("normal_font", "RichTextLabel", sans)
 	t.set_font("bold_font", "RichTextLabel", bold)
 	t.set_font("italics_font", "RichTextLabel", serif)
@@ -1707,9 +1749,9 @@ func _theme() -> Theme:
 	t.set_font_size("font_size", "Button", 15)
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		t.set_color(k, "Button", ink)
-	t.set_stylebox("normal", "Button", _box(Color(0.30, 0.22, 0.14, 0.95), 6, 1.0))
-	t.set_stylebox("hover", "Button", _box(Color(0.40, 0.30, 0.18, 0.95), 6, 1.0))
-	t.set_stylebox("pressed", "Button", _box(Color(0.52, 0.38, 0.18, 0.95), 6, 1.0))
+	t.set_stylebox("normal", "Button", _box(Color(0.26, 0.19, 0.12, 0.95), 6, 0.0))
+	t.set_stylebox("hover", "Button", _box(Color(0.38, 0.28, 0.17, 0.95), 6, 0.0))
+	t.set_stylebox("pressed", "Button", _box(Color(0.52, 0.38, 0.18, 0.95), 6, 0.0))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	var grab := StyleBoxFlat.new()
 	grab.bg_color = Color(0.72, 0.58, 0.32, 0.7)
@@ -1723,6 +1765,7 @@ func _theme() -> Theme:
 func _rich(parent: Control) -> RichTextLabel:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	parent.add_child(sc)
 	var r := RichTextLabel.new()
 	r.bbcode_enabled = true
@@ -1730,6 +1773,7 @@ func _rich(parent: Control) -> RichTextLabel:
 	r.scroll_active = false
 	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r.meta_clicked.connect(_on_record)
+	r.meta_underlined = false
 	sc.add_child(r)
 	return r
 
@@ -1738,9 +1782,10 @@ func _btn(text: String, tip: String, f: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.tooltip_text = tip
-	b.custom_minimum_size = Vector2(44, 40)
+	b.custom_minimum_size = Vector2(40, 36)
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(f)
+	b.set_meta("long", text)
 	ui_bar.add_child(b)
 	return b
 
@@ -1760,82 +1805,108 @@ func _layout() -> void:
 	ui_layer.scale = Vector2(ui_scale, ui_scale)
 	var v := px / ui_scale
 	cam.keep_aspect = Camera3D.KEEP_WIDTH if v.x < v.y else Camera3D.KEEP_HEIGHT
-	var barp: Control = ui_bar.get_parent()
-	var sep := 4.0
-	var rows := 1
-	var x := 0.0
-	var row_h := 0.0
+	var short := {"Your life": "Life", "Chronicle": "Annals", "Play": "▶"}
 	for b in ui_bar.get_children():
-		var m: Vector2 = (b as Control).get_combined_minimum_size()
-		row_h = maxf(row_h, m.y)
-		if x > 0.0 and x + m.x > v.x - 12.0:
-			rows += 1
-			x = 0.0
-		x += m.x + sep
-	var bar_h := rows * (row_h + sep) + 16.0
-	barp.position = Vector2(0, v.y - bar_h)
-	barp.size = Vector2(v.x, bar_h)
-	ui_top.position = Vector2(6, 6)
-	ui_top.size = Vector2(v.x - 12, 0)
-	ui_top.custom_minimum_size.x = v.x - 12
+		if b is Button and b.has_meta("long") and b != ui_play and b != ui_speed and b != ui_dev:
+			b.text = short.get(b.get_meta("long"), b.get_meta("long")) if v.x < 600.0 else b.get_meta("long")
+	ui_play.text = ("||" if playing else "▶") if v.x < 600.0 else ("Pause" if playing else "Play")
+	ui_dev.visible = v.x >= 600.0 or dev          # on a phone the drawer opens from World
+	ui_month.custom_minimum_size.x = 0.0 if v.x < 600.0 else 210.0
+	ui_top.position = Vector2.ZERO
+	ui_top.size = Vector2(v.x, 0)
+	ui_top.custom_minimum_size.x = v.x
 	var top_h: float = ui_top.get_combined_minimum_size().y
+	var open := ui_right.visible
 	if _narrow():
-		var h := (v.y - bar_h - top_h - 12) * 0.5
-		for p in [ui_right, ui_bottom]:
-			p.position = Vector2(0, v.y - bar_h - h)
-			p.size = Vector2(v.x, h)
-		ui_right.visible = panel_mode == "info"
-		ui_bottom.visible = panel_mode == "events"
-		covered_px = (bar_h + (h if panel_mode != "none" else 0.0) - top_h) * ui_scale
+		var h := (v.y - top_h) * 0.5
+		ui_right.position = Vector2(0, v.y - h)
+		ui_right.size = Vector2(v.x, h)
+		ui_bottom.visible = not open
+		ui_bottom.position = Vector2(6, v.y - 96)
+		ui_bottom.size = Vector2(v.x - 12, 90)
+		covered_px = ((h if open else 96.0) - top_h) * ui_scale
 	else:
-		ui_right.position = Vector2(v.x - 384, top_h + 10)
-		ui_right.size = Vector2(378, v.y - bar_h - top_h - 18)
-		ui_bottom.position = Vector2(6, v.y - bar_h - 156)
-		ui_bottom.size = Vector2(minf(v.x - 400, 720), 148)
-		ui_right.visible = panel_mode != "none"
-		ui_bottom.visible = panel_mode != "none"
+		ui_right.position = Vector2(v.x - 396, top_h + 10)
+		ui_right.size = Vector2(388, minf(v.y - top_h - 20, 720))
+		ui_bottom.visible = true
+		ui_bottom.position = Vector2(10, v.y - 128)
+		ui_bottom.size = Vector2(minf(v.x - (420 if open else 20), 640), 118)
 		covered_px = 0.0
 	for p in [ui_right, ui_bottom]:
-		var sc: ScrollContainer = p.get_child(0)
-		sc.custom_minimum_size = p.size - Vector2(8, 8)
-		(sc.get_child(0) as Control).custom_minimum_size.x = p.size.x - 24
+		var sc: ScrollContainer = _scroll_of(p)
+		sc.custom_minimum_size = p.size - Vector2(24, 60 if p == ui_right else 16)
+		(sc.get_child(0) as Control).custom_minimum_size.x = p.size.x - 30
 	_place_camera()
 
 
-func _set_info(t: String) -> void:
+func _scroll_of(p: Control) -> ScrollContainer:
+	for c in p.get_children():
+		if c is ScrollContainer:
+			return c
+		for d in c.get_children():
+			if d is ScrollContainer:
+				return d
+	return null
+
+
+func _card(title: String, t: String) -> void:
+	## Opens the context card. Developer details (ids, provenance) appear only with the drawer open.
+	ui_card_title.text = title
 	ui_info.text = t
-	(ui_info.get_parent() as ScrollContainer).scroll_vertical = 0
-	if ui_layer != null and _narrow() and panel_mode != "info" and t != "":
-		panel_mode = "info"
+	_scroll_of(ui_right).scroll_vertical = 0
+	if not ui_right.visible:
+		ui_right.visible = true
 		_layout()
+
+
+func _set_info(t: String) -> void:
+	_card("Developer" if dev else "", t)
+
+
+func _close_card() -> void:
+	ui_right.visible = false
+	selected = ""
+	menu = ""
+	_layout()
+	_people()
 
 
 func _toggle_play() -> void:
 	playing = not playing
-	ui_play.text = "Pause" if playing else "Play"
+	ui_play.text = ("||" if playing else "▶") if _narrow() else ("Pause" if playing else "Play")
+
+
+func _cycle_speed() -> void:
+	speed = (speed + 1) % SPEEDS.size()
+	ui_speed.text = ["1×", "2×", "5×"][speed]
 
 
 func _toggle_truth() -> void:
 	show_truth = not show_truth
-	ui_truth.text = "Truth: on" if show_truth else "Truth: off"
 	_apply()
+	if menu == "dev":
+		_menu("dev")
+
+
+func _toggle_dev() -> void:
+	dev = not dev
+	ui_dev.text = "Dev on" if dev else "Dev"
+	if dev:
+		_menu("dev")
+	elif selected != "":
+		select(selected)
+	else:
+		_close_card()
 
 
 func _show_gaps() -> void:
-	selected = ""
-	_set_info(_gaps_text())
-
-
-func _cycle_panel() -> void:
-	if _narrow():
-		panel_mode = {"info": "events", "events": "none", "none": "info"}[panel_mode]
-	else:
-		panel_mode = "none" if panel_mode != "none" else "info"
-	_layout()
+	dev = true
+	ui_dev.text = "Dev on"
+	_menu("dev")
 
 
 func _gaps_text() -> String:
-	var t := "Tap or click a house, field, road or person to inspect it, and a record for its story card. Drag to move, pinch or scroll to zoom. Gaps shows this again.\n\n[b]Not simulated yet, so not drawn as if it were[/b]\n"
+	var t := "[b]Not simulated yet, so not drawn as if it were[/b]\n"
 	for g in world["meta"].get("missing", []):
 		t += "- [b]%s[/b]: %s [color=#888](%s)[/color]\n" % [g["what"], g["now"], g["owner"]]
 	t += "\n[b]Drawn by the renderer, not the simulation[/b]\n"
@@ -1843,6 +1914,238 @@ func _gaps_text() -> String:
 		t += "- %s\n" % g
 	t += "- people's clothes, faces and hair (seeded from their id)\n"
 	return t
+
+
+const SEASONS := ["Winter", "Winter", "Spring", "Spring", "Spring", "Summer", "Summer", "Summer", "Autumn", "Autumn", "Autumn", "Winter"]
+const MONTHS := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const SPEEDS := [0.7, 0.35, 0.12]
+const CLASS_WORD := {"lord": "the lord's household", "villein": "a villein household", "free": "a free household",
+	"bordar": "a bordar household", "cottar": "a cottar household", "slave": "an unfree household"}
+const CLASS_HEAD := {"lord": "The lord's household", "free": "Free households", "villein": "Villeins",
+	"bordar": "Bordars", "cottar": "Cottars", "slave": "The unfree"}
+const CLASS_ORDER := ["lord", "free", "villein", "bordar", "cottar", "slave"]
+const ACT_WORD := {"fields": "working the family's strips", "demesne": "working on the lord's demesne",
+	"oversee": "overseeing work on the demesne", "gather_fuel": "gathering fuel in the woods",
+	"animals": "with the animals on the common", "fish": "fishing in the stream", "forage": "foraging in the woods",
+	"mill": "at the mill", "hunt": "hunting in the woods", "rest": "resting", "housework": "at home"}
+
+
+func _date_text() -> String:
+	var mo := unit % 12
+	var s := "%s %d · %s" % [SEASONS[mo], unit / 12, MONTHS[mo]]
+	if week_count > 0:
+		var wn := 1
+		for k in range(week - 1, -1, -1):
+			if int(weeks["weeks"][k]["unit"]) != unit:
+				break
+			wn += 1
+		s += ", week %d" % wn
+	return s
+
+
+func _hh_class(hid: String) -> String:
+	for h in world.get("households", []):
+		if h["id"] == hid:
+			return String(h.get("class", ""))
+	return ""
+
+
+func _members(hid: String) -> Array:
+	var out := []
+	for pid in people:
+		var s2: Dictionary = st_people.get(pid, {})
+		if s2.get("household", people[pid]["household"]) == hid and not s2.get("dead", false) and _age(pid) >= 0.0:
+			out.append(pid)
+	out.sort_custom(func(a, b): return _age(a) > _age(b))
+	return out
+
+
+func _plink(pid: String) -> String:
+	return "[url=%s][color=#e9c98c]%s[/color][/url]" % [pid, _pname(pid)]
+
+
+func _doing(pid: String) -> String:
+	## This week's work and place, in words, from the simulation's weekly record.
+	if located.has(pid) and located[pid][0] != "away":
+		var act := String(located[pid][1]).get_slice(":", 3)
+		var w: String = ACT_WORD.get(act, act.replace("_", " "))
+		var o: Dictionary = objs.get(located[pid][0], {})
+		if o.get("kind", "") == "parcel" and o.has("field"):
+			w += " in the " + String(o["field"])
+		return w
+	if week_count > 0 and _resident(pid) != "":
+		return "at home"
+	if week_count > 0:
+		return "gone"
+	return "whereabouts not recorded"
+
+
+func _life_lines(pid: String, nmax: int) -> String:
+	var t := ""
+	var n := 0
+	for k in range(unit, u0 - 1, -1):
+		var recs: Array = months.get(str(k), {}).get("records", [])
+		for i in range(recs.size() - 1, -1, -1):
+			var r: Dictionary = recs[i]
+			if k == unit and week_count > 0 and r.get("week") != null and int(r["week"]) > int(weeks["weeks"][week]["week"]):
+				continue
+			if r.get("actor") == pid or r.get("target") == pid:
+				t += "· [url=rec:%s]%s[/url]\n" % [r["id"], r["text"]]
+				n += 1
+			if n >= nmax:
+				return t
+	return t if t else "[i]nothing recorded yet[/i]\n"
+
+
+func _person_card(id: String) -> void:
+	var p: Dictionary = people[id]
+	var s: Dictionary = st_people.get(id, {})
+	var hid: String = s.get("household", p["household"])
+	var cls := _hh_class(hid)
+	var t := "%s, %d · %s\n" % ["Woman" if p["sex"] == "f" else "Man", int(_age(id)), CLASS_WORD.get(cls, "a household")]
+	if s.get("dead", false):
+		t += "[i]Dead.[/i]\n"
+	elif s.get("away", false):
+		t += "[i]Gone from the village.[/i]\n"
+	else:
+		t += "This week: [b]%s[/b]\n" % _doing(id)
+	var b: Dictionary = st_build.get(house_of.get(hid, "bld:" + hid), {})
+	if b.has("land"):
+		t += "Household: %s acres, %d animals\n" % [str(b["land"]), int(b.get("animals", 0))]
+	var fam := []
+	for m in _members(hid):
+		if m != id:
+			fam.append(_plink(m))
+	t += "Lives with: %s\n" % (", ".join(fam) if fam else "nobody")
+	t += "[color=#bba]Looks: %s[/color]\n" % Figures.describe(id, p["sex"], _age(id), hh_kind.get(hid, ""))
+	t += "\n[url=live:%s][color=#e9c98c]» Follow this life[/color][/url]\n" % id if you != id else "\n[i]This is the life you follow.[/i]\n"
+	t += "\n[b]Their life so far[/b]\n" + _life_lines(id, 8)
+	_card(p["name"], t)
+
+
+func _place_card(id: String) -> void:
+	var o: Dictionary = objs[id]
+	var name: String = o.get("name", "")
+	var t := ""
+	var here := []
+	for pid in located:
+		if located[pid][0] == id:
+			here.append(pid)
+	if o["kind"] in ["house", "hall"]:
+		var hid: String = o.get("household", "")
+		var b: Dictionary = st_build.get(id, {})
+		var mem := _members(hid)
+		name = "Home of %s" % (_pname(mem[0]) if mem else "nobody")
+		t += "%s, %s\n" % [CLASS_WORD.get(_hh_class(hid), "a household").capitalize(), b.get("occupancy", "lived in")]
+		if b.has("land"):
+			t += "%s acres in the fields, %d animals\n" % [str(b["land"]), int(b.get("animals", 0))]
+		t += "\n[b]Household[/b]\n"
+		for m in mem:
+			t += "· %s, %d: %s\n" % [_plink(m), int(_age(m)), _doing(m)]
+	elif o["kind"] == "parcel":
+		var who: String = o.get("possessor", "")
+		var mem := _members(who)
+		name = "A strip in the %s" % o.get("field", "fields") if o.has("field") else "A field"
+		t += "%s acres, held by %s\n" % [str(o.get("acres", "?")), ("the household of " + _plink(mem[0])) if mem else ("the lord's demesne" if o["provenance"] == "world-generated" else who)]
+	else:
+		if name == "":
+			name = {"church": "The church", "mill": "The mill", "common": "The common", "stream": "The stream",
+				"green": "The green", "road": "A road", "river": "The river"}.get(o["kind"], o["kind"].capitalize())
+		if o.has("coverage_note"):
+			t += "%s\n" % String(o["coverage_note"]).capitalize()
+	if here:
+		t += "\n[b]Here this week[/b]\n"
+		for pid in here.slice(0, 20):
+			t += "· %s, %s\n" % [_plink(pid), _doing(pid)]
+	var lr := _last_record(id)
+	if lr:
+		t += "\n[b]Last recorded here[/b]\n[url=rec:%s]%s[/url]\n" % [lr["id"], lr["text"]]
+	_card(name, t)
+
+
+func _menu(which: String) -> void:
+	menu = which
+	selected = ""
+	var t := ""
+	var title := ""
+	match which:
+		"life":
+			title = "Your life"
+			if you == "" or not people.has(you):
+				t = "You have not chosen a life yet. Tap anyone on the map, or pick someone here, and choose [i]Follow this life[/i]. Everyone in the village is simulated the same way; what differs is what they hold.\n\n"
+				for c in CLASS_ORDER:
+					for h in world.get("households", []):
+						if h.get("class") == c:
+							var mem := _members(h["id"])
+							if mem:
+								t += "· %s: %s\n" % [CLASS_WORD[c], _plink(mem[0])]
+								break
+			else:
+				var p: Dictionary = people[you]
+				var hid: String = st_people.get(you, {}).get("household", p["household"])
+				title = p["name"]
+				t = "[b]Character[/b]\n%s, %d, of %s\n" % ["Woman" if p["sex"] == "f" else "Man", int(_age(you)), CLASS_WORD.get(_hh_class(hid), "a household")]
+				t += "\n[b]Family[/b]\n"
+				for m in _members(hid):
+					if m != you:
+						t += "· %s, %d\n" % [_plink(m), int(_age(m))]
+				var b: Dictionary = st_build.get(house_of.get(hid, "bld:" + hid), {})
+				t += "\n[b]Work and possessions[/b]\nThis week: %s\n" % _doing(you)
+				if b.has("land"):
+					t += "%s acres, %d animals\n" % [str(b["land"]), int(b.get("animals", 0))]
+				t += "\n[b]Your chronicle[/b]\n" + _life_lines(you, 12)
+		"people":
+			title = "People"
+			t = "[b]Community[/b]: %d households\n" % world.get("households", []).size()
+			for c in CLASS_ORDER:
+				var rows := []
+				for h in world.get("households", []):
+					if h.get("class") == c:
+						var mem := _members(h["id"])
+						if mem:
+							rows.append("%s (%d)" % [_plink(mem[0]), mem.size()])
+				if rows:
+					t += "\n[b]%s[/b]\n%s\n" % [CLASS_HEAD[c], ", ".join(rows)]
+		"world":
+			title = "World"
+			t = "[b]Places[/b]\n"
+			for id in ["village", "bld:church", "bld:mill", "common", "stream", "woods:edge"]:
+				if objs.has(id):
+					t += "· [url=go:%s][color=#e9c98c]%s[/color][/url]\n" % [id, {"village": "The village", "bld:church": "The church", "bld:mill": "The mill", "common": "The common", "stream": "The stream", "woods:edge": "The woods"}[id]]
+			t += "· [url=go:region][color=#e9c98c]The whole manor[/color][/url]\n"
+			for h in world.get("households", []):
+				if h.get("class") == "lord":
+					var mem := _members(h["id"])
+					if mem:
+						t += "\n[b]Who rules[/b]\nThe manor's lord: %s\n" % _plink(mem[0])
+			t += "\n[b]Events[/b]\nSee the [url=menu:chronicle][color=#e9c98c]Chronicle[/color][/url].\n"
+			t += "\n[url=dev:open][color=#a89a80]Developer drawer: ids, provenance, what is not simulated[/color][/url]\n"
+		"chronicle":
+			title = "Chronicle"
+			var n := 0
+			for k in range(unit, u0 - 1, -1):
+				var recs: Array = months.get(str(k), {}).get("records", [])
+				var lines := ""
+				for i in range(recs.size() - 1, -1, -1):
+					var r: Dictionary = recs[i]
+					if r["kind"] == "decision":
+						continue
+					if k == unit and week_count > 0 and r.get("week") != null and int(r["week"]) > int(weeks["weeks"][week]["week"]):
+						continue
+					lines += "· [url=rec:%s]%s[/url]\n" % [r["id"], r["text"]]
+					n += 1
+				if lines:
+					t += "[b]%s %d[/b]\n%s\n" % [MONTHS[k % 12], k / 12, lines]
+				if n > 80:
+					break
+			if t == "":
+				t = "[i]Nothing recorded yet.[/i]"
+		"dev":
+			title = "Developer drawer"
+			t = "[url=dev:truth]Truth layer: %s[/url]  ·  ids and provenance on cards: on\n\n" % ("on" if show_truth else "off")
+			t += "Keys: Space play · Left/Right week · Up/Down month · 0 whole map · G this drawer · T truth · Q/E turn\n\n"
+			t += _gaps_text()
+	_card(title, t)
 
 
 func _on_record(m) -> void:
@@ -1854,6 +2157,17 @@ func _on_record(m) -> void:
 			var os: Array = rec_index[rid][1].get("objects", [])
 			if os.size() > 0 and objs.has(os[0]) and objs[os[0]].has("pos"):
 				focus(os[0])
+	elif id.begins_with("live:"):
+		you = id.trim_prefix("live:")
+		_menu("life")
+	elif id.begins_with("go:"):
+		focus(id.trim_prefix("go:"))
+	elif id.begins_with("menu:"):
+		_menu(id.trim_prefix("menu:"))
+	elif id == "dev:open":
+		_toggle_dev()
+	elif id == "dev:truth":
+		_toggle_truth()
 	else:
 		select(id)
 
@@ -1956,6 +2270,6 @@ func _process(delta: float) -> void:
 		_place_camera()
 	if playing:
 		play_acc += delta
-		if play_acc > (0.3 if week_count > 0 else 0.8):
+		if play_acc > (SPEEDS[speed] if week_count > 0 else 0.8):
 			play_acc = 0.0
 			_step(1)

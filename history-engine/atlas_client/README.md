@@ -36,3 +36,21 @@ client then steps by week (Left/Right week, Up/Down month). People are drawn in 
 (at home: where in it is not simulated) and moved only by a record that week: the market, a road, the court, work on
 the hall. Buildings use the simulation's ids; the hall's palisade appears only from the fortification records.
 `--week=N` opens a week. Gate A also prints Gate B checks that the exports can answer.
+
+## People as baked body sheets (experimental, `--people=sprites`)
+
+The 3D figures (figures.gd) stay the default. With `--people=sprites` the client draws everyone with one MultiMesh
+of billboards cut from a shared atlas of body shapes (`sprite_people.gd`, `shaders/sprite_person.gdshader`). The atlas
+stores a shade and a colour slot per texel, not colours; each person gets a palette row filled from the same seeded
+`Figures.recipe`, so a person keeps their colours in both modes, and the texture is the same size for 100 people or
+5,000. Placement, fading and picking use the same rules as the figures (an empty marker node per person keeps the
+id and position). Sex, age, life stage and household kind come from the simulation; body shape, beard, apron,
+facing and the idle loop are renderer-only, seeded from the person's id.
+
+The atlas is generated, not committed: `python tools/pack_bodies.py <bake dir> kit/bodies` packs a bake of shaded +
+flat material-id frames (19 bodies x 8 facings x 4 idle frames). The bake used for the first test came from the
+Emberglass folk baker, which has no licence: its driver and frames are kept outside the repo (private test only).
+Without `kit/bodies/` the switch falls back to the 3D figures.
+
+Cost test: `--bench=N --isolate --size=120` adds N renderer-only copies of the village's people, hides the land,
+and prints one `BENCH {...}` line (frame times, draw calls, primitives, memory). Copies exist only under `--bench`.

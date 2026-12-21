@@ -45,7 +45,8 @@ var smokes := {}
 var season_month := -1
 var forts := {}           # building id -> Node3D palisade (only from the simulation's fortification records)
 var people := {}          # id -> person dict
-var pnodes := {}          # id -> Node3D (seeded figure)
+var pnodes := {}          # id -> Node3D (seeded figure; in sprite mode an empty marker the sprite layer follows)
+var sprites: SpritePeople = null   # --people=sprites: baked body sheets drawn by one MultiMesh (experimental)
 var hh_kind := {}         # household id -> kind
 var rec_index := {}       # record id -> [unit, record]
 var followed_by := {}     # record id -> [record ids that cite it as a cause]
@@ -152,6 +153,11 @@ func _ready() -> void:
 	for h in world["households"]:
 		hh_kind[h["id"]] = h["kind"]
 	_index()
+	if args.get("people", "") == "sprites" and SpritePeople.available():
+		sprites = SpritePeople.new()
+		sprites.setup(people.size() + int(args.get("bench", "0")))
+		_tag(sprites, "", "renderer-only: shared body sheets; each instance is one person, placed by the same rules")
+		add_child(sprites)
 	kit = (load("res://kit/kit.glb") as PackedScene).instantiate()
 	_light()
 	_terrain()
@@ -193,6 +199,9 @@ func _ready() -> void:
 	if args.has("size"):
 		cam_size = float(args["size"])
 		_place_camera()
+	if args.has("bench"):
+		await _bench(int(args["bench"]))
+		return
 	if args.has("audit"):
 		await get_tree().process_frame
 		var views := {}
@@ -1205,13 +1214,19 @@ func _people() -> void:
 		if _age(pid) < 0.0:
 			if n != null:
 				n.visible = false
+				if sprites:
+					sprites.place(pid, n.position, false, 1.0, 1.0)
 			continue
 		var stage := "%s|%d" % [hh_kind.get(hid, ""), int(_age(pid) / 6.0)]
 		if n != null and n.get_meta("stage", "") != stage:
 			n.queue_free()        # grew up or moved household: rebuild from the same seed
 			n = null
 		if n == null:
-			n = Figures.build(pid, people[pid]["sex"], _age(pid), hh_kind.get(hid, ""))
+			if sprites:
+				n = Node3D.new()     # the sprite layer draws the person; this marker keeps id, position and picking
+				sprites.set_person(pid, people[pid]["sex"], _age(pid), hh_kind.get(hid, ""))
+			else:
+				n = Figures.build(pid, people[pid]["sex"], _age(pid), hh_kind.get(hid, ""))
 			n.set_meta("stage", stage)
 			n.rotation.y = float(hash(pid) % 628) / 100.0
 			_tag(n, pid, "clothes renderer-only; position simulated when located, else drawn at home (renderer-derived)")
@@ -1233,6 +1248,11 @@ func _people() -> void:
 			n.rotation.y = float(hash(pid) % 628) / 100.0
 			_set_transparency(n, tr)
 		n.scale = Vector3.ONE * FIG_SCALE * (1.0 if pid != selected else 1.25)   # drawn larger than life so people can be seen
+		if sprites:
+			n.set_meta("fade", tr)
+			sprites.place(pid, n.position, n.visible, tr, FIG_SCALE * (1.0 if pid != selected else 1.25))
+	if sprites:
+		sprites.commit()
 
 
 func _marker(at: Vector3, text: String, col: Color, parent: Node3D, id := "") -> void:
@@ -2273,3 +2293,82 @@ func _process(delta: float) -> void:
 		if play_acc > (SPEEDS[speed] if week_count > 0 else 0.8):
 			play_acc = 0.0
 			_step(1)
+
+
+func _bench(extra: int) -> void:
+	## Cost test only (--bench=N, with --people=figures|sprites): adds N copies of the village's living people,
+	## spread round the view centre, then times frames and prints one JSON line. The copies are labelled
+	## renderer-only, are never written anywhere and never appear without --bench.
+	print("BENCH start")
+	var src: Array = []
+	for pid in pnodes:
+		if pnodes[pid].visible:
+			src.append(pid)
+	if args.has("isolate"):          # people's own cost: hide the land, buildings and trees for the timing
+		var keep := {}
+		for pid in pnodes:
+			keep[pnodes[pid]] = true
+		for c in get_children():
+			if c is Node3D and not keep.has(c) and c != sprites and not (c is Camera3D or c is Light3D or c is WorldEnvironment):
+				c.visible = false
+	var t0 := Time.get_ticks_usec()
+	var made := []
+	for k in extra:
+		var pid: String = src[k % src.size()]
+		var sex: String = people[pid]["sex"]
+		var hk: String = hh_kind.get(st_people.get(pid, {}).get("household", people[pid]["household"]), "")
+		var a := float(k) * 2.39996
+		var r := 4.0 + 2.2 * sqrt(float(k))
+		var pos := cam_target + Vector3(cos(a) * r, 0.0, sin(a) * r)
+		pos.y = ground_at(pos)
+		var bid := "bench:%d" % k
+		if sprites:
+			sprites.rows[bid] = sprites.order.size()
+			sprites.order.append(bid)
+			var rr := Figures.recipe(pid, sex, _age(pid), hk)
+			sprites.body_of[bid] = sprites.body_of[pid]
+			sprites.tall_of[bid] = sprites.tall_of[pid]
+			for i in SpritePeople.SLOTS.size():
+				sprites.pal.set_pixel(i + 1, sprites.rows[bid], sprites.pal.get_pixel(i + 1, sprites.rows[pid]))
+			for i in range(14, SpritePeople.PAL_W):
+				sprites.pal.set_pixel(i, sprites.rows[bid], sprites.pal.get_pixel(i, sprites.rows[pid]))
+			sprites.place(bid, pos, true, 0.0, FIG_SCALE)
+			sprites.dirty = true
+		else:
+			var n := Figures.build(pid, sex, _age(pid), hk)
+			_tag(n, "", "renderer-only bench copy")
+			n.position = pos
+			n.rotation.y = float(hash(bid) % 628) / 100.0
+			n.scale = Vector3.ONE * FIG_SCALE
+			add_child(n)
+			made.append(n)
+	if sprites:
+		sprites.commit()
+	var build_ms := (Time.get_ticks_usec() - t0) / 1000.0
+	print("BENCH built %d in %.1f ms" % [extra, build_ms])
+	for i in 5:
+		await get_tree().process_frame
+	var n_frames := int(args.get("frames", "30"))
+	var times := []
+	var last := Time.get_ticks_usec()
+	for i in n_frames:
+		RenderingServer.global_shader_parameter_set("clock", float(i) / 30.0)
+		await RenderingServer.frame_post_draw
+		var now := Time.get_ticks_usec()
+		times.append((now - last) / 1000.0)
+		last = now
+	times.sort()
+	var out := {"mode": "sprites" if sprites else "figures", "people_drawn": src.size() + extra, "build_ms": snappedf(build_ms, 0.1),
+		"frame_ms_median": snappedf(times[n_frames / 2], 0.01), "frame_ms_p90": snappedf(times[n_frames * 9 / 10], 0.01),
+		"draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+		"objects": Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+		"primitives": Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+		"video_mem_mb": snappedf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.1),
+		"texture_mem_mb": snappedf(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, 0.1),
+		"buffer_mem_mb": snappedf(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0, 0.1),
+		"static_mem_mb": snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1),
+		"nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT), "cam_size": cam_size}
+	print("BENCH " + JSON.stringify(out))
+	if args.has("shot"):
+		get_viewport().get_texture().get_image().save_png(args["shot"])
+	get_tree().quit()

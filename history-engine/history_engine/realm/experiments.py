@@ -473,6 +473,7 @@ def main(argv=None):
     res["tyrant"] = tyrant_experiments(seeds=range(1, n + 1))
     res["collective_action"] = collective_action_experiments(seeds=range(1, n + 1))
     res["living"] = living_experiments(seeds=range(1, n + 1))
+    res["aid"] = aid_experiments(seeds=range(1, n + 1))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(res, indent=1, default=str))
@@ -894,6 +895,58 @@ def living_experiments(seeds=range(1, 11), pack=None) -> dict:
         "living_vs_no_fortify": _paired(rows, "living", "no_fortify", ["manor_village_losses", "died_hunger", "alive"]),
     }
     return out
+
+
+# ================================================================ Mutual aid: a temporary grain agreement
+
+AID_PACK = Path(__file__).parent / "data" / "region_aid.toml"
+
+
+def aid_experiments(seeds=range(1, 11), pack=None) -> dict:
+    """Grain agreements against the same worlds without them (`no_aid`). Besides the run totals, the households
+    that were ever in a pool are followed in both runs: their people's hunger deaths and their grain at the end."""
+    pack = pack or load(AID_PACK)
+    rows = defaultdict(list)
+    pools = []
+    for s in seeds:
+        a, b = region_run(s, {}, pack), region_run(s, {"no_aid": True}, pack)
+        rep = a.liv.aid.report()
+        ever = set().union(*[x.ever for x in a.liv.aid.pools.values()]) if a.liv.aid.pools else set()
+
+        def follow(w):
+            dead = sum(1 for r in w.region.ledger if r["kind"] == "death" and "(hunger)" in r["text"]
+                       and w.persons[r["actor"]].household in ever)
+            gone = sum(1 for r in w.region.ledger if r["kind"] in ("left", "left_alone") and r.get("household") in ever)
+            grain = sum(w.available(h) for h in ever if h in w.heads)
+            return dead, gone, round(grain, 1)
+        fa, fb = follow(a), follow(b)
+        for name, w, f in (("aid", a, fa), ("no_aid", b, fb)):
+            sm = w.summary()
+            rows[name].append({"seed": s, "violations": sm["violations"], "died_hunger": sm["died_hunger"], "alive": sm["alive"],
+                               "left": sm["left"], "left_alone": w.stats.get("left_alone", 0),
+                               "member_households": len(ever), "members_hunger_deaths": f[0], "members_left": f[1],
+                               "members_grain_end_kg": f[2]})
+        st = rep["stats"]
+        rows["aid"][-1].update({k: st.get(k, 0) for k in ("pools", "declined", "held_back", "contributed_kg", "asked", "given_kg",
+                                                          "given_to_members_kg", "given_to_others_kg", "refused", "keeper_took_kg",
+                                                          "disputes", "disputes_true", "disputes_false", "left_pool")})
+        rows["aid"][-1]["information"] = rep["information"]
+        pools += [{"seed": s, **x} for x in rep["pools"]]
+    keys = ["died_hunger", "alive", "left", "left_alone", "members_hunger_deaths", "members_left", "members_grain_end_kg"]
+    info = [r["information"] for r in rows["aid"]]
+    right, wrong = sum(i["beliefs_right"] for i in info), sum(i["beliefs_wrong"] for i in info)
+    return {"aid": rows["aid"], "no_aid": rows["no_aid"], "pools": pools,
+            "paired": _paired(rows, "aid", "no_aid", keys),
+            "outcomes": dict(Counter(p["outcome"] if not p["outcome"].startswith("shared out") else "shared out at a member's call"
+                                     for p in pools)),
+            "pools_with_keeper_taking": sum(1 for p in pools if p["keeper_took_kg"] > 0),
+            "pools_with_takers_who_put_nothing": sum(1 for p in pools if p["takers_who_put_nothing"] > 0),
+            "pools_lasting_3_years": sum(1 for p in pools if p["months"] >= 36),
+            "pools_with_new_keeper": sum(1 for p in pools if p["keepers"] > 1),
+            "information_right_share": round(right / (right + wrong), 3) if right + wrong else None,
+            "totals": {k: round(sum(r.get(k, 0) for r in rows["aid"]), 1) for k in
+                       ("pools", "contributed_kg", "given_kg", "given_to_members_kg", "given_to_others_kg", "keeper_took_kg",
+                        "asked", "refused", "disputes", "disputes_true", "disputes_false", "declined", "held_back", "left_pool")}}
 
 
 if __name__ == "__main__":

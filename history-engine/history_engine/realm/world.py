@@ -48,7 +48,7 @@ SYL = ["al", "be", "cyn", "dun", "ed", "frith", "god", "hild", "leof", "os", "si
 REGION = "realm"                     # the Economy's weather region for the generated hundred
 SECURITY_ACTIONS = {"call_meeting", "join_league", "bear_it", "waylay", "organise_watch", "join_watch", "contribute", "fund_watch", "keep_to_ourselves",
                     "keep_guard", "ask_for_help", "protect_all", "claim_protection_due", "demand_due", "squeeze", "stand_down"}
-HOUSEHOLD_REQUESTS = ("ask_kin", "borrow", "petition_lord", "petition_community")   # answered per household
+HOUSEHOLD_REQUESTS = ("ask_kin", "borrow", "petition_lord", "petition_community", "ask_the_pool")   # answered per household
 HOLD_CLS = {"lordship": "lord", "virgate": "villein", "half_virgate": "villein", "cottage": "cottar",
             "freehold": "free", "trade": "free", "landless": "vagrant", "store": "lord"}
 
@@ -1033,6 +1033,8 @@ class Realm:
                         break
                 if self.security is not None:
                     self.security.tell(a, b, trust)
+                if self.liv is not None and self.liv.aid is not None:
+                    self.liv.aid.tell(a, b, trust)
 
     # ------------------------------------------------------------ orders
 
@@ -1439,6 +1441,8 @@ class Realm:
         x, t = best["id"], best.get("_t")
         if self.security is not None and x in SECURITY_ACTIONS:
             return self.security.act(a, best, d)
+        if x == "ask_the_pool" and self.liv is not None and self.liv.aid is not None:
+            return self.liv.aid.act(a, best, d)
         hd = self.head(a)
         need = self.need_month(a)
         if self.liv is not None and x in HOUSEHOLD_REQUESTS:

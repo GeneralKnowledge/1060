@@ -660,3 +660,61 @@ for relief. Small effects, but each traceable to a record.
 - A watch has no building: it is an arrangement between people.
 - Fortification materials: timber and earth are assumed to come from the lord's land.
 - Garrisons beyond the lord's household and followers. A castle needs more than a palisade.
+
+## Where the all-adults hunger gain came from
+
+Living vs `heads_only`, 10 seeds, per run. The 3.2 fewer hunger deaths come from **more people asking and working**, not from better
+access to institutions:
+
+- `beg` decisions 3,927 vs 1,281; `work_for_food` 1,089 vs 721.
+- Extra grain reaching hungry households: work for food +330 kg, gifts to beggars +173 kg, theft +114 kg (paid by the victims),
+  relief through lord petitions +103 kg (and the reeve skims those).
+- Relief is still once per household per month, so the gain is not repeated doles.
+
+The fortification trade-off (0.5 fewer raid losses, 0.7 more hunger deaths) is kept as a result: a defensive investment can leave
+people worse off.
+
+## Mutual aid: a temporary grain agreement
+
+Separate experiment (`data/region_aid.toml`, extends the living pack; `realm/aid.py`; `experiments.aid_experiments`). The league
+baseline and every earlier pack are unchanged (frozen digests pass). No institution, granary office or guarantee is built in.
+
+- **Forming.** Any head in a village with known hungry neighbours may decide `propose_pooling`. Neighbours the proposer trusts are
+  asked; each decides `join_pool` / decline. Fewer than two members and it ends.
+- **Putting in.** Each autumn every member decides `put_in` (10% of what they hold above a year's need) or `hold_back`. Inputs:
+  their trust in the keeper and what *they believe* others put in.
+- **Knowing.** The keeper sees every contribution. Other members see one with chance 0.4 and otherwise hear it through gossip
+  (trust >= 0.3). Nobody reads another household's store. Beliefs can be missing or wrong.
+- **Asking.** `ask_the_pool` is a hunger option (once per household per month). The keeper decides give / give part / refuse,
+  using what the keeper knows of the asker's contributions, the pool size and past takings. Refusal leaves a grievance and lost
+  trust; a gift leaves gratitude.
+- **The keeper.** Each month the keeper may decide to take for themselves; members may see it.
+- **Meetings.** After each autumn every member decides stay / accuse a free rider / accuse the keeper / leave / call to end. A free
+  rider accusation is heard by the keeper (put out / defend / let it pass). Accusations can be false.
+- **Ending.** A call to end, too few members, or a keeper gone with nobody willing to take it up. The grain left is shared out by the
+  keeper's own tally; any remainder stays with the keeper.
+
+Not in this layer (next): retaliation, informers, private organising, secure leadership. Contributions, refusals and disputes do
+change trust and memories, which later decisions read.
+
+### Results, 10 seeds, paired against `no_aid`
+
+| | |
+|---|---|
+| pools proposed | 45 (2 nobody joined) |
+| outcome | 20 still running, 16 shared out at a member's call, 5 too few left, 2 keeper gone, nobody took it up |
+| lasted 3+ years / new keeper | 30 / 2 |
+| grain put in | 5,837 kg (751 hold-backs, 197 refusals to join, 31 left) |
+| grain given | 4,107 kg (members 2,348, non-members 1,759); 119 asks, 17 refused |
+| keeper took for own household | 1,173 kg, in 14 of 45 pools |
+| pools where someone took without putting in | 37 |
+| disputes | 72 (53 accusations true, 19 false) |
+| beliefs about who put in, right | 72% |
+| hunger deaths | +0.7 per run (3 seeds up, 1 down) |
+| alive at end | -1.6 (5 seeds down, 0 up) |
+| households left | +0.8 (3 up, 0 down) |
+| member households' grain at end | -395 kg (9 of 10 seeds down) |
+
+The agreement forms easily and mostly lasts, but as modelled it does **not** make people better off. Grain put by in good years is
+spread to non-members and the keeper, free-riding is common, and the 10% share sits idle in the store rather than in the household
+that put it there. Results: `/mnt/project-files/history-engine/realm/aid-results.json`.

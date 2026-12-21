@@ -45,6 +45,10 @@ class Living:
         self.projects: dict[str, dict] = {}       # building -> fortification in progress
         self.asked: dict[str, int] = {}           # household -> month it last asked kin, a lender, the lord or community
         self.stats = defaultdict(int)
+        self.aid = None
+        if self.cfg.get("aid"):
+            from .aid import Aid
+            self.aid = Aid(self)
         self.found()
 
     # ------------------------------------------------------------ buildings
@@ -106,6 +110,10 @@ class Living:
 
     def attr(self, p, name: str):
         w = self.w
+        if self.aid is not None:
+            v = self.aid.attr(p, name)
+            if v is not None:
+                return v
         if name == "raids_here":
             return min(3, self.raids_near(w.place(p)))
         if name == "seat_raided":
@@ -115,6 +123,10 @@ class Living:
 
     def requirement(self, req: str, a, t, ctx):
         w = self.w
+        if self.aid is not None:
+            res = self.aid.requirement(req, a, t, ctx)
+            if res is not NotImplemented:
+                return res
         if req == "seat_unfortified":
             b = self.seat_of(a)
             ok = b is not None and not b["fortified"] and b["id"] not in self.projects
@@ -136,6 +148,8 @@ class Living:
     def month(self):
         w = self.w
         self.occupancy()
+        if self.aid is not None:
+            self.aid.month()
         if w.variant.get("no_fortify"):
             return
         for e, lord in self.lords():

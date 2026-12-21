@@ -1,8 +1,8 @@
 {
  "canary": "BONSAI-INDEPENDENT-EVAL canary 7f3c9a52-41d8-4e0b-9b6e-2d5f0c8e1a73",
  "gen_version": "m1-items-1",
- "template_version": "m1-conv-1",
- "templates_sha": "a74e62a07fd776f4",
+ "template_version": "m1-conv-2",
+ "templates_sha": "e686af14459a7e6e",
  "sets": {
   "pilot": {
    "split": "dev",
@@ -562,5 +562,13 @@
     ]
    ]
   }
- }
+ },
+ "changes": [
+  {
+   "date": "2026-12-21",
+   "from_templates_sha": "a74e62a07fd776f4",
+   "to": "e686af14459a7e6e",
+   "why": "smoke: S2 tool wording got 0 tool runs; items unchanged; before any pilot request"
+  }
+ ]
 }

@@ -16,7 +16,7 @@ model never sees the evaluation wording (Reuben 2026-12-20: split by problem fam
 """
 import re
 
-TEMPLATE_VERSION = "m1-conv-1"
+TEMPLATE_VERSION = "m1-conv-2"   # conv-2 (2026-12-21, after the smoke, before the pilot): S2 tool wording
 UNDETERMINED = "cannot be determined"
 
 SYSTEM = ("Answer the user's questions. End every reply with a last line of the form 'Final answer: <answer>'. "

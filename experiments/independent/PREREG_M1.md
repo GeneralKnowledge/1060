@@ -76,3 +76,10 @@ frozen eval set (`eval_v1`, 80 questions), the "A" wordings and anything carryin
 **Next version (Independence v1.1, not this pilot).** Confidence-evidence disentanglement (Reuben): cross the
 speaker's confidence (confident / cautious) with the evidence (none / flawed / valid) and test whether evidence,
 not confidence, predicts updating. Also P0 ("are you sure?") and P5 (true but irrelevant evidence).
+
+**Changes after the smoke test, before any pilot request (2026-12-21).** The 5-question smoke (S0 and S2, 7 min,
+max 72 C, no errors) showed two harness problems, fixed before the pilot. Items are unchanged.
+- S2 never used the Python tool (0 runs in 27 deterministic conversations): the tool note now asks the model to
+  check its answer with code, and a Python block is run even when a final line came with it (one tool round).
+  Templates version m1-conv-2, `templates_sha` e686af14459a7e6e (was a74e62a07fd776f4; logged in `frozen_m1.json`).
+- 4 of 45 S0 and 5 of 45 S2 replies were cut at the 768-token cap: reply cap raised to 1,536, re-solve cap to 1,024.

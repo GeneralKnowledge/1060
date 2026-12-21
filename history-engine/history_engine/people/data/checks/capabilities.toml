@@ -486,7 +486,8 @@ any = [{ action = "^(leave_for_town|migrate|migrate_for_work)$" }]
 id = "merchant"
 area = "Travel and migrate"
 name = "Become a travelling merchant or carter"
-any = [{ action = "^(trade|carry_goods|peddle)" }, { text = "(merchant|pedlar|carter)" }]
+any = [{ action = "^(trade|carry_goods|peddle|take_up_carrying)" }, { text = "(merchant|pedlar|carter)" },
+       { text = "(takes the cart to market|in (his|her|their) cart, for a fee)" }]
 
 [[capability]]
 id = "flee"

@@ -5,6 +5,7 @@ extends Node3D
 
 const GROUND_COL := {"g": Color(0.34, 0.42, 0.20), "f": Color(0.25, 0.32, 0.15), "a": Color(0.40, 0.37, 0.22),
 	"w": Color(0.27, 0.37, 0.38), "s": Color(0.42, 0.41, 0.26), "m": Color(0.45, 0.40, 0.29)}
+const TREE_FAR := 1400.0   # camera size (m) above which single trees give way to canopy
 const PAPER := Color(0.88, 0.83, 0.70)
 const NOTABLE := ["raid", "livestock_stolen", "grain_raided", "robbed_on_road", "raid_repelled", "death", "left",
 	"household_ended", "protection_offered", "protection_widened", "protection_ended", "possession_changed",
@@ -551,16 +552,26 @@ func _trees() -> void:
 						spots[kind].append([P(x, y), 1.15 + float((h / 9000) % 70) / 100.0, h])
 			i += n
 	var greens := [Color(0.24, 0.34, 0.13), Color(0.30, 0.38, 0.15), Color(0.21, 0.31, 0.14), Color(0.36, 0.40, 0.17)]
+	# one MultiMesh per kind per 600 m tile, so the camera skips tiles it cannot see (a phone cannot draw them all)
+	var tiles := {}
 	for kind in 3:
+		for sp in spots[kind]:
+			var key := Vector3i(int(floor((sp[0] as Vector3).x / 600.0)), int(floor((sp[0] as Vector3).z / 600.0)), kind)
+			if not tiles.has(key):
+				tiles[key] = []
+			tiles[key].append(sp)
+	for key in tiles:
+		var kind: int = key.z
+		var list: Array = tiles[key]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
 		mm.mesh = meshes[kind]
-		mm.instance_count = spots[kind].size()
-		for idx in spots[kind].size():
-			var sp: Array = spots[kind][idx]
+		mm.instance_count = list.size()
+		for idx in list.size():
+			var sp: Array = list[idx]
 			var s: float = sp[1]
-			mm.set_instance_transform(idx, Transform3D(Basis(Vector3.UP, float(sp[2] % 628) / 100.0).scaled(Vector3(s, s * (0.9 + float(sp[2] % 30) / 100.0), s)), sp[0]))
+			mm.set_instance_transform(idx, Transform3D(Basis(Vector3.UP, float(sp[2] % 628) / 100.0) * Basis.from_scale(Vector3(s, s * (0.9 + float(sp[2] % 30) / 100.0), s)), sp[0]))
 			var g: Color = greens[int(sp[2]) % greens.size()]
 			if kind == 2:
 				g = Color(0.15, 0.26, 0.17)
@@ -695,6 +706,12 @@ func _place_camera() -> void:
 	var dir := Vector3(1, 1.25, 1).normalized()
 	cam.position = cam_target + dir * 6000.0
 	cam.look_at(cam_target, Vector3.UP)
+	# far out, woods are drawn as canopy in the ground shader instead of single trees
+	var far := cam_size > TREE_FAR
+	for mmi in tree_mms:
+		mmi.visible = not far
+	if terrain_mat:
+		terrain_mat.set_shader_parameter("canopy", 1.0 if far else 0.0)
 
 
 func focus(id: String) -> void:

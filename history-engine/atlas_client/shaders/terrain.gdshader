@@ -11,6 +11,7 @@ uniform vec2 map_size = vec2(6000.0, 4500.0);
 uniform vec3 paper : source_color = vec3(0.86, 0.80, 0.66);
 uniform vec3 season_tint = vec3(1.0);
 uniform float edge = 260.0;
+uniform float canopy = 0.0;   // 1 when zoomed out: woods drawn as tree crowns here instead of single trees
 
 varying vec3 wpos;
 
@@ -33,6 +34,18 @@ void fragment() {
 	col = mix(col, col * vec3(1.12, 1.02, 0.78), smoothstep(0.55, 0.75, n2) * (1.0 - wood) * 0.6);
 	// woodland floor: darker, mottled canopy shadow so woods read as masses from far away
 	col = mix(col, col * (0.62 + 0.25 * n3), wood * 0.8);
+	if (canopy > 0.5) {
+		// crowns: lumpy noise lit from the sun's side (a cheap emboss), only inside woodland
+		vec2 q = wpos.xz / 34.0;
+		float c0 = texture(detail, q).r;
+		float c1 = texture(detail, q + vec2(-0.012, -0.012)).r;
+		float c2 = texture(detail, wpos.xz / 140.0 + 0.5).r;
+		float lump = smoothstep(0.25, 0.75, c0 * 0.7 + c2 * 0.3);
+		vec3 leaf = mix(vec3(0.12, 0.20, 0.07), vec3(0.26, 0.36, 0.12), c2) * season_tint;
+		vec3 crown = leaf * (0.55 + 0.9 * lump) + vec3(0.10, 0.10, 0.03) * clamp((c0 - c1) * 14.0, 0.0, 1.0);
+		float inside = smoothstep(0.3, 0.65, wood + (c0 - 0.5) * 0.7 + (n2 - 0.5) * 0.3);
+		col = mix(col, crown, inside);
+	}
 	col *= 0.78 + 0.40 * sh;
 	// paper edge: an uneven border that fades the map into the page
 	vec2 d = min(uv, 1.0 - uv) * map_size;

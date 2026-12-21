@@ -2330,6 +2330,7 @@ kinds = ["skilled", "poor_hand", "reliable", "well_off", "devout", "generous", "
 held = 0.3                # a view at least this strong counts
 min = 4                   # at least this many neighbours...
 share = 0.2               # ...and this share of the adults
+lord_hears = 0.6          # the lord hears what the village says of its people
 newcomer_hears = 0.5      # what a newcomer hears of the names, before seeing for themselves
 [provenance.names]
 kind = "invented"

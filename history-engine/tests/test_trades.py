@@ -21,7 +21,7 @@ def _stage(base):
     v = copy.deepcopy(base)
     u = v.end
     smith = next(p for p in sorted(v.people.values(), key=lambda q: q.id) if p.occupation == "smith" and p.present(u))
-    youth = next(p for p in sorted(v.people.values(), key=lambda q: q.id) if p.present(u) and 16 <= p.age(u) <= 25
+    youth = next(p for p in sorted(v.people.values(), key=lambda q: q.id) if p.present(u) and not p.away and 16 <= p.age(u) <= 25
                  and p.household != smith.household and p.occupation not in ("slave", "smith"))
     rec = v.add_record(Record("", u - 48, "decision", "work", "apprenticed (test)", smith.id, youth.id, ["start"]))
     knowhow.give(youth, "smithing", 0.55, smith.id, u - 48, rec.id)

@@ -925,6 +925,10 @@ class Village:
                     for c in why:
                         rec.cause_types[c] = "informational"
                     q.flags[key], q.flags[key + "#rec"] = u, rec.id
+                    lord = self.people.get(self.state.get("lord", ""))
+                    if lord is not None and lord.alive(u) and lord.id != q.id:   # what the village says reaches the hall
+                        self.cons.memory(lord, "heard_" + kind, q.id, rec.id, k.get("lord_hears", 0.6),
+                                         f"the village says {q.name} is {R[kind]['word']}")
                 elif q.flags.get(key) and len(vs) < need / 2:
                     rec = self.add_record(Record("", u, "local", "relationships", f"Few now think {q.name} "
                                                  f"{R[kind]['word']}; the name has faded.", None, q.id,

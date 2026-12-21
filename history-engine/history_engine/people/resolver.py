@@ -67,8 +67,20 @@ def resolve(v, sit, u: int):
         rctx = Ctx(v, u, t, a)
         ropts = [o for o in act["response"] if rctx.all(o.get("requires"))]
         if ropts:
-            r, rcons, rwhy = mind.decide(v, t, ropts, rctx, key + ("response",))
+            rdetail = {}
+            r, rcons, rwhy = mind.decide(v, t, ropts, rctx, key + ("response",), rdetail)
             rec.response = r["id"]
+            # what moved the answer is a cause too: the lender's view of the borrower, the grudge, the debt
+            for w, path, x in sorted(rdetail.get("terms", []), key=lambda z: -z[0]):
+                if w <= v.p.get("cause_term_min", 0.15):
+                    continue
+                for f in path.split("*"):
+                    if "." not in f:
+                        continue
+                    rid, _ = generator.provenance(v, f, t, a)
+                    if rid and rid != "start" and rid not in rec.cause and rid != rec.id:
+                        rec.cause.append(rid)
+                        rec.cause_types[rid] = generator.cause_kind(f)
             rec.response_why = f"{t.name} chose to {r['id'].replace('_', ' ')}: {rwhy}."
             lines.append(say(v, r.get("text", ""), a, t))
             effects += r.get("effects", [])
@@ -171,6 +183,12 @@ def effect(v, e: str, c, rec):
         sp = v.people.get(p.spouse) if p.spouse else None
         if sp is not None and sp.present(c.u):
             v.cons.memory(sp, args[1], p.id, rec.id, float(args[2]), rec.text)
+    elif verb == "at_court" and R(args[0]):      # at_court <who> <kind> <weight>: the hundred court's suitors (the
+        p = R(args[0])                              # heads of households present) hear the case, and remember it
+        for m in sorted(v.living(c.u), key=lambda q: q.id):
+            if m.id != p.id and m.present(c.u) and m.age(c.u) >= 16 and (h := v.head_of(m.household)) is not None \
+                    and h.id == m.id and m.id not in {x.id for x in roles.values() if x is not None and x.id != p.id}:
+                v.cons.memory(m, args[1], p.id, rec.id, float(args[2]), rec.text)
     elif verb == "memory":                      # memory <who> <kind> <about role|-> <weight>
         p = R(args[0])
         about = R(args[2]) if args[2] in roles else None
@@ -316,6 +334,13 @@ def manor_loan(v, p, u: int, rec):
     owed = sum(d["amount"] for (dh, ch), d in v.debts.items() if dh == hid and ch == lh)
     spare = v.settlement.lord_store_kg - cfg["keep_kg"]
     amt = round(min(cfg["months"] * need * v.pm, spare), 1)
+    st, why = v.lord_view(p, cfg.get("distrust", ()))
+    if lh is not None and why is not None and st >= cfg.get("distrust_at", 1.1):
+        rec.cause.append(why.record)                 # the lord's view of him, not what he did, is the reason
+        rec.cause_types[why.record] = "informational"
+        rec.text += f" The reeve will lend nothing to {p.name}: the lord has {p.name} marked."
+        rec.outcome = "refused"
+        return
     if lh is None or owed >= cfg["owed_cap"] * need or amt < need * v.pm:
         rec.text += " " + ("The reeve will lend no more to a household so deep in the lord's debt." if lh and owed >= cfg["owed_cap"] * need
                            else "The reeve has nothing to spare.")
@@ -454,7 +479,11 @@ def moot(v, a, t, what: str, u: int, rec):
     guilty = wronged is not None and (wronged.id == a.id or wronged.household == a.household
                                       or a.id in {x.id for x in violence_kin(v, wronged)})
     pr = k.get("guilty", 0.7) if guilty else k.get("innocent", 0.15)
-    pr += k.get("standing", 0.3) * (a.standing - t.standing) + (k.get("known_thief", 0.2) if t.flags.get(crime["flag"]) else 0.0)
+    # the court's own rolls: an earlier conviction for the same kind of crime it gave judgment on itself (what
+    # the institution remembers, not what the accused really did)
+    roll = v.state.setdefault("court_roll", {})
+    before = [rid for kind, rid in roll.get(t.id, []) if kind == crime["flag"]]
+    pr += k.get("standing", 0.3) * (a.standing - t.standing) + (k.get("known_thief", 0.2) if before else 0.0)
     # oath-helpers: the accused clears himself with neighbours who will swear to his word, the accuser brings his
     # own. Who swears is a matter of friendship, kin and liking, and of what each swearer thinks of the accused
     # (a man they believe a thief finds no one to swear for him), never of the truth.
@@ -490,16 +519,23 @@ def moot(v, a, t, what: str, u: int, rec):
         f"court: {'guilty' if guilty else 'innocent'}, convicted with chance {pr:.0%}: {'yes' if convicted else 'no'}"
     from .village import Record
     # the court's judgment is its own record: it depends on the accusation that brought the case
-    verdict = v.add_record(Record("", u, "local", "conflict", f"The hundred court gives judgment on {a.name}'s charge "
-                                  f"of {crime['word']} against {t.name}.", a.id, t.id, [rec.id],
-                                  involved=[a.id, t.id] + [m.id for m in seen + for_t + for_a]))
-    verdict.cause_types[rec.id] = "institutional"
+    court = v.add_record(Record("", u, "local", "conflict", f"The hundred court hears {a.name}'s charge "
+                                f"of {crime['word']} against {t.name}.", a.id, t.id, [rec.id] + before[-1:],
+                                involved=[a.id, t.id] + [m.id for m in seen + for_t + for_a]))
+    for c in court.cause:
+        court.cause_types[c] = "institutional"
+    court.text += " The court gives judgment."
+    # the sentence (or the clearing) is its own record, resting on the court's judgment: what follows cites it
+    verdict = v.add_record(Record("", u, "local", "conflict", "", a.id, t.id, [court.id], involved=[a.id, t.id]))
+    verdict.cause_types[court.id] = "institutional"
     for m in for_t:                                 # those who stood by him are remembered, by both sides
-        v.cons.memory(t, "gratitude", m.id, verdict.id, 0.5, f"{m.name} swore for {t.name} at the court")
-        v.cons.memory(a, "grievance", m.id, verdict.id, 0.2, f"{m.name} swore against {a.name}'s word")
+        v.cons.memory(t, "gratitude", m.id, court.id, 0.5, f"{m.name} swore for {t.name} at the court")
+        v.cons.memory(a, "grievance", m.id, court.id, 0.2, f"{m.name} swore against {a.name}'s word")
     for m in for_a:
-        v.cons.memory(a, "gratitude", m.id, verdict.id, 0.4, f"{m.name} swore for {a.name} at the court")
-        v.cons.memory(t, "grievance", m.id, verdict.id, 0.3, f"{m.name} swore against {t.name}")
+        v.cons.memory(a, "gratitude", m.id, court.id, 0.4, f"{m.name} swore for {a.name} at the court")
+        v.cons.memory(t, "grievance", m.id, court.id, 0.3, f"{m.name} swore against {t.name}")
+    if convicted:
+        roll.setdefault(t.id, []).append([crime["flag"], verdict.id])
     if convicted and crime.get("wergild_pm"):
         _wergild(v, a, t, crime, verdict, u, k)
         return
@@ -520,7 +556,7 @@ def moot(v, a, t, what: str, u: int, rec):
         v.cons.memory(t, "grievance", a.id, verdict.id, 0.6, f"accused by {a.name} before the court")
         v.cons.memory(t, "shame", None, verdict.id, 0.5, f"fined for {crime['word']}")
         t.secrets.pop(what, None) if guilty else None
-        verdict.text += f" The court finds {t.name} guilty and {t.name} is fined" + \
+        verdict.text += f"The court finds {t.name} guilty of {crime['word']}, and {t.name} is fined" + \
             (f" ({fine / v.pm:.1f} months' food)." if fine > 0 else ", though there is nothing to pay with.")
     else:
         # the court clears him, but the accuser's suspicion does not simply go away
@@ -529,7 +565,7 @@ def moot(v, a, t, what: str, u: int, rec):
         v.cons.memory(t, "grievance", a.id, verdict.id, 0.7 if not guilty else 0.3, f"falsely accused by {a.name}"
                       if not guilty else f"accused by {a.name}")
         v.cons.relationship(t.id, a.id, "affection", -0.4, verdict.id, lo=-1.0)
-        verdict.text += f" The court clears {t.name}" + (", and the neighbours think the less of " + a.name + "." if not guilty else ".")
+        verdict.text += f"The court clears {t.name} of {crime['word']}" + (", and the neighbours think the less of " + a.name + "." if not guilty else ".")
 
 
 def violence_kin(v, p):
@@ -552,14 +588,14 @@ def _wergild(v, a, t, crime, rec, u, k):
             v.cons.memory(m, crime["memory"], t.id, rec.id, 0.9, f"{t.name} was found guilty of {crime['word']}")
     v.cons.person(t, "standing", -k.get("standing_loss", 0.15) * 2, rec.id)
     if paid >= price - 1e-6:
-        rec.text += f" The court finds {t.name} guilty; {t.name}'s kin pay the wergild."
+        rec.text += f"The court finds {t.name} guilty; {t.name}'s kin pay the wergild."
         v.cons.memory(t, "shame", None, rec.id, 0.7, f"found guilty of {crime['word']}")
         for m in v.members(a.household):           # the price paid eases the feud
             v.cons.memory(m, "grievance", t.id, rec.id, 0.0, "wergild paid")
             for mm in [x for x in m.memories if x.kind == "grievance" and x.about == t.id]:
                 mm.weight = round(mm.weight * crime.get("wergild_eases", 0.5), 3)
     else:
-        rec.text += f" The court finds {t.name} guilty; the wergild cannot be found, and {t.name} is outlawed."
+        rec.text += f"The court finds {t.name} guilty; the wergild cannot be found, and {t.name} is outlawed."
         leave(v, t, "greenwood", u, rec)
 
 
@@ -810,7 +846,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "buy_ox", "buy_land", "manor_loan", "seize", "levy", "lord", "incomer", "new_house", "moot", "traces", "wound", "watch", "take_holding", "tell_spouse", "help_fields", "apprentice", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
+         "transfer", "lend", "sell_animal", "buy_ox", "buy_land", "manor_loan", "seize", "levy", "lord", "incomer", "new_house", "moot", "at_court", "traces", "wound", "watch", "take_holding", "tell_spouse", "help_fields", "apprentice", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
 
 
 PROVENANCE_KINDS = ("evidence", "model", "invented")

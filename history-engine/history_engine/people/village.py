@@ -1160,6 +1160,34 @@ class Village:
         self.state["vacant"] = [v for v in self.state.get("vacant", []) if v[0] >= 0.5]
         return take
 
+    def lord_view(self, p, kinds) -> tuple:
+        """What the lord thinks of p, of the worst of `kinds` (poacher, thief...): his own memories and what he has
+        been told (mind.reputation), never the truth. Returns (strength, memory or None)."""
+        lord = self.people.get(self.state.get("lord", ""))
+        best = (0.0, None)
+        if lord is None:
+            return best
+        for kind in kinds:
+            st, m = mind.reputation(self.pack, lord, p.id, kind)
+            if st > best[0]:
+                best = (st, m)
+        return best
+
+    def pass_over(self, p, why, u: int):
+        """The reeve passes p over for a holding because of what the lord thinks of him; p knows why, and resents it."""
+        if why is None or p.flags.get("passed_over") == u:
+            return
+        kind = next((k for k, spec in self.pack.get("reputation", {}).items() if why.kind in spec.get("own", ())
+                     or why.kind == "heard_" + k), why.kind)
+        word = self.pack.get("reputation", {}).get(kind, {}).get("word", kind)
+        rec = self.add_record(Record("", u, "economy", "lordship", f"The reeve passes over {p.name} for the vacant "
+                                     f"holding: the lord thinks {p.name} {word}.", None, p.id, [why.record]))
+        rec.cause_types[why.record] = "informational"
+        p.flags["passed_over"], p.flags["passed_over#rec"] = u, rec.id
+        lord = self.people.get(self.state.get("lord", ""))
+        if lord is not None:
+            self.cons.memory(p, "grievance", lord.id, rec.id, 0.3, f"passed over for a holding by {lord.name}'s reeve")
+
     def relet(self, u: int):
         """Michaelmas: by the custom of the manor the lord's reeve lets a holding that has fallen vacant rather
         than leave it to the demesne. It is offered in turn to a few landless villagers (each decides on their own
@@ -1189,8 +1217,17 @@ class Village:
             acres = round(min(sum(v[0] for v in vac), rl["holding_acres"], self.settlement.demesne_acres), 1)
             if acres < rl["let_min"]:
                 return
-            pool = sorted((p for p in self.living(u) if p.id not in asked and landless(p)),
-                          key=lambda q: self.roll("relet", u, k, q.id))[:rl["tries"]]
+            pool = []
+            for q in sorted((p for p in self.living(u) if p.id not in asked and landless(p)),
+                            key=lambda q: self.roll("relet", u, k, q.id)):
+                if len(pool) >= rl["tries"]:
+                    break
+                st, why = self.lord_view(q, rl.get("distrust", ()))
+                if st >= rl.get("distrust_at", 1.1):
+                    self.pass_over(q, why, u)
+                    asked.add(q.id)
+                    continue
+                pool.append(q)
             tenant = self.roll("relet_tenant", u, k) < rl["tenant_chance"]
             if not pool and not tenant:
                 return

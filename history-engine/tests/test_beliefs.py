@@ -47,8 +47,10 @@ def test_word_about_people_spreads_and_grows(runs):
 
 
 def _judgment(v, r):
-    """The accusation and the court's judgment on it (its own record, citing the accusation)."""
-    return {r.id} | {x.id for x in v.records if r.id in x.cause and "gives judgment" in x.text}
+    """The accusation, the court's hearing of it (citing the accusation) and its sentence or clearing (citing
+    the hearing)."""
+    hearing = {x.id for x in v.records if r.id in x.cause and "gives judgment" in x.text}
+    return {r.id} | hearing | {x.id for x in v.records if hearing & set(x.cause)}
 
 
 def test_false_accusation_marks_a_life(runs):

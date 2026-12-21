@@ -409,6 +409,7 @@ date = "1066-12"
 "memany.love" = "love"
 "mem.comrade" = "stood beside them in battle"
 "rep.thief" = "thinks them a thief"
+"rep.poacher" = "thinks them a poacher"
 "t.flag:talked_about" = "talked about in the village"
 "a.flag:distinguished" = "was honoured for courage"
 "a.flag:hid_grain" = "has hidden grain before"
@@ -1408,7 +1409,7 @@ effects = ["memory a grievance t 0.5", "rel.affection -= 0.25", "rel.rivalry += 
 
 [action.teach_trade]
 text = "{a} offers to take {t} as an apprentice in the trade."
-appeal = { social = 0.4, stewardship = 0.4, morality = 0.3, "rel.kin" = 1.5, "rel.affection" = 1.0, "mem.grievance" = -1.5, "rep.thief" = -1.5, "rep.bad_neighbour" = -0.6 }
+appeal = { social = 0.4, stewardship = 0.4, morality = 0.3, "rel.kin" = 1.5, "rel.affection" = 1.0, "mem.grievance" = -1.5, "rep.thief" = -1.5, "rep.bad_neighbour" = -0.6, "rep.poacher" = -0.6 }
 base = 0.3
 [[action.teach_trade.response]]
 id = "learn_from"
@@ -1437,20 +1438,20 @@ appeal = { craft = -0.5, ambition = -0.3 }
 
 [action.fine_poacher]
 text = "{a} fines {t} for the deer."
-appeal = { pride = 0.4, ambition = 0.3, morality = -0.1, "rel.affection" = -0.5, "t.flag:poacher" = 1.0 }
+appeal = { pride = 0.4, ambition = 0.3, morality = -0.1, "rel.affection" = -0.5, "rep.poacher" = 1.0 }
 base = 0.3
-effects = ["transfer food 40 t a", "memory t grievance a 0.4", "t.standing -= 0.05", "flag t poacher"]
+effects = ["transfer food 40 t a", "memory t grievance a 0.4", "t.standing -= 0.05", "flag t poacher", "memory a caught_poaching t 0.7"]
 
 [action.let_poacher_off]
 text = "{a} lets {t} off with a warning."
-appeal = { morality = 0.5, social = 0.3, pride = -0.4, "rel.affection" = 0.8, "rel.kin" = 0.5, "t.flag:poacher" = -2.5 }
-effects = ["memory t gratitude a 0.4", "memory t fear a 0.2", "flag t poacher"]
+appeal = { morality = 0.5, social = 0.3, pride = -0.4, "rel.affection" = 0.8, "rel.kin" = 0.5, "rep.poacher" = -2.5 }
+effects = ["memory t gratitude a 0.4", "memory t fear a 0.2", "flag t poacher", "memory a caught_poaching t 0.6"]
 
 [action.take_poacher_to_court]
 text = "{a} has {t} brought before the hundred court for poaching."
-appeal = { pride = 0.6, vengeance = 0.4, morality = -0.2, "rel.affection" = -0.8, "t.flag:poacher" = 2.0 }
+appeal = { pride = 0.6, vengeance = 0.4, morality = -0.2, "rel.affection" = -0.8, "rep.poacher" = 2.0 }
 base = -0.3
-effects = ["transfer food 80 t a", "memory t grievance a 0.6", "memory t shame - 0.3", "t.standing -= 0.1", "flag t poacher"]
+effects = ["transfer food 80 t a", "memory t grievance a 0.6", "memory t shame - 0.3", "t.standing -= 0.1", "flag t poacher", "memory a caught_poaching t 0.8", "at_court t caught_poaching 0.6"]
 
 [action.keep_at_it]
 text = "{a} keeps to the trade and waits for better times."
@@ -1498,12 +1499,12 @@ requires = ["th.surplus >= 2"]
 [[action.borrow.response]]
 id = "lend"
 text = "{t} agrees to lend, to be repaid after the harvest."
-appeal = { stewardship = 0.5, ambition = 0.3, "rel.trust" = 1.0, "mem.cheated" = -2.0, "mem.comrade" = 0.8, "rep.thief" = -1.0, "mem.cheated*rel.trust" = 2.0, "rep.reliable" = 1.0, "rep.devout" = 0.3 }
+appeal = { stewardship = 0.5, ambition = 0.3, "rel.trust" = 1.0, "mem.cheated" = -2.0, "mem.comrade" = 0.8, "rep.thief" = -1.0, "mem.cheated*rel.trust" = 2.0, "rep.reliable" = 1.0, "rep.devout" = 0.3, "rep.poacher" = -0.6 }
 effects = ["lend t a 15 12"]
 [[action.borrow.response]]
 id = "refuse"
 text = "{t} will not lend."
-appeal = { morality = -0.3, "mem.cheated" = 2.0, "mem.grievance" = 1.2, "rel.rivalry" = 1.0, "owed.amount" = 0.1, "rep.thief" = 1.0, "mem.cheated*rel.trust" = -2.0 }
+appeal = { morality = -0.3, "mem.cheated" = 2.0, "mem.grievance" = 1.2, "rel.rivalry" = 1.0, "owed.amount" = 0.1, "rep.thief" = 1.0, "mem.cheated*rel.trust" = -2.0, "rep.poacher" = 0.6 }
 effects = ["memory a grievance t 0.35", "rel.affection -= 0.15"]
 
 [action.ask_the_reeve]
@@ -1518,19 +1519,21 @@ months = 6               # months of the household's food lent at most
 owed_cap = 12            # months of food already owed to the lord: no more
 keep_kg = 1000           # the reeve keeps this much back
 due_months = 12
+distrust = ["poacher", "thief"]   # the reeve lends nothing to one the lord thinks this of (his view, not the truth)
+distrust_at = 0.5
 [provenance.manor_loan]
 kind = "model"
 note = "manors lent seed and bread corn to tenants in dearth (general history); amounts are ours"
 
 [action.vouch_for]
 text = "{a} speaks for {t} before the neighbours: {t} is no longer a stranger, and is counted among the village."
-appeal = { social = 0.4, morality = 0.3, "rel.affection" = 1.0, "rel.trust" = 1.0, "mem.friendship" = 1.0, "mem.kept_word" = 1.0, "mem.good_work" = 0.8, "rep.reliable" = 1.5, "rep.skilled" = 0.6, "rep.thief" = -2.0, "rep.violent" = -1.5 }
+appeal = { social = 0.4, morality = 0.3, "rel.affection" = 1.0, "rel.trust" = 1.0, "mem.friendship" = 1.0, "mem.kept_word" = 1.0, "mem.good_work" = 0.8, "rep.reliable" = 1.5, "rep.skilled" = 0.6, "rep.thief" = -2.0, "rep.violent" = -1.5, "rep.poacher" = -1.0 }
 base = -0.6
 effects = ["flag t accepted", "rel.trust += 0.2", "memory t gratitude a 0.4", "t.standing += 0.05"]
 
 [action.keep_wary]
 text = "{a} still thinks of {t} as a stranger."
-appeal = { social = -0.3, intellect = 0.1, "rep.thief" = 1.0, "rep.violent" = 0.8, "rel.rivalry" = 0.8 }
+appeal = { social = -0.3, intellect = 0.1, "rep.thief" = 1.0, "rep.violent" = 0.8, "rel.rivalry" = 0.8, "rep.poacher" = 0.8 }
 base = 0.2
 effects = []
 
@@ -2270,6 +2273,8 @@ per_year = 3              # holdings the reeve can let in one Michaelmas
 ask_again = 36            # months before the reeve asks someone who refused again
 tenant_chance = 0.5       # a year with no taker: a tenant from elsewhere comes for it
 tenant_wife = 0.6
+distrust = ["poacher", "thief"]   # the lord's own view of a man (what he saw or was told), never the truth
+distrust_at = 0.5         # the reeve passes over one the lord thinks this of
 [provenance.relet]
 kind = "model"
 note = "re-letting vacant villein holdings was normal manorial practice (general history); sizes and rates are ours"
@@ -2326,7 +2331,7 @@ text = "{a} finds the store short and suspects {t}."
 when = ["a.flag:robbed"]
 find = "villager"
 find_if = ["t.age >= 14"]
-find_weight = { "rel.rivalry" = 3.0, "mem.grievance" = 2.0, "mem.suspects" = 4.0, "rep.thief" = 4.0, "rel.affection" = -1.0, "mem.saw_near_store" = 5.0 }   # what the victim knows, never who really did it
+find_weight = { "rel.rivalry" = 3.0, "mem.grievance" = 2.0, "mem.suspects" = 4.0, "rep.thief" = 4.0, "rep.poacher" = 2.0, "rel.affection" = -1.0, "mem.saw_near_store" = 5.0 }   # what the victim knows, never who really did it
 because = ["a.flag:robbed", "mem.saw_near_store", "mem.suspects"]
 actions = ["watch_quietly", "accuse_at_court", "let_it_lie"]
 urgency = 1.3
@@ -2442,6 +2447,12 @@ word = "devout"
 own = ["saw_at_prayer"]
 hearsay = 0.6
 talk = 0.4
+
+[reputation.poacher]        # caught taking the lord's game: the lord knows it, the court hears it, others are told
+word = "a poacher"
+own = ["caught_poaching"]
+hearsay = 0.7
+talk = 0.6
 
 [reputation.generous]
 word = "generous"

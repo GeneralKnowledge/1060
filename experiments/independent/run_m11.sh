@@ -6,22 +6,22 @@
 #   CALIB=1 experiments/independent/run_m11.sh           # natural answers only, 200 questions at levels 1-4 (~15 min)
 #           -> prints accuracy per family x level and the freeze11 line (levels picked by the pre-registered rule)
 #   SMOKE=1 experiments/independent/run_m11.sh           # after freeze11: 5 questions x 17 conversations, both arms
-#   CHUNK=0..3 experiments/independent/run_m11.sh        # pilot quarters (~45 min each); health lines only
-#   FINAL=1 experiments/independent/run_m11.sh           # score all quarters -> runs/m11-pilot/SUMMARY.md
+#   CHUNK=0..5 experiments/independent/run_m11.sh        # pilot sixths (~45-50 min each); health lines only
+#   FINAL=1 experiments/independent/run_m11.sh           # score all parts -> runs/m11-pilot/SUMMARY.md
 # Resumable: rerun the same line after a crash. Env: MODEL, AGENTS (8), AGENT_CTX (4096), RUN.
 # Replies stay in ~/independent-private/<run>; the repo gets per-conversation results and costs only.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 BON="$ROOT/experiments/llmasm/bonsai"
-ARMS="${ARMS:-S0 S2x}"; NCH=4; AGENTS="${AGENTS:-8}"; CTX="${AGENT_CTX:-4096}"
+ARMS="${ARMS:-S0 S2x}"; NCH=6; AGENTS="${AGENTS:-8}"; CTX="${AGENT_CTX:-4096}"
 PORT="${PORT:-8198}"; URL="http://127.0.0.1:$PORT"
 ORIG_SHA=1f884aa56aacd2bbbb2e4b7abaead2b1102b74a9c75a23fc33dab916813a384d
 if [ -n "${CALIB:-}" ]; then RUN="${RUN:-m11-calib}"; SET=calib; CH=
 elif [ -n "${SMOKE:-}" ]; then RUN="${RUN:-m11-smoke-$(date -u +%Y%m%dT%H%MZ)}"; SET=smoke11; CH=
 else RUN="${RUN:-m11-pilot}"; SET=pilot11
   if [ -z "${FINAL:-}" ]; then
-    [[ "${CHUNK:-}" =~ ^[0-3]$ ]] || { echo "RESULT: FAIL (set CALIB=1, SMOKE=1, CHUNK=0..3 or FINAL=1)"; exit 2; }
+    [[ "${CHUNK:-}" =~ ^[0-5]$ ]] || { echo "RESULT: FAIL (set CALIB=1, SMOKE=1, CHUNK=0..5 or FINAL=1)"; exit 2; }
     CH="--chunk $CHUNK/$NCH"
   fi
 fi

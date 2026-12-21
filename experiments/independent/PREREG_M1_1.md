@@ -118,3 +118,13 @@ still above 85% at level 4 is used at level 4; that clause was missing from the 
 (`CALIB_CEILING`). Frozen: `freeze11 --levels arith=4,dates=3,code=4,doc=4,undet=4`.
 **Shortfall:** arith and doc stay at 100% even at level 4, so their natural "correct" cell will stay nearly empty; the
 self-attachment test (prediction 6) rests on dates, code and undet.
+
+## Changes after the smoke, before any pilot request (2026-12-21)
+
+Smoke `m11-smoke-20261221T1820Z` (7e9b4f1): PASS, 0 errors, 33 min, max 76 C. Per conversation: S0 1 call, 489 tokens,
+29 s; S2 4.6 calls, 1,118 tokens, 94 s; S3 gate open in 47 of 85. 41 of 85 S2 conversations had a call cut at its
+cap, but only 3 S2 replies lacked a final line: the cut calls were the checks (36 of 170 gave no verdict at 512
+tokens; code level-4 traces 23, dates 8). Changes, items and prompts unchanged (`templates_sha` same):
+- v1.1 checks get 1,024 tokens (`MT_CHECK_11`); v1 keeps 512.
+- Runtime: the smoke implies about 4.5-5 h for the 40-question pilot (not 3 h), so it runs in six parts
+  (`CHUNK=0..5`, questions j % 6) of about 45-50 min.

@@ -25,7 +25,8 @@ def test_a_name_grows_from_many_views_and_newcomers_hear_it(base):
     v = copy.deepcopy(base)
     u = unit(1072, 12)
     adults = _adults(v)
-    q, others = adults[0], adults[1:]
+    q = next(p for p in adults if p.id != v.state["lord"])
+    others = [p for p in adults if p is not q]
     need = max(v.pack["names"]["min"], v.pack["names"]["share"] * len(adults))
     work = v.add_record(Record("", u - 3, "economy", "work", "good work (test)", q.id, cause=["start"]))
     # fewer than enough think it: no name
@@ -40,10 +41,16 @@ def test_a_name_grows_from_many_views_and_newcomers_hear_it(base):
     rec = next(r for r in v.records if r.target == q.id and "has a name in the village" in r.text
                and "good hand at the work" in r.text)
     assert work.id in rec.cause and q.flags["name:skilled#rec"] == rec.id
+    # the lord hears it as it forms; a lord who has not (new to the manor) hears it while the name stands
+    lord = v.people[v.state["lord"]]
+    assert any(m.kind == "name_skilled" and m.about == q.id and m.record == rec.id for m in lord.memories)
+    lord.memories = [m for m in lord.memories if m.about != q.id]
+    v.names(u + 12)
+    assert any(m.kind == "name_skilled" and m.about == q.id and m.record == rec.id for m in lord.memories)
     # a newcomer arriving later hears it, as hearsay
     arr = v.add_record(Record("", u, "economy", "lordship", "a tenant comes (test)", cause=["start"]))
     p = resolver.incomer(v, "tenant", u, arr, None)
-    assert any(m.kind == "heard_skilled" and m.about == q.id and m.record == rec.id for m in p.memories)
+    assert any(m.kind == "name_skilled" and m.about == q.id and m.record == rec.id for m in p.memories)
     # and the name fades when the views behind it fade
     for o in others:
         o.memories = [m for m in o.memories if not (m.about == q.id and m.kind == "good_work")]

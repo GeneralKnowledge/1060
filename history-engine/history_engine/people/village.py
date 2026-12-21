@@ -885,6 +885,7 @@ class Village:
             for mk in R.get(kind, {}).get("own", ()):
                 own.setdefault(mk, []).append(kind)
             own.setdefault("heard_" + kind, []).append(kind)
+            own.setdefault("name_" + kind, []).append(kind)
         out: dict = {}
         for p in observers:
             best: dict = {}
@@ -892,7 +893,7 @@ class Village:
                 if m.about is None or m.kind not in own:
                     continue
                 for kind in own[m.kind]:
-                    w = m.weight * (R[kind].get("hearsay", 0.7) if m.kind == "heard_" + kind else 1.0)
+                    w = m.weight * (R[kind].get("hearsay", 0.7) if m.kind in ("heard_" + kind, "name_" + kind) else 1.0)
                     if w > best.get((m.about, kind), (0.0, None))[0]:
                         best[(m.about, kind)] = (min(1.0, w), m)
             for key, val in best.items():
@@ -927,8 +928,16 @@ class Village:
                     q.flags[key], q.flags[key + "#rec"] = u, rec.id
                     lord = self.people.get(self.state.get("lord", ""))
                     if lord is not None and lord.alive(u) and lord.id != q.id:   # what the village says reaches the hall
-                        self.cons.memory(lord, "heard_" + kind, q.id, rec.id, k.get("lord_hears", 0.6),
+                        self.cons.memory(lord, "name_" + kind, q.id, rec.id, k.get("lord_hears", 0.6),
                                          f"the village says {q.name} is {R[kind]['word']}")
+                elif q.flags.get(key) and len(vs) >= need / 2:
+                    # a standing name keeps being said: a lord who has not heard it (new to the manor, or it has
+                    # slipped his mind) hears it again
+                    lord = self.people.get(self.state.get("lord", ""))
+                    if lord is not None and lord.alive(u) and lord.id != q.id and \
+                            mind.reputation(self.pack, lord, q.id, kind)[0] < 0.5 * k.get("lord_hears", 0.6) * R[kind].get("hearsay", 0.7):
+                        self.cons.memory(lord, "name_" + kind, q.id, q.flags.get(key + "#rec", "start"),
+                                         k.get("lord_hears", 0.6), f"the village says {q.name} is {R[kind]['word']}")
                 elif q.flags.get(key) and len(vs) < need / 2:
                     rec = self.add_record(Record("", u, "local", "relationships", f"Few now think {q.name} "
                                                  f"{R[kind]['word']}; the name has faded.", None, q.id,
@@ -944,7 +953,7 @@ class Village:
         for q in sorted(self.living(u), key=lambda x: x.id):
             for kind in k["kinds"]:
                 if q.id != p.id and q.flags.get(f"name:{kind}"):
-                    self.cons.memory(p, "heard_" + kind, q.id, q.flags.get(f"name:{kind}#rec", rid),
+                    self.cons.memory(p, "name_" + kind, q.id, q.flags.get(f"name:{kind}#rec", rid),
                                      k.get("newcomer_hears", 0.5), f"the village says {q.name} is {self.pack['reputation'][kind]['word']}")
 
     def reeve(self) -> object:

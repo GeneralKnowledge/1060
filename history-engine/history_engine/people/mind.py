@@ -113,7 +113,7 @@ def reputation(pack: dict, p, about: str, kind: str):
             continue
         if m.kind in spec.get("own", ()):
             w = m.weight
-        elif m.kind == "heard_" + kind:
+        elif m.kind in ("heard_" + kind, "name_" + kind):   # told by someone, or what the village calls him
             w = m.weight * spec.get("hearsay", 0.7)
         else:
             continue

@@ -942,6 +942,13 @@ text = "{a}'s apprentice {t} can now do the work without help."
 actions = ["keep_on_hand", "let_hand_go"]
 
 [[situation]]
+id = "offered_reeve"
+trigger = "activity"         # made by Village.choose_reeve at Michaelmas: the lord asks the man he thinks best
+category = "ambition"
+text = "{t} asks {a} to serve as reeve of the manor."
+actions = ["accept_reeve", "decline_reeve"]
+
+[[situation]]
 id = "trade_failing"
 trigger = "activity"         # made by knowhow.py: a year with no work for the trade
 category = "work"
@@ -1451,6 +1458,17 @@ id = "stay_on_the_land"
 text = "{t} stays, and works the land with the trade in hand."
 appeal = { loyalty = 0.5, social = 0.3, stewardship = 0.3, "a.married" = 0.4 }
 effects = []
+
+[action.accept_reeve]
+text = "{a} takes on the office."
+appeal = { ambition = 0.8, pride = 0.5, loyalty = 0.4, stewardship = 0.3, "rel.affection" = 0.5, "mem.grievance" = -1.0 }
+base = 0.2
+effects = ["reeve a"]
+
+[action.decline_reeve]
+text = "{a} will not be the lord's man in the fields, and declines."
+appeal = { social = 0.3, ambition = -0.6, loyalty = -0.4, "mem.grievance" = 1.0, "rel.rivalry" = 0.8 }
+effects = ["flag a declined_reeve"]
 
 [action.keep_the_trade]
 text = "{a} will not teach anyone the trade that feeds {a.her} household."
@@ -2305,6 +2323,29 @@ tenant_chance = 0.5       # a year with no taker: a tenant from elsewhere comes 
 tenant_wife = 0.6
 distrust = ["poacher", "thief"]   # the lord's own view of a man (what he saw or was told), never the truth
 distrust_at = 0.5         # the reeve passes over one the lord thinks this of
+[names]                   # Village.names: a name in the village (each neighbour's own view; enough of them alike)
+month = 12
+kinds = ["skilled", "poor_hand", "reliable", "well_off", "devout", "generous", "thief", "violent", "cheat", "poacher", "bad_neighbour"]
+held = 0.3                # a view at least this strong counts
+min = 4                   # at least this many neighbours...
+share = 0.2               # ...and this share of the adults
+newcomer_hears = 0.5      # what a newcomer hears of the names, before seeing for themselves
+[provenance.names]
+kind = "invented"
+note = "thresholds are ours; the idea (a name is many separate views alike) is the model"
+
+[reeve]                   # Village.choose_reeve: the lord picks, on his own view of each head of household
+age = [25, 60]
+not = ["priest", "thegn", "knight", "slave", "retainer", "smith", "miller"]
+weigh = { reliable = 2.0, skilled = 0.8, well_off = 0.8, devout = 0.3, thief = -3.0, poacher = -2.0, cheat = -2.5, violent = -1.0, bad_neighbour = -1.0 }
+standing = 1.0
+tries = 2                 # men asked in turn, if the first declines
+ask_again = 60            # months before a man who declined is asked again
+remit_labour = true       # a reeve's own week-work is remitted while he serves (general manorial practice)
+[provenance.reeve]
+kind = "model"
+note = "reeves were chosen from the villeins and their labour services remitted (general history); weights are ours"
+
 [provenance.relet]
 kind = "model"
 note = "re-letting vacant villein holdings was normal manorial practice (general history); sizes and rates are ours"

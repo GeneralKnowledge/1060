@@ -75,8 +75,10 @@ class Work:
                 need = h["land"] * c["field_days_per_acre"] * share
                 d[(hid, "fields")] += need
                 self.year_need[(hid, "fields")] += need
+            reeve = v.reeve() if hasattr(v, "reeve") else None
+            remit = reeve is not None and reeve.household == hid and v.pack.get("reeve", {}).get("remit_labour")
             for ob in h.hh.obligations:
-                if ob.kind == "labour" and ob.amount > 0:
+                if ob.kind == "labour" and ob.amount > 0 and not remit:   # a reeve's service is remitted
                     need = ob.amount * share
                     d[(hid, "demesne")] += need
                     self.year_need[(hid, "demesne")] += need

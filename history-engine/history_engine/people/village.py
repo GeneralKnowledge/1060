@@ -866,6 +866,115 @@ class Village:
                         self.cons.memory(p, "saw_plenty", q.id, self.houses[q.household]["cause"].get("food", "start"),
                                          round(min(0.5, spare / 24), 2), f"saw {q.name}'s full barn")
 
+    def views(self, observers, kinds) -> dict:
+        """Each observer's view (mind.reputation, read for many people at once): {(about, kind): [(strength,
+        memory), ...]} over every observer who holds one."""
+        R = self.pack.get("reputation", {})
+        own = {}
+        for kind in kinds:
+            for mk in R.get(kind, {}).get("own", ()):
+                own.setdefault(mk, []).append(kind)
+            own.setdefault("heard_" + kind, []).append(kind)
+        out: dict = {}
+        for p in observers:
+            best: dict = {}
+            for m in p.memories:
+                if m.about is None or m.kind not in own:
+                    continue
+                for kind in own[m.kind]:
+                    w = m.weight * (R[kind].get("hearsay", 0.7) if m.kind == "heard_" + kind else 1.0)
+                    if w > best.get((m.about, kind), (0.0, None))[0]:
+                        best[(m.about, kind)] = (min(1.0, w), m)
+            for key, val in best.items():
+                out.setdefault(key, []).append((val[0], val[1], p.id))
+        return out
+
+    def names(self, u: int):
+        """A name in the village. Each neighbour's view of someone is their own (what they saw, or were told);
+        when enough of the adults hold the same view, it has become a name the village knows them by, and that is
+        recorded, citing the memories it rests on. When too few still hold it, the name fades. No score is raised:
+        a name is only many people, each on their own grounds, thinking the same (pack [names])."""
+        from .resolver import pron
+        k = self.pack.get("names")
+        if not k or ym(u)[1] != k.get("month", 12):
+            return
+        adults = [p for p in sorted(self.living(u), key=lambda q: q.id) if p.present(u) and p.age(u) >= 16]
+        need = max(k.get("min", 4), k.get("share", 0.2) * len(adults))
+        held = k.get("held", 0.3)
+        V = self.views(adults, k["kinds"])
+        R = self.pack["reputation"]
+        for q in adults:
+            for kind in k["kinds"]:
+                vs = sorted((x for x in V.get((q.id, kind), []) if x[0] >= held and x[2] != q.id), key=lambda x: (-x[0], x[2]))
+                key = f"name:{kind}"
+                if len(vs) >= need and not q.flags.get(key):
+                    why = list(dict.fromkeys(m.record for _, m, _ in vs if m.record and m.record != "start"))[:3]
+                    rec = self.add_record(Record("", u, "local", "relationships", f"{q.name} has a name in the village: "
+                                                 f"{len(vs)} of the neighbours think {pron(q, 'him')} {R[kind]['word']}.",
+                                                 None, q.id, why or ["start"], involved=[q.id]))
+                    for c in why:
+                        rec.cause_types[c] = "informational"
+                    q.flags[key], q.flags[key + "#rec"] = u, rec.id
+                elif q.flags.get(key) and len(vs) < need / 2:
+                    rec = self.add_record(Record("", u, "local", "relationships", f"Few now think {q.name} "
+                                                 f"{R[kind]['word']}; the name has faded.", None, q.id,
+                                                 [q.flags.get(key + "#rec", "start")], involved=[q.id]))
+                    q.flags.pop(key, None)
+                    q.flags[key + "#rec"] = rec.id
+
+    def tell_newcomer(self, p, u: int, rid: str):
+        """A newcomer hears, soon enough, what the village says of its people: its names (hearsay, discounted)."""
+        k = self.pack.get("names")
+        if not k:
+            return
+        for q in sorted(self.living(u), key=lambda x: x.id):
+            for kind in k["kinds"]:
+                if q.id != p.id and q.flags.get(f"name:{kind}"):
+                    self.cons.memory(p, "heard_" + kind, q.id, q.flags.get(f"name:{kind}#rec", rid),
+                                     k.get("newcomer_hears", 0.5), f"the village says {q.name} is {self.pack['reputation'][kind]['word']}")
+
+    def reeve(self) -> object:
+        p = self.people.get(self.state.get("reeve") or "")
+        return p if p is not None and p.alive(self.now) and p.present(self.now) and not p.away else None
+
+    def choose_reeve(self, u: int):
+        """At Michaelmas, a manor with no reeve has one chosen: the lord picks the man he thinks best (his own
+        view of each: pack [reeve] weigh, read through rep.<kind>; never the truth), and that man decides whether
+        to take it on (situation offered_reeve). A reeve's own labour service is remitted while he serves."""
+        from . import resolver
+        k = self.pack.get("reeve")
+        lord = self.people.get(self.state.get("lord", ""))
+        if not k or lord is None or not lord.alive(u) or self.reeve() is not None:
+            return
+        for score, p, why in self.reeve_candidates(u)[: k.get("tries", 2)]:
+            sit = self.work._situation("offered_reeve", p, lord, why[:3])
+            if sit is None:
+                continue
+            resolver.resolve(self, sit, u)
+            if self.state.get("reeve") == p.id:
+                return
+
+    def reeve_candidates(self, u: int) -> list:
+        """The heads the lord would ask, best first, each with the records his view of them rests on."""
+        k = self.pack["reeve"]
+        lord = self.people[self.state["lord"]]
+        cands = []
+        for hid in sorted(self.houses):
+            p = self.head_of(hid)
+            if p is None or hid == self.state.get("lord_house") or not p.present(u) or p.away or p.sex != "m" \
+                    or not (k["age"][0] <= p.age(u) <= k["age"][1]) or p.occupation in k["not"] \
+                    or u - p.flags.get("declined_reeve", -10 ** 6) < k.get("ask_again", 60):
+                continue
+            score, why = k.get("standing", 1.0) * p.standing, []
+            for kind, w in k["weigh"].items():
+                st, m = mind.reputation(self.pack, lord, p.id, kind)
+                score += w * st
+                if m is not None and w * st > 0.1 and m.record != "start":
+                    why.append(m.record)
+            score += 0.3 * self.rel(lord.id, p.id)["affection"] + 0.05 * self.roll("reeve", u, p.id)
+            cands.append((score, p, why))
+        return sorted(cands, key=lambda x: (-x[0], x[1].id))
+
     def accidents(self, u: int):
         """Farm work hurts people: a fall from a rick, an ox's kick, a sickle in the leg. A chance a month for each
         working adult, weighted by how much field work the month holds (pack [work] field_season), and the
@@ -1426,6 +1535,7 @@ class Village:
         if month == e["harvest_month"]:
             self.michaelmas(u)
             self.relet(u)
+            self.choose_reeve(u)
 
     def michaelmas(self, u: int, quiet: bool = False):
         """The shared economy's harvest step: harvest, eating, tithe, rent and wages for the year, then its
@@ -1662,6 +1772,7 @@ class Village:
             self.spread(u)
             self.talk(u)
             self.notice(u)
+            self.names(u)
             lore.month(self, u)
             self.signs(u)
             self.births(u)

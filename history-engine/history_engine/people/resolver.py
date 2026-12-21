@@ -163,6 +163,13 @@ def effect(v, e: str, c, rec):
             v.people[s["with"]].secrets.pop(args[1], None)
     elif verb == "occupation" and R(args[0]):                 # occupation <who> <job>: a change of trade
         R(args[0]).occupation = args[1]
+    elif verb == "reeve" and R(args[0]):                       # reeve <who>: takes the office
+        p = R(args[0])
+        old = v.people.get(v.state.get("reeve") or "")
+        v.state["reeve"] = p.id
+        p.flags["reeve"], p.flags["reeve#rec"] = c.u, rec.id
+        v.cons.person(p, "standing", v.pack.get("reeve", {}).get("standing", 0.1), rec.id)
+        rec.text += f" {p.name} is chosen as reeve of the manor" + (f", in place of {old.name}." if old and old.id != p.id else ".")
     elif verb == "hand" and R(args[0]) and R(args[1]):          # hand <master> <youth>: kept on for a share of fees
         from . import knowhow
         knowhow.take_on_hand(v, R(args[0]), R(args[1]), rec)
@@ -677,6 +684,8 @@ def repay(v, a, t, rec):
     h["cause"]["food"] = rec.id
     if paid > 0:                                    # the creditor sees the debtor keep their word
         whole = max(1e-6, d["amount"] * v.pm)
+        if paid >= whole - 0.5:
+            rec.text += f" {a.name} keeps {pron(a, 'her')} word."
         v.cons.memory(t, "kept_word", a.id, rec.id, round(min(1.0, 0.3 + 0.7 * paid / whole), 2),
                       f"{a.name} paid back what was owed")
     rec.outcome = (rec.outcome + "; " if rec.outcome else "") + \
@@ -782,6 +791,7 @@ def incomer(v, kind: str, u: int, rec, partner):
     if partner is not None:
         v.marry(partner, p, u, rec.id)
     rec.text += f" ({p.name} arrives.)"
+    v.tell_newcomer(p, u, rec.id)
     return p
 
 
@@ -867,7 +877,7 @@ def relation_word(v, p, other) -> str:
 # ---------------------------------------------------------------- validation
 
 VERBS = {"heal", "occupation", "soothe", "ease", "delay", "marry", "die", "leave", "flag", "unflag", "secret", "end_secret", "memory", "debt", "repay", "forgive",
-         "transfer", "lend", "sell_animal", "buy_ox", "buy_land", "manor_loan", "seize", "levy", "lord", "incomer", "new_house", "moot", "at_court", "traces", "wound", "watch", "take_holding", "tell_spouse", "help_fields", "apprentice", "hand", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
+         "transfer", "lend", "sell_animal", "buy_ox", "buy_land", "manor_loan", "seize", "levy", "lord", "incomer", "new_house", "moot", "at_court", "traces", "wound", "watch", "take_holding", "tell_spouse", "help_fields", "apprentice", "hand", "reeve", "self_teach", "offer", "brawl", "ambush", "steal_beast", "occupation"}
 
 
 PROVENANCE_KINDS = ("evidence", "model", "invented")

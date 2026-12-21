@@ -684,7 +684,8 @@ baseline and every earlier pack are unchanged (frozen digests pass). No institut
 - **Putting in.** Each autumn every member decides `put_in` (10% of what they hold above a year's need) or `hold_back`. Inputs:
   their trust in the keeper and what *they believe* others put in.
 - **Knowing.** The keeper sees every contribution. Other members see one with chance 0.4 and otherwise hear it through gossip
-  (trust >= 0.3). Nobody reads another household's store. Beliefs can be missing or wrong.
+  (trust >= 0.3). Nobody reads another household's store. Beliefs are kept per pool and season, and withdrawals are known
+  the same way (an earlier version read the pool's tally for "who took": a truth leak, fixed).
 - **Asking.** `ask_the_pool` is a hunger option (once per household per month). The keeper decides give / give part / refuse,
   using what the keeper knows of the asker's contributions, the pool size and past takings. Refusal leaves a grievance and lost
   trust; a gift leaves gratitude.
@@ -692,12 +693,16 @@ baseline and every earlier pack are unchanged (frozen digests pass). No institut
 - **Meetings.** After each autumn every member decides stay / accuse a free rider / accuse the keeper / leave / call to end. A free
   rider accusation is heard by the keeper (put out / defend / let it pass). Accusations can be false.
 - **Ending.** A call to end, too few members, or a keeper gone with nobody willing to take it up. The grain left is shared out by the
-  keeper's own tally; any remainder stays with the keeper.
+  keeper's own tally, in proportion to gross contributions (withdrawals not subtracted); any remainder stays with the keeper. The
+  rule is recorded on `pool_ended`; `shareout_net` is the alternative.
 
 Not in this layer (next): retaliation, informers, private organising, secure leadership. Contributions, refusals and disputes do
 change trust and memories, which later decisions read.
 
-### Results, 10 seeds, paired against `no_aid`
+### First results, 10 seeds, paired against `no_aid` (superseded below)
+
+The 72% information figure and the "takers who put nothing" count in this table are wrong measures: beliefs were compared with
+whichever pool first held the household, and the count mixed outsiders, poor members and keepers. See the controlled arms.
 
 | | |
 |---|---|
@@ -718,3 +723,48 @@ change trust and memories, which later decisions read.
 The agreement forms easily and mostly lasts, but as modelled it does **not** make people better off. Grain put by in good years is
 spread to non-members and the keeper, free-riding is common, and the 10% share sits idle in the store rather than in the household
 that put it there. Results: `/mnt/project-files/history-engine/realm/aid-results.json`.
+
+### Controlled arms: why members end up worse off
+
+Each arm changes one thing; all are paired with `no_aid` on seeds 1-10 (`experiments.AID_ARMS`). These are experiments, not rules
+proposed for the world. Members = households ever in a pool in that arm's run, followed the same way in the no-aid run.
+Results: `/mnt/project-files/history-engine/realm/aid-arms-results.json`.
+
+| arm | change | village hunger deaths | members' grain at end | others' grain at end | member net kg | keeper net kg |
+|---|---|---|---|---|---|---|
+| A | none (control) | +0.8 (3 up, 1 down) | -330 (7 of 10 down) | -125 | -14 | -15 |
+| B | members first | +2.0 (5 up, 1 down) | -297 | -391 (9 of 10 down) | -9 | +5 |
+| C | outsiders' budget 25% | +1.3 (5 up, 1 down) | +38 (6 of 10 down) | -147 | -11 | +5 |
+| D | keeper can be voted out | +0.8 (2 up, 1 down) | -321 | -122 | -17 | -16 |
+| E | everyone sees everything | +1.0 (4 up, 1 down) | -375 (8 of 10 down) | -261 | -9 | -23 |
+| F | share-out net of withdrawals | identical to A to within 0.1 kg | | | | |
+
+Where the grain goes (arm A, 10 runs): 6,222 kg put in; 2,240 kg to members, 2,113 kg to outsiders (25 households), 1,531 kg to
+the keepers' own households, 361 kg shared back. The pools lose no grain: what members lose is about what goes to outsiders.
+
+What the arms show:
+
+- **"Free riders" were poor members.** In A, 27 member households took grain without ever putting any in (1,768 kg). All 27
+  never had enough spare at an autumn to put anything in. No member who could have put in held back and then took. The pool
+  works as insurance from better-off to poorer neighbours; "members' grain" counts that as a loss. Free-rider accusations
+  (46 of 50 disputes "true") are accurate about the fact and blind to the reason.
+- **Outsider access is not the problem for survival.** Holding grain for members (B) refused 93 outsiders' asks; members were
+  no better off and outsiders' grain fell in 9 of 10 seeds. A budget (C) is the only arm where members' grain is roughly even,
+  and village deaths still rise.
+- **Capture is real but not central.** Keepers took for themselves in 13 of 46 pools; on average a keeper household still ends
+  about 15 kg down, because keepers also put in most. Letting members vote a keeper out (D): 17 challenges, 3 keepers replaced,
+  keeper takings down 12%, no change in outcomes.
+- **Information does not drive disputes the way expected.** Scoped correctly, no held belief about a contribution is ever wrong:
+  this model has no lying or misreading, only not knowing. Fellow members knew 81% of contributions. Full knowledge (E, 97%)
+  raised disputes 50 -> 62 and exits 24 -> 31 and changed nothing material.
+- **Crowding out is small.** With pools, hungry people ask the pool 133 times and petition the community 72 times less (relief is
+  once per household per month); begging, work and theft barely move. Hunger decisions overall +107 of ~8,100.
+- **Deaths.** Differences are 1-2 per run with mixed seeds; 10 seeds cannot separate them from the divergence any change causes.
+
+Conclusion so far: the pool survives as a social arrangement and moves grain from those with surplus to those without, but no
+single change tested here makes it raise welfare. It only redistributes a year's surplus among neighbours who mostly share the
+same bad years. Whether it can help without a cooperation bonus probably depends on what it could do that a household alone
+cannot (risks that hit one household and not its neighbours, buying in a cheap year), which is not in this model yet.
+
+Model limits named: contribution beliefs can be missing but never false; deaths are too rare at this scale to measure welfare,
+so grain and hunger decisions carry the comparison.

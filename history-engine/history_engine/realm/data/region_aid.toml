@@ -20,7 +20,8 @@ aid_autumn_month = 9       # the month after harvest when pools form, members pu
 aid_min_spare_kg = 100     # a proposer must hold this much above a year's need
 aid_share = 0.1            # a member who puts in gives this share of what they hold above a year's need
 aid_invite_trust = 0.4     # the proposer asks only neighbours they trust at least this much
-aid_see_chance = 0.4       # chance a member sees another put in, hold back or the keeper take (model assumption)
+aid_see_chance = 0.4       # chance a member sees another put in, hold back, take out or the keeper take (model assumption)
+aid_nonmember_share = 0.25 # variant nonmember_budget: outsiders get at most this share of the last autumn's put-in
 
 # the hunger situation as loaded, with asking the pool added
 [[situation]]
@@ -71,6 +72,12 @@ id = "pool_dispute_heard"
 category = "economy"
 trigger = "code"
 actions = ["put_out", "defend", "let_it_pass"]
+
+[[situation]]
+id = "pool_challenge"      # variant keeper_challenge only: a member has accused the keeper; back it or not
+category = "economy"
+trigger = "code"
+actions = ["back_challenge", "stand_by_keeper"]
 
 [[situation]]
 id = "pool_keeperless"
@@ -198,6 +205,18 @@ effects = []
 requires = []
 appeal = { temperament = -0.3 }
 base = 0.1
+effects = []
+
+[action.back_challenge]
+requires = []
+appeal = { courage = 0.3, morality = 0.3, "a.keeper_suspected" = 1.5, "a.free_riders_believed" = 0.4, "rel.trust" = -1.0, "mem.grievance" = 0.5 }
+base = -0.6
+effects = []
+
+[action.stand_by_keeper]
+requires = []
+appeal = { loyalty = 0.5, "rel.trust" = 1.0, "mem.gratitude" = 0.5 }
+base = 0.0
 effects = []
 
 [action.take_up_keeping]

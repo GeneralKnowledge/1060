@@ -902,51 +902,117 @@ def living_experiments(seeds=range(1, 11), pack=None) -> dict:
 AID_PACK = Path(__file__).parent / "data" / "region_aid.toml"
 
 
-def aid_experiments(seeds=range(1, 11), pack=None) -> dict:
-    """Grain agreements against the same worlds without them (`no_aid`). Besides the run totals, the households
-    that were ever in a pool are followed in both runs: their people's hunger deaths and their grain at the end."""
-    pack = pack or load(AID_PACK)
-    rows = defaultdict(list)
-    pools = []
-    for s in seeds:
-        a, b = region_run(s, {}, pack), region_run(s, {"no_aid": True}, pack)
-        rep = a.liv.aid.report()
-        ever = set().union(*[x.ever for x in a.liv.aid.pools.values()]) if a.liv.aid.pools else set()
+AID_ARMS = {
+    "A": {},                              # the agreement as built (control)
+    "B": {"member_priority": True},       # members' needs held back before outsiders are served
+    "C": {"nonmember_budget": True},      # outsiders limited to a share of the last autumn's put-in
+    "D": {"keeper_challenge": True},      # an accused keeper can be voted out by the members
+    "E": {"accurate_info": True},         # every member sees every contribution and withdrawal
+    "F": {"shareout_net": True},          # sensitivity: share-out net of withdrawals
+}
 
-        def follow(w):
-            dead = sum(1 for r in w.region.ledger if r["kind"] == "death" and "(hunger)" in r["text"]
-                       and w.persons[r["actor"]].household in ever)
-            gone = sum(1 for r in w.region.ledger if r["kind"] in ("left", "left_alone") and r.get("household") in ever)
-            grain = sum(w.available(h) for h in ever if h in w.heads)
-            return dead, gone, round(grain, 1)
-        fa, fb = follow(a), follow(b)
-        for name, w, f in (("aid", a, fa), ("no_aid", b, fb)):
-            sm = w.summary()
-            rows[name].append({"seed": s, "violations": sm["violations"], "died_hunger": sm["died_hunger"], "alive": sm["alive"],
-                               "left": sm["left"], "left_alone": w.stats.get("left_alone", 0),
-                               "member_households": len(ever), "members_hunger_deaths": f[0], "members_left": f[1],
-                               "members_grain_end_kg": f[2]})
-        st = rep["stats"]
-        rows["aid"][-1].update({k: st.get(k, 0) for k in ("pools", "declined", "held_back", "contributed_kg", "asked", "given_kg",
-                                                          "given_to_members_kg", "given_to_others_kg", "refused", "keeper_took_kg",
-                                                          "disputes", "disputes_true", "disputes_false", "left_pool")})
-        rows["aid"][-1]["information"] = rep["information"]
-        pools += [{"seed": s, **x} for x in rep["pools"]]
-    keys = ["died_hunger", "alive", "left", "left_alone", "members_hunger_deaths", "members_left", "members_grain_end_kg"]
-    info = [r["information"] for r in rows["aid"]]
-    right, wrong = sum(i["beliefs_right"] for i in info), sum(i["beliefs_wrong"] for i in info)
-    return {"aid": rows["aid"], "no_aid": rows["no_aid"], "pools": pools,
-            "paired": _paired(rows, "aid", "no_aid", keys),
-            "outcomes": dict(Counter(p["outcome"] if not p["outcome"].startswith("shared out") else "shared out at a member's call"
-                                     for p in pools)),
-            "pools_with_keeper_taking": sum(1 for p in pools if p["keeper_took_kg"] > 0),
-            "pools_with_takers_who_put_nothing": sum(1 for p in pools if p["takers_who_put_nothing"] > 0),
-            "pools_lasting_3_years": sum(1 for p in pools if p["months"] >= 36),
-            "pools_with_new_keeper": sum(1 for p in pools if p["keepers"] > 1),
-            "information_right_share": round(right / (right + wrong), 3) if right + wrong else None,
-            "totals": {k: round(sum(r.get(k, 0) for r in rows["aid"]), 1) for k in
-                       ("pools", "contributed_kg", "given_kg", "given_to_members_kg", "given_to_others_kg", "keeper_took_kg",
-                        "asked", "refused", "disputes", "disputes_true", "disputes_false", "declined", "held_back", "left_pool")}}
+
+def _gini(xs) -> float:
+    xs = sorted(max(0.0, v) for v in xs)
+    n, t = len(xs), sum(xs)
+    if n == 0 or t <= 0:
+        return 0.0
+    return round(sum((2 * i - n + 1) * v for i, v in enumerate(xs)) / (n * t), 3)
+
+
+def _aid_follow(w, ever: set) -> dict:
+    """Whole village and the two groups (households ever in a pool / all others), measured the same way in any run."""
+    hunger = [r for r in w.region.ledger if r["kind"] == "death" and "(hunger)" in r["text"]]
+    left = [r for r in w.region.ledger if r["kind"] in ("left", "left_alone")]
+    stores = [x.store for x in w.liv.aid.pools.values() if x.ended is None] if w.liv and w.liv.aid else []
+    hh = sorted(w.heads)
+    grain = {h: w.available(h) for h in hh}
+    sm = w.summary()
+    def grp(inside):
+        return {"hunger_deaths": sum(1 for r in hunger if (w.persons[r["actor"]].household in ever) == inside),
+                "left": sum(1 for r in left if (r.get("household") in ever) == inside),
+                "grain_end_kg": round(sum(v for h, v in grain.items() if (h in ever) == inside), 1),
+                "households_end": sum(1 for h in hh if (h in ever) == inside)}
+    return {"violations": sm["violations"], "died_hunger": sm["died_hunger"], "alive": sm["alive"], "left": sm["left"],
+            "grain_end_kg": round(sum(grain.values()) + sum(w.available(s) for s in stores), 1),
+            "grain_gini": _gini(grain.values()), "members": grp(True), "others": grp(False)}
+
+
+def aid_experiments(seeds=range(1, 11), pack=None, arms=None) -> dict:
+    """Grain agreements against the same worlds without them (`no_aid`), as a control arm A and single-change arms
+    B-E (+ F, a share-out sensitivity). Every arm is paired with `no_aid` on the same seed; member households are those
+    ever in a pool in that arm's run, followed the same way in the no-aid run."""
+    pack = pack or load(AID_PACK)
+    arms = arms or AID_ARMS
+    out = {"arms": {}, "pools": {}}
+    base = {s: region_run(s, {"no_aid": True}, pack) for s in seeds}
+    for arm, var in arms.items():
+        rows, pools = [], []
+        for s in seeds:
+            a = region_run(s, dict(var), pack)
+            aid = a.liv.aid
+            rep = aid.report()
+            ever = set().union(*[x.ever for x in aid.pools.values()]) if aid.pools else set()
+            fa, fb = _aid_follow(a, ever), _aid_follow(base[s], ever)
+            nets, keeper_nets = [], []
+            for x in aid.pools.values():
+                f = aid.flows(x)
+                for h, v in f["net"].items():
+                    if h in x.ever:
+                        (keeper_nets if h in f["keeper_households"] else nets).append(v)
+            st = rep["stats"]
+            rows.append({"seed": s, "aid": fa, "no_aid": fb, "stats": st, "information": rep["information"],
+                         "net_member_mean_kg": round(sum(nets) / len(nets), 1) if nets else 0.0,
+                         "net_keeper_mean_kg": round(sum(keeper_nets) / len(keeper_nets), 1) if keeper_nets else 0.0,
+                         "net_gini": _gini([v - min(nets + keeper_nets + [0]) for v in nets + keeper_nets])})
+            pools += [{"seed": s, **{k: v for k, v in p.items() if k != "net"}} for p in rep["pools"]]
+        out["arms"][arm] = _aid_arm_summary(arm, var, rows, pools)
+        out["pools"][arm] = pools
+    return out
+
+
+def _aid_arm_summary(arm, var, rows, pools) -> dict:
+    n = len(rows)
+    def mean(f):
+        return round(sum(f(r) for r in rows) / n, 2)
+    def diff(f):
+        d = [f(r["aid"]) - f(r["no_aid"]) for r in rows]
+        return {"mean": round(sum(d) / n, 2), "up": sum(1 for v in d if v > 0), "down": sum(1 for v in d if v < 0)}
+    tot = lambda k: round(sum(r["stats"].get(k, 0) for r in rows), 1)
+    inf = Counter()
+    for r in rows:
+        inf.update(r["information"])
+    known = inf["beliefs_right"] + inf["beliefs_wrong"]
+    seen = inf["put_in_known"] + inf["put_in_not_known"]
+    return {
+        "variant": var, "seeds": n, "violations": sum(r["aid"]["violations"] for r in rows),
+        "village": {k: diff(lambda g, k=k: g[k]) for k in ("died_hunger", "alive", "left", "grain_end_kg", "grain_gini")},
+        "members": {k: diff(lambda g, k=k: g["members"][k]) for k in ("hunger_deaths", "left", "grain_end_kg")},
+        "others": {k: diff(lambda g, k=k: g["others"][k]) for k in ("hunger_deaths", "left", "grain_end_kg")},
+        "net_benefit": {"member_mean_kg": mean(lambda r: r["net_member_mean_kg"]), "keeper_mean_kg": mean(lambda r: r["net_keeper_mean_kg"]),
+                        "gini": mean(lambda r: r["net_gini"])},
+        "flows": {"put_in_kg": tot("contributed_kg"), "given_to_members_kg": tot("given_to_members_kg"),
+                  "outsider_relief_kg": round(sum(p["outsider_relief_kg"] for p in pools), 1),
+                  "keeper_took_kg": round(sum(p["keeper_took_kg"] for p in pools), 1),
+                  "members_took_without_putting_in_kg": round(sum(p["members_took_without_putting_in_kg"] for p in pools), 1),
+                  "returned_kg": round(sum(p["returned_kg"] for p in pools), 1),
+                  "members_took_without_putting_in": sum(p["members_took_without_putting_in"] for p in pools),
+                  "of_which_could_have_put_in": sum(p["of_which_could_have_put_in"] for p in pools),
+                  "of_which_could_have_put_in_kg": round(sum(p["of_which_could_have_put_in_kg"] for p in pools), 1),
+                  "of_which_never_had_spare": sum(p["of_which_never_had_spare"] for p in pools),
+                  "of_which_never_had_spare_kg": round(sum(p["of_which_never_had_spare_kg"] for p in pools), 1),
+                  "outsider_households_helped": sum(p["outsider_households_helped"] for p in pools),
+                  "contributors_received_nothing": sum(p["contributors_received_nothing"] for p in pools)},
+        "pools": {"count": len(pools), "lasted_3_years": sum(1 for p in pools if p["months"] >= 36),
+                  "outcomes": dict(Counter("shared out at a member's call" if p["outcome"].startswith("shared out") else p["outcome"] for p in pools)),
+                  "keeper_took_in": sum(1 for p in pools if p["keeper_took_kg"] > 0), "new_keeper": sum(1 for p in pools if p["keepers"] > 1)},
+        "conduct": {"asked": tot("asked"), "asked_outsiders": tot("asked_outsiders"), "refused": tot("refused"),
+                    "refused_by_terms": tot("refused_by_terms"), "disputes": tot("disputes"), "disputes_true": tot("disputes_true"),
+                    "disputes_false": tot("disputes_false"), "left_pool": tot("left_pool"), "held_back": tot("held_back"),
+                    "declined": tot("declined"), "challenges": tot("challenges"), "keepers_replaced": tot("keepers_replaced")},
+        "information": {**dict(inf), "held_beliefs_right_share": round(inf["beliefs_right"] / known, 3) if known else None,
+                        "contributions_known_share": round(inf["put_in_known"] / seen, 3) if seen else None},
+    }
 
 
 if __name__ == "__main__":

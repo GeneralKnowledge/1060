@@ -34,3 +34,5 @@ wiring:graph
 wiring:labour
 wiring:news
 # 2026-12-20: situations find affairs by reading t.secret:affair (truth, not knowledge); a rule violation known on the baseline
+# 2026-12-21: when and how sure a conformer was; metadata, not a decision input (village thread)
+flag:conforms_at

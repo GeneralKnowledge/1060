@@ -1400,7 +1400,7 @@ def lore_summary(v, before: dict) -> dict:
         readings[key.split("|")[0]].add(L["versions"][vid]["reading"])
     vers = list(L["versions"].values())
     told = [x for x in vers if x.get("teller")]
-    depth, broken = 0, 0
+    depth, broken, imported = 0, 0, 0
     for x in vers:
         try:
             line = [y for y in _lineage(L, x["id"])]
@@ -1409,8 +1409,11 @@ def lore_summary(v, before: dict) -> dict:
             continue
         depth = max(depth, len(line))
         root = line[-1]
-        origin = L["stories"][root["story"]].get("origin")
-        if root.get("parent") is not None or origin not in by or by[origin].unit >= v.start:
+        st = L["stories"][root["story"]]
+        origin = st.get("origin")
+        if st.get("elsewhere") and origin in by:
+            imported += 1                # a story a newcomer brought: its earliest record is the arrival
+        elif root.get("parent") is not None or origin not in by or by[origin].unit >= v.start:
             broken += 1
     rewritten = sum(1 for rid, d in before.items() if rid not in by or (by[rid].unit, by[rid].text, tuple(by[rid].cause)) != d)
     held = sources = untraced = from_teller = adopted = ledger_gap = 0
@@ -1441,7 +1444,7 @@ def lore_summary(v, before: dict) -> dict:
         "disputed_stories": sum(1 for x in readings.values() if len(x) > 1),
         "readings": sorted({x["reading"] for x in vers}),
         "versions": len(vers), "versions_told": len(told), "changed": sum(1 for x in told if x.get("changed")),
-        "max_lineage": depth, "lineage_broken": broken, "rewritten": rewritten, "past_records": len(before),
+        "max_lineage": depth, "lineage_broken": broken, "imported_versions": imported, "rewritten": rewritten, "past_records": len(before),
         "tellings": sum(1 for r in lore_recs if " tells " in r.text),
         "doubted": sum(1 for r in lore_recs if "is not sure of it" in r.text),
         "held": held, "held_untraced": untraced, "held_from_teller": from_teller, "adopted_other_reading": adopted,
@@ -2282,7 +2285,7 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
             "PASS" if tot("changed") and not tot("lineage_broken") else "FAIL" if tot("lineage_broken") else "WARN",
             f"{tot('tellings')} tellings ({tot('doubted')} doubted), {tot('versions_told')} new versions, {tot('changed')} changed; "
             f"longest lineage {max(x['max_lineage'] for x in lo)}; versions that do not trace back to a record before the start "
-            f"{tot('lineage_broken')}",
+            f"{tot('lineage_broken')}; versions of stories newcomers brought, traced to their arrival {tot('imported_versions')}",
             "R1: versions change as they pass and every one traces back to its earliest recorded source")
         row("religion:no_rewrite", "religion", "religion", "FAIL" if tot("rewritten") else "PASS",
             f"{tot('rewritten')} of {tot('past_records')} records present at the start changed or vanished by the end",

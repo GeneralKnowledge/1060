@@ -189,7 +189,7 @@ id = "livestock_theft"
 area = "Crime"
 name = "Steal livestock"
 expect = "rare"
-any = [{ action = "^(steal_livestock|rustle)" }, { text = "(steals? .*(ox|cow|sheep|pig|horse)|drives off .* (cattle|sheep))" }]
+any = [{ action = "^(steal_livestock|rustle|steal_beast)" }, { text = "The beast is driven off and sold at market" }, { text = "(steals? .*(ox|cow|sheep|pig|horse)|drives off .* (cattle|sheep))" }]
 
 [[capability]]
 id = "trespass_poach"
@@ -223,7 +223,7 @@ id = "assault"
 area = "Crime"
 name = "Assault someone"
 expect = "rare"
-any = [{ action = "^(assault|beat|attack|strike)$" }, { text = "(beats|strikes|attacks) " }]
+any = [{ action = "^(assault|beat|attack|strike)$" }, { text = "(beats|strikes|attacks) " }, { text = "come to blows" }, { situation = "^assaulted$" }]
 
 [[capability]]
 id = "violent_injury"
@@ -237,21 +237,21 @@ id = "attempted_murder"
 area = "Crime"
 name = "Attempt to kill someone"
 expect = "rare"
-any = [{ action = "^(attempt_murder|try_to_kill|ambush)$" }, { text = "tries to kill" }]
+any = [{ action = "^(attempt_murder|try_to_kill|ambush|lie_in_wait)$" }, { text = "tries to kill" }]
 
 [[capability]]
 id = "murder"
 area = "Crime"
 name = "Kill someone"
 expect = "rare"
-any = [{ action = "^(murder|kill)$" }, { text = "(murders|kills) " }, { kind = "^death$", text = "(killed by|murdered)" }]
+any = [{ action = "^(murder|kill)$" }, { text = "(murders|kills) " }, { kind = "^death$", text = "(killed by|murdered)" }, { text = "is found dead in the wood" }, { situation = "^blood_debt$" }]
 
 [[capability]]
 id = "investigate_punish"
 area = "Crime"
 name = "Be suspected, accused and punished"
 see = "chain:theft_punishment"
-any = [{ situation = "^suspicion$" }, { situation = "^robbed$" }, { action = "^(ask_lord_to_judge|inform_against|confront|accuse_at_court|fine_poacher|take_poacher_to_court)$" }, { text = "(convicts|is cleared|court)" }, { text = "(fined|punish|pillory|outlaw|hanged|flogged|amerced)" }]
+any = [{ situation = "^suspicion$" }, { situation = "^robbed$" }, { action = "^(ask_lord_to_judge|inform_against|confront|accuse_at_court|fine_poacher|take_poacher_to_court|accuse_of_assault|accuse_of_killing)$" }, { text = "(wergild|is outlawed)" }, { text = "(convicts|is cleared|court)" }, { text = "(fined|punish|pillory|outlaw|hanged|flogged|amerced)" }]
 
 [[capability]]
 id = "help_escape"
@@ -285,7 +285,7 @@ any = [{ action = "^(fight_soldiers|drive_it_back|hide_family|demand_compensatio
 id = "feud_revenge"
 area = "Fight and defend yourself"
 name = "Feud and take revenge"
-any = [{ action = "^(plot_revenge|strike_at_property|slander|settle_score)$" }]
+any = [{ action = "^(plot_revenge|strike_at_property|slander|settle_score|take_up_feud|repay_blow)$" }]
 
 [[capability]]
 id = "gang"
@@ -408,7 +408,7 @@ id = "witness"
 area = "Community life"
 name = "Witness disputes and events"
 expect = "rare"
-any = [{ text = "(witness|in front of|before the village)" }]
+any = [{ text = "(witness|in front of|before the village|saw it\\.|says what they saw)" }]
 
 [[capability]]
 id = "ask_help"

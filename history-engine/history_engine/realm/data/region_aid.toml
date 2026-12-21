@@ -1,0 +1,245 @@
+# Mutual aid: a temporary grain agreement between neighbouring households (realm/aid.py). Extends the living region;
+# the variant no_aid is the same world without it. Nothing here is scripted to succeed.
+extends = "region_living.toml"
+
+[pack]
+id = "realm_region"        # same world id: same people as every other regional run
+start_year = 1
+years = 10
+categories = ["crisis", "economy", "politics", "security"]
+
+[living]
+all_adults = true
+crew = 4
+days_per_order = 6
+food_per_order_kg = 15
+labour_needed = 24
+wall_factor = 2.0
+aid = true
+aid_autumn_month = 9       # the month after harvest when pools form, members put in and meet (0 = January)
+aid_min_spare_kg = 100     # a proposer must hold this much above a year's need
+aid_share = 0.1            # a member who puts in gives this share of what they hold above a year's need
+aid_invite_trust = 0.4     # the proposer asks only neighbours they trust at least this much
+aid_see_chance = 0.4       # chance a member sees another put in, hold back, take out or the keeper take (model assumption)
+aid_nonmember_share = 0.25 # variant nonmember_budget: outsiders get at most this share of the last autumn's put-in
+
+# the hunger situation as loaded, with asking the pool added
+[[situation]]
+id = "hunger"
+category = "crisis"
+when = ["a.adult", "a.months_food < 1.0"]
+actions = ["beg", "ask_kin", "borrow", "sell_land", "buy_grain", "petition_lord", "petition_community", "ask_the_pool",
+           "work_for_food", "steal", "waylay", "move_away", "endure"]
+
+[[situation]]
+id = "neighbours_in_need"
+category = "economy"
+trigger = "code"
+actions = ["propose_pooling", "keep_own_grain"]
+
+[[situation]]
+id = "pool_invited"
+category = "economy"
+trigger = "code"
+actions = ["join_pool", "decline_pool"]
+
+[[situation]]
+id = "pool_autumn"
+category = "economy"
+trigger = "code"
+actions = ["put_in", "hold_back"]
+
+[[situation]]
+id = "pool_request"
+category = "economy"
+trigger = "code"
+actions = ["give", "give_part", "refuse_grain"]
+
+[[situation]]
+id = "pool_keeper"
+category = "economy"
+trigger = "code"
+actions = ["take_for_self", "keep_faith"]
+
+[[situation]]
+id = "pool_meeting"
+category = "economy"
+trigger = "code"
+actions = ["stay_in_pool", "accuse_free_rider", "accuse_keeper", "leave_pool", "call_to_end"]
+
+[[situation]]
+id = "pool_dispute_heard"
+category = "economy"
+trigger = "code"
+actions = ["put_out", "defend", "let_it_pass"]
+
+[[situation]]
+id = "pool_challenge"      # variant keeper_challenge only: a member has accused the keeper; back it or not
+category = "economy"
+trigger = "code"
+actions = ["back_challenge", "stand_by_keeper"]
+
+[[situation]]
+id = "pool_keeperless"
+category = "economy"
+trigger = "code"
+actions = ["take_up_keeping", "let_it_go"]
+
+# ------------------------------------------------------------------ actions
+
+[action.ask_the_pool]
+requires = ["household_unasked", "aid_open", "pool_near"]
+appeal = { social = 0.4, pride = -0.4, "a.in_pool" = 0.8 }
+base = 0.2
+effects = ["h.food += 2"]
+
+[action.propose_pooling]
+requires = ["aid_open", "head", "has_spare", "no_pool_here"]
+appeal = { social = 0.6, morality = 0.6, stewardship = 0.4, "a.neighbours_hungry" = 1.0, "mem.hunger" = 0.5 }
+base = -1.6
+effects = []
+
+[action.keep_own_grain]
+requires = []
+appeal = { stewardship = 0.2, ambition = 0.2 }
+base = 0.0
+effects = []
+
+[action.join_pool]
+requires = ["head"]
+appeal = { social = 0.5, "keeper_trust" = 1.0, "mem.hunger" = 0.6, "a.spare_grain" = -0.4, loyalty = 0.3 }
+base = -0.2
+effects = []
+
+[action.decline_pool]
+requires = []
+appeal = { stewardship = 0.3, pride = 0.3, "a.spare_grain" = 0.4 }
+base = 0.0
+effects = []
+
+[action.put_in]
+requires = ["has_spare"]
+appeal = { morality = 0.5, social = 0.4, loyalty = 0.4, "keeper_trust" = 0.8, "others_put_in" = 0.8, "mem.hunger" = 0.4 }
+base = 0.0
+effects = []
+
+[action.hold_back]
+requires = []
+appeal = { ambition = 0.3, stewardship = 0.3, "a.own_short" = 1.0, "a.free_riders_believed" = 0.6, "a.keeper_suspected" = 0.8 }
+base = 0.0
+effects = []
+
+[action.give]
+requires = []
+appeal = { morality = 0.6, social = 0.4, "rel.trust" = 0.8, "asker_put_in" = 0.9, "pool_kg" = 0.6 }
+base = -0.2
+effects = []
+
+[action.give_part]
+requires = []
+appeal = { stewardship = 0.4, "asker_put_in" = 0.3, "pool_kg" = 0.2 }
+base = 0.0
+effects = []
+
+[action.refuse_grain]
+requires = []
+appeal = { stewardship = 0.3, morality = -0.4, "asker_put_in" = -0.9, "asker_took_before" = 0.6, "pool_kg" = -0.8, "rel.trust" = -0.5 }
+base = -0.2
+effects = []
+
+[action.take_for_self]
+requires = []
+appeal = { morality = -1.2, ambition = 0.6, "a.own_short" = 1.2 }
+base = -1.4
+effects = []
+
+[action.keep_faith]
+requires = []
+appeal = { morality = 0.6, loyalty = 0.3 }
+base = 0.2
+effects = []
+
+[action.stay_in_pool]
+requires = []
+appeal = { loyalty = 0.4, social = 0.3, "mem.gratitude" = 0.5 }
+base = 0.4
+effects = []
+
+[action.accuse_free_rider]
+requires = ["other:free_rider"]
+appeal = { temperament = 0.6, morality = 0.4, pride = 0.3, "a.free_riders_believed" = 1.0, social = -0.3 }
+base = -0.8
+effects = []
+
+[action.accuse_keeper]
+requires = []
+appeal = { temperament = 0.5, courage = 0.4, "a.keeper_suspected" = 1.5, "rel.trust" = -0.8 }
+base = -1.2
+effects = []
+
+[action.leave_pool]
+requires = []
+appeal = { "a.keeper_suspected" = 1.0, "a.free_riders_believed" = 0.6, "rel.trust" = -0.6, "mem.grievance" = 0.6 }
+base = -1.0
+effects = []
+
+[action.call_to_end]
+requires = []
+appeal = { "a.keeper_suspected" = 0.8, "a.free_riders_believed" = 0.8, temperament = 0.3, "rel.trust" = -0.5 }
+base = -1.4
+effects = []
+
+[action.put_out]
+requires = []
+appeal = { temperament = 0.5, pride = 0.3, "rel.trust" = -0.8 }
+base = -0.6
+effects = []
+
+[action.defend]
+requires = []
+appeal = { loyalty = 0.4, "rel.trust" = 0.8, social = 0.3 }
+base = -0.3
+effects = []
+
+[action.let_it_pass]
+requires = []
+appeal = { temperament = -0.3 }
+base = 0.1
+effects = []
+
+[action.back_challenge]
+requires = []
+appeal = { courage = 0.3, morality = 0.3, "a.keeper_suspected" = 1.5, "a.free_riders_believed" = 0.4, "rel.trust" = -1.0, "mem.grievance" = 0.5 }
+base = -0.6
+effects = []
+
+[action.stand_by_keeper]
+requires = []
+appeal = { loyalty = 0.5, "rel.trust" = 1.0, "mem.gratitude" = 0.5 }
+base = 0.0
+effects = []
+
+[action.take_up_keeping]
+requires = []
+appeal = { social = 0.4, stewardship = 0.5, ambition = 0.3, morality = 0.3 }
+base = -0.5
+effects = []
+
+[action.let_it_go]
+requires = []
+appeal = { stewardship = -0.1 }
+base = 0.0
+effects = []
+
+[labels]
+"a.neighbours_hungry" = "knows neighbours went hungry this year"
+"a.spare_grain" = "has grain to spare"
+"a.in_pool" = "is in a pool"
+"a.free_riders_believed" = "believes some take without putting in"
+"a.keeper_suspected" = "saw the keeper take for himself"
+"a.own_short" = "is short of grain at home"
+"keeper_trust" = "trusts the keeper"
+"others_put_in" = "believes the others put in"
+"asker_put_in" = "believes the asker put in"
+"pool_kg" = "the pool has grain"
+"asker_took_before" = "the asker has taken before"

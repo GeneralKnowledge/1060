@@ -25,8 +25,15 @@ FADE = {"absences": 0.97, "saw_together": 0.98, "grievance": 0.996, "gratitude":
         "suspects": 0.99, "experienced": 0.99, "witnessed": 0.99, "told": 0.98, "love": 0.995,
         "comrade": 0.997, "pride": 0.995, "shame": 0.995, "faith": 0.997, "friendship": 0.995,
         "saw_near_store": 0.95, "heard_thief": 0.99, "heard_violent": 0.99, "heard_cheat": 0.99,
-        "heard_generous": 0.99, "thief": 0.998}
+        "heard_generous": 0.99, "thief": 0.998,
+        # everyday impressions of others (reputation kinds): they fade unless renewed
+        "saw_plenty": 0.96, "heard_well_off": 0.97, "saw_at_prayer": 0.97, "heard_devout": 0.97,
+        "good_work": 0.99, "poor_work": 0.99, "heard_skilled": 0.98, "heard_poor_hand": 0.98,
+        "kept_word": 0.99, "heard_reliable": 0.98}
 CAP = 40
+# when memory is full, everyday impressions go before what happened to oneself (a battle, a loss, a wrong)
+LIGHT = {"saw_plenty", "heard_well_off", "saw_at_prayer", "heard_devout", "good_work", "poor_work", "heard_skilled",
+         "heard_poor_hand", "kept_word", "heard_reliable"}
 
 
 @dataclass
@@ -43,7 +50,7 @@ class Memory:
 def remember(p, kind: str, about: str | None, record: str, unit: int, weight: float, text: str, true: bool = True):
     p.memories.append(Memory(kind, about, record, unit, round(min(1.0, weight), 3), text, true))
     if len(p.memories) > CAP:
-        p.memories.sort(key=lambda m: -m.weight)
+        p.memories.sort(key=lambda m: -m.weight * (0.4 if m.kind in LIGHT else 1.0))
         del p.memories[CAP:]
 
 
@@ -106,7 +113,7 @@ def reputation(pack: dict, p, about: str, kind: str):
             continue
         if m.kind in spec.get("own", ()):
             w = m.weight
-        elif m.kind == "heard_" + kind:
+        elif m.kind in ("heard_" + kind, "name_" + kind):   # told by someone, or what the village calls him
             w = m.weight * spec.get("hearsay", 0.7)
         else:
             continue
@@ -197,7 +204,7 @@ def not_taken(v, actor, chosen, runner) -> str:
     a = {k: (w, x) for w, k, x in t1}
     b = {k: (w, x) for w, k, x in t2}
     diffs = []
-    for k in set(a) | set(b):
+    for k in sorted(set(a) | set(b)):
         w1 = a.get(k, (0.0, None))[0]
         w2 = b.get(k, (0.0, None))[0]
         x = (a.get(k) or b.get(k))[1]

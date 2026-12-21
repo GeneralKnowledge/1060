@@ -442,7 +442,7 @@ class Probe:
             out = rep(pack, p, about, kind)
             if not probe._quiet:
                 spec = pack.get("reputation", {}).get(kind, {})
-                for k in list(spec.get("own", ())) + ["heard_" + kind]:
+                for k in list(spec.get("own", ())) + ["heard_" + kind, "name_" + kind]:
                     probe.read(f"memory:{k}", any(m.kind == k and m.about == about for m in p.memories))
             return out
 

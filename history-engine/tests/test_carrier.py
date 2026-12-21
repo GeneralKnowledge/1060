@@ -59,10 +59,10 @@ def test_the_carter_carries_for_those_who_trust_him(base):
     rec2 = _buy(v, other)
     assert not carrier.errand(v, other.household, other, v.end, rec2, "grain")
     assert "will not trust" in rec2.text
-    # the carter's own trip that month is a record resting on his taking it up
+    # the carter's own day on the road that month is a cost resting on his taking it up (no record of its own)
+    before = v.houses[cart.household].hh.store_kg
     carrier.month(v, v.end)
-    trip = next(r for r in reversed(v.records) if "takes the cart to market" in r.text)
-    assert took.id in trip.cause
+    assert v.houses[cart.household].hh.store_kg == pytest.approx(before - v.pack["carrier"]["trip_kg"])
     # without beasts to pull the cart, the carrying stops
     v.houses[cart.household].hh.livestock = 0
     carrier.month(v, v.end + 1)

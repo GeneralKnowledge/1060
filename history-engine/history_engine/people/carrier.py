@@ -13,7 +13,7 @@ the trips that showed the need and to his choice to take it up.
 """
 from __future__ import annotations
 
-from . import mind
+from . import abroad, mind
 
 
 def cfg(v) -> dict:
@@ -51,8 +51,10 @@ def errand(v, hid: str, person, u: int, rec, what: str) -> bool:
         rec.involved.append(c.id) if c.id not in rec.involved else None
         v.state.setdefault("carried", {})[c.id] = v.state.get("carried", {}).get(c.id, 0) + 1
         v.state["carried_month"] = u
+        abroad.at_market(v, c, u, rec)
         return True
     v.adjust(hid, -k.get("trip_kg", 5.0), "food", rec.id)
+    abroad.at_market(v, person, u, rec)
     if c is not None and c.household != hid:
         rec.text += f" (A day's walk there and back: {person.name} will not trust {c.name}'s cart with it.)"
     else:
@@ -75,13 +77,12 @@ def month(v, u: int):
                                   "for the village.", None, old.id if old else None,
                                   [old.flags.get("carrier#rec", "start") if old else "start"]))
         v.state.pop("carrier", None)
+        if old is not None:
+            old.flags.pop("carrier", None)
         return
     if c is not None:
-        if v.state.get("carried_month") == u:
-            rec = v.add_record(Record("", u, "economy", "work", f"{c.name} takes the cart to market with the "
-                                      "neighbours' errands.", c.id, None, [c.flags.get("carrier#rec", "start")],
-                                      involved=[c.id]))
-            v.adjust(c.household, -k.get("trip_kg", 5.0), "food", rec.id)
+        if v.state.get("carried_month") == u:          # his own day on the road, for all the errands he took
+            v.adjust(c.household, -k.get("trip_kg", 5.0), "food", c.flags.get("carrier#rec", "start"))
         return
     trips = [t for t in v.state.get("trips", []) if u - t[0] < 12]
     v.state["trips"] = trips

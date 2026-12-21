@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import activity, carrier, craft, econ, generator, knowhow, land, lore, market, mind, resolver, work
+from . import abroad, activity, carrier, craft, econ, generator, knowhow, land, lore, market, mind, resolver, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -953,8 +953,11 @@ class Village:
         for q in sorted(self.living(u), key=lambda x: x.id):
             for kind in k["kinds"]:
                 if q.id != p.id and q.flags.get(f"name:{kind}"):
-                    self.cons.memory(p, "name_" + kind, q.id, q.flags.get(f"name:{kind}#rec", rid),
-                                     k.get("newcomer_hears", 0.5), f"the village says {q.name} is {self.pack['reputation'][kind]['word']}")
+                    # a name spoken of at market has reached them before they came, and is held more firmly
+                    far = q.flags.get(f"renown:{kind}#rec")
+                    self.cons.memory(p, "name_" + kind, q.id, far or q.flags.get(f"name:{kind}#rec", rid),
+                                     self.pack.get("abroad", {}).get("renown_hears", 0.7) if far else k.get("newcomer_hears", 0.5),
+                                     f"the village says {q.name} is {self.pack['reputation'][kind]['word']}")
 
     def reeve(self) -> object:
         p = self.people.get(self.state.get("reeve") or "")
@@ -1533,6 +1536,7 @@ class Village:
         if self.market is not None:
             self.market.month(u)
         carrier.month(self, u)
+        abroad.month(self, u)
         self.alms(u)
         for hid, h in sorted(self.houses.items()):
             ms = self.members(hid)
@@ -1708,9 +1712,15 @@ class Village:
                 continue
             ties = sum(1 for q in self.living(u) if self.rel(p.id, q.id)["affection"] >= 0.3)
             hz = r["per_year"] * (1 + 0.3 * min(ties, 4)) * (2 if p.away == "greenwood" and not self.world.get("war") else 1)
+            found = u - p.flags.get("recognised", -10 ** 6) <= 24       # met at market, and given the news of home
+            if found:
+                hz *= self.pack.get("abroad", {}).get("found_return", 1.0)
             if self.roll("return", p.id, u) < hz:
                 rec = resolver.come_home(self, p, u)
                 rec.cause.append(p.flags.get("left_record", "start"))
+                if found:
+                    rec.cause.append(p.flags["recognised#rec"])
+                    rec.cause_types[p.flags["recognised#rec"]] = "informational"
 
     def fever(self, u: int):
         if ym(u)[1] == 8 and self.roll("fever", ym(u)[0]) < self.pack["mortality"]["fever_per_year"]:

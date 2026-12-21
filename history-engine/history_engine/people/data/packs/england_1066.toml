@@ -416,6 +416,7 @@ date = "1066-12"
 "t.flag:poacher" = "caught poaching before"
 "a.flag:passed_over" = "passed over for a holding"
 "a.flag:reeve" = "serves as reeve"
+"a.flag:carrier" = "carries for the village"
 "a.flag:violent" = "named violent at court before"
 "a.flag:killed" = "has killed before"
 "a.flag:took_holding" = "has taken up a holding"
@@ -1651,7 +1652,7 @@ fail = { text = "{a} is caught.", effects = ["memory t cheated a 0.7", "rel.trus
 
 [action.migrate]
 text = "{a} leaves {village} to seek a living in the towns."
-appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4, "know.danger" = 0.5, "believe.foreign_king" = 0.3, "a.flag:maimed" = -0.6, "a.flag:took_holding" = -0.6, "a.flag:accepted" = -0.4, "h.debt" = 0.03, "a.secret:murder" = 0.8, "a.flag:passed_over" = 0.5, "a.flag:reeve" = -0.8 }
+appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.young_children" = -0.4, "know.danger" = 0.5, "believe.foreign_king" = 0.3, "a.flag:maimed" = -0.6, "a.flag:took_holding" = -0.6, "a.flag:accepted" = -0.4, "h.debt" = 0.03, "a.secret:murder" = 0.8, "a.flag:passed_over" = 0.5, "a.flag:reeve" = -0.8, "a.flag:carrier" = -0.5 }
 base = -0.7
 requires = ["a.age <= 45"]
 effects = ["leave a town", "memory a grievance t 0.3"]
@@ -2352,6 +2353,30 @@ newcomer_hears = 0.5      # what a newcomer hears of the names, before seeing fo
 [provenance.names]
 kind = "invented"
 note = "thresholds are ours; the idea (a name is many separate views alike) is the model"
+
+[abroad]                  # abroad.py: what travels beyond the village (renown), and who comes with a past (recognised)
+places = ["Kingsnorth", "Willesborough", "Wye", "Hothfield", "Kennington", "Bethersden"]   # where newcomers come from (as their bynames)
+past_for = ["tenant", "settler", "miller"]   # incomers who come from another place
+past_chance = 0.15        # some come with a charge behind them there
+past_kinds = ["thief", "cheat", "poacher"]
+past_true = 0.6           # how often the charge was true (the truth only: no choice reads it)
+know_chance = 0.5         # two from the same place know each other
+past_weight = 0.8         # the knower's own view of what was said there
+told_weight = 0.6         # what the neighbours they tell take from it (times hearsay: enough to be wary)
+tells = 3                 # heads of household they say it to
+renown_kinds = ["skilled", "reliable", "thief", "cheat", "violent", "poacher"]
+tell_chance = 0.1         # a name spoken of at market, per trip (times 0.5 + the teller's sociability)
+meet_leaver = 0.03        # one of those who left for the towns (a year or more ago) met at market, per trip
+again_after = 60          # months before the same one is met (or placed) again
+meet_from_place = 0.03    # a man from a marked incomer's old place met at market, per trip
+custom_for = ["smith", "miller"]
+custom_chance = 0.15      # a month's chance that work is brought from beyond the village
+custom_kg = 25            # as a smith's fee
+renown_hears = 0.7        # a newcomer has heard a name spoken of at market, more firmly than village talk
+found_return = 2.0        # one met at market and given the news of home is likelier to come home (two years)
+[provenance.abroad]
+kind = "invented"
+note = "all rates and place names are ours; that names travel by market and that the past follows people is the model"
 
 [reeve]                   # Village.choose_reeve: the lord picks, on his own view of each head of household
 age = [25, 60]

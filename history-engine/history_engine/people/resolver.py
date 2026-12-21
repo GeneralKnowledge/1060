@@ -797,6 +797,8 @@ def incomer(v, kind: str, u: int, rec, partner):
         v.marry(partner, p, u, rec.id)
     rec.text += f" ({p.name} arrives.)"
     v.tell_newcomer(p, u, rec.id)
+    from . import abroad
+    abroad.past(v, p, kind, u, rec)                  # where they came from, and whether anyone here knows them
     return p
 
 

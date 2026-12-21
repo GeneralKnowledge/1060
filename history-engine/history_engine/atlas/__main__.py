@@ -1,12 +1,19 @@
-"""python -m history_engine.atlas --seed 1 [--layout-seed 7] --out build/atlas"""
+"""python -m history_engine.atlas --seed 1 [--layout-seed 7] --out build/atlas          (the realm region)
+python -m history_engine.atlas --village --seed 1 --year 1075 --out build/atlas       (one village, from the village simulation)"""
 import argparse
 import json
 
-from .export import write
-
-ap = argparse.ArgumentParser(description="Export a realm region run as living-atlas world and month files")
-ap.add_argument("--seed", type=int, default=1, help="realm (simulation) seed")
-ap.add_argument("--layout-seed", type=int, default=None, help="layout seed (default: the realm seed)")
+ap = argparse.ArgumentParser(description="Export a run as living-atlas world, month and week files")
+ap.add_argument("--village", action="store_true", help="one village from the village simulation (the visual slice)")
+ap.add_argument("--seed", type=int, default=1, help="simulation seed")
+ap.add_argument("--layout-seed", type=int, default=None, help="layout seed (realm region; default: the seed)")
+ap.add_argument("--year", type=int, default=1075, help="village: the year to export (twelve months)")
+ap.add_argument("--households", type=int, default=30, help="village: founding households (30 = the completeness gate village)")
 ap.add_argument("--out", default="build/atlas")
 a = ap.parse_args()
-print(json.dumps(write(a.out, a.seed, a.layout_seed)))
+if a.village:
+    from .village import write
+    print(json.dumps(write(a.out, a.seed, a.year, households=a.households)))
+else:
+    from .export import write
+    print(json.dumps(write(a.out, a.seed, a.layout_seed)))

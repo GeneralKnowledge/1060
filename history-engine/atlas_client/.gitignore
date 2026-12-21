@@ -5,3 +5,4 @@ kit/*.import
 build/
 kit/*.jpg
 kit/*.png
+data_region/*.json

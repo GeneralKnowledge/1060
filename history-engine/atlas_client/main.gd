@@ -31,6 +31,7 @@ var hgt := PackedFloat32Array()   # ground height per terrain cell (m)
 var hnx := 0
 var hny := 0
 var hcell := 25.0
+var places: Array = []   # place objects (villages, the market), in export order
 var house_of := {}   # household id -> house object id
 var puff_tex: Texture2D
 var detail_tex: Texture2D
@@ -122,10 +123,11 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv: PackedStringArray = a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	world = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json"))
-	months = JSON.parse_string(FileAccess.get_file_as_string("res://data/months.json"))["months"]
-	if FileAccess.file_exists("res://data/weeks.json"):
-		weeks = JSON.parse_string(FileAccess.get_file_as_string("res://data/weeks.json"))
+	var dd: String = "res://" + String(args.get("data", "data")) + "/"   # data = the village slice, data_region = the realm region
+	world = JSON.parse_string(FileAccess.get_file_as_string(dd + "world.json"))
+	months = JSON.parse_string(FileAccess.get_file_as_string(dd + "months.json"))["months"]
+	if FileAccess.file_exists(dd + "weeks.json"):
+		weeks = JSON.parse_string(FileAccess.get_file_as_string(dd + "weeks.json"))
 		week_count = weeks["weeks"].size()
 		for wk in weeks["weeks"]:
 			if not week_first.has(int(wk["unit"])):
@@ -136,6 +138,8 @@ func _ready() -> void:
 	u1 = int(world["meta"]["units"][1])
 	for o in world["objects"]:
 		objs[o["id"]] = o
+		if o["kind"] == "place":
+			places.append(o["id"])
 		if o["kind"] == "house" and o.has("household"):
 			house_of[o["household"]] = o["id"]
 	for p in world["people"]:
@@ -166,6 +170,8 @@ func _ready() -> void:
 		select(args["select"])
 		if args.has("follow") and pnodes.has(args["select"]):
 			cam_target = pnodes[args["select"]].position
+		elif args.has("follow") and nodes.has(args["select"]):
+			cam_target = nodes[args["select"]].position
 	if args.has("tap"):
 		await get_tree().process_frame
 		var xy: PackedStringArray = String(args["tap"]).split(",")
@@ -178,7 +184,7 @@ func _ready() -> void:
 	if args.has("audit"):
 		await get_tree().process_frame
 		var views := {}
-		for v in ["region", "ashby", "brook", "hamlet", "cheaping"]:
+		for v in ["region"] + places:
 			focus(v)
 			await get_tree().process_frame
 			views[v] = audit()
@@ -448,7 +454,8 @@ func _parcels() -> void:
 			fm.set_shader_parameter("tone", tone)
 			field_mats.append(fm)
 			mi.material_override = fm
-			_hedge(c)
+			if not o.has("field"):
+				_hedge(c)   # strips of an open field lie unhedged
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_tag(mi, o["id"], "crop rows and season colour are renderer-only; the parcel, holder and acres are simulated")
 		add_child(mi)
@@ -520,6 +527,8 @@ func _kit_name(o: Dictionary) -> String:
 	var k: String = o.get("household_kind", "")
 	if o["kind"] == "hall":
 		return "kit_inn"
+	if o["kind"] == "mill":
+		return "kit_granary"      # stand-in until the kit has its watermill
 	if o["kind"] == "store":
 		return "kit_barn" if String(o["place"]) == "cheaping" else "kit_granary"
 	if k == "trade":
@@ -536,9 +545,57 @@ func _kit_name(o: Dictionary) -> String:
 	return ["kit_hovel_cruck", "kit_hovel_leanto", "kit_hovel_hip"][int(o.get("seed", 0)) % 3]
 
 
+func _cbox(parent: Node3D, size: Vector3, at: Vector3, col: Color) -> void:
+	var m := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = 0.95
+	b.material = mat
+	m.mesh = b
+	m.position = at
+	parent.add_child(m)
+
+
+func _roof(parent: Node3D, length: float, width: float, rise: float, at: Vector3, col: Color) -> void:
+	var m := MeshInstance3D.new()
+	var pr := PrismMesh.new()
+	pr.size = Vector3(width, rise, length)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = 1.0
+	pr.material = mat
+	m.mesh = pr
+	m.position = at
+	m.rotation.y = PI / 2.0
+	parent.add_child(m)
+
+
+func _church_model() -> Node3D:
+	# a small stone church: nave, lower chancel, west tower (renderer-only look; the kit has no church yet)
+	var n := Node3D.new()
+	var stone := Color(0.60, 0.56, 0.48)
+	var roof := Color(0.36, 0.30, 0.25)
+	_cbox(n, Vector3(14, 6, 8), Vector3(0, 3, 0), stone)
+	_roof(n, 14, 8.6, 4.0, Vector3(0, 8, 0), roof)
+	_cbox(n, Vector3(6, 4.5, 6), Vector3(10, 2.25, 0), stone)
+	_roof(n, 6, 6.6, 3.0, Vector3(10, 6, 0), roof)
+	_cbox(n, Vector3(5, 14, 5), Vector3(-9.5, 7, 0), stone.darkened(0.05))
+	return n
+
+
 func _buildings() -> void:
 	for o in world["objects"]:
-		if not o["kind"] in ["house", "hall", "store"]:
+		if o["kind"] == "church":
+			var c := _church_model()
+			c.position = P(o["pos"][0], o["pos"][1])
+			c.rotation.y = float(o.get("angle", 0.0))
+			_tag(c, o["id"], "church model drawn by the renderer (renderer-only look)")
+			add_child(c)
+			nodes[o["id"]] = c
+			continue
+		if not o["kind"] in ["house", "hall", "store", "mill"]:
 			continue
 		var src := kit.get_node_or_null(_kit_name(o))
 		if src == null:
@@ -915,10 +972,10 @@ func _place_camera() -> void:
 func focus(id: String) -> void:
 	if id == "region":
 		cam_target = Vector3.ZERO
-		cam_size = 5200.0
+		cam_size = maxf(W, H) * 0.87
 	elif objs.has(id) and objs[id].has("pos"):
 		cam_target = P(objs[id]["pos"][0], objs[id]["pos"][1])
-		cam_size = 170.0 if objs[id]["kind"] == "place" else 70.0
+		cam_size = (300.0 if objs[id].get("place_kind", "") == "village" and places.size() == 1 else 170.0) if objs[id]["kind"] == "place" else 70.0
 	_place_camera()
 
 
@@ -1600,8 +1657,8 @@ func _ui() -> void:
 	_btn(">", "Next week" if week_count > 0 else "Next month", func(): _step(1))
 	_btn(">>", "Next month", func(): _step_month(1))
 	_btn("Region", "Whole region", func(): focus("region"))
-	for p in ["ashby", "brook", "hamlet", "cheaping"]:
-		if objs.has(p):
+	for p in places:
+		if true:
 			_btn(String(objs[p].get("name", p)), "Go to " + p, func(): focus(p))
 	ui_truth = _btn("Truth: off", "Show the engine's truth beside beliefs", func(): _toggle_truth())
 	_btn("Gaps", "What is not simulated", func(): _show_gaps())
@@ -1825,10 +1882,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_T: _toggle_truth()
 			KEY_0: focus("region")
 			KEY_G: _show_gaps()
-			KEY_1: focus("ashby")
-			KEY_2: focus("brook")
-			KEY_3: focus("hamlet")
-			KEY_4: focus("cheaping")
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				var k: int = ev.keycode - KEY_1
+				if k < places.size():
+					focus(places[k])
 	elif ev is InputEventScreenTouch:
 		if ev.pressed:
 			touches[ev.index] = ev.position

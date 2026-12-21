@@ -180,14 +180,19 @@ def neighbours(domesday: str | None, place: str, km: float = 8.0) -> list:
 
 def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08", months=6,
            world_path="build/world.json", pick=None, domesday="auto", horizon=36, tests=12,
-           focus="steal|accuse_at_court|watch_quietly") -> dict:
+           focus="steal|accuse_at_court|watch_quietly", offline=False, households=None, end=None) -> dict:
+    """offline: no outside history (the generated world on its own); households: founding households (30 = the
+    Village Completeness gate village); end: stop the run there (default: the pack's end)."""
     MEM.__init__()
     BEL.__init__()
     pack = load_pack(pack_name)
-    _, feed, _ = world_run(pack, scenario, seed, world_path, world_seed=1066, pick=pick, domesday=domesday)
+    if households:
+        pack["population"]["households"] = households
+    feed = [] if offline else world_run(pack, scenario, seed, world_path, world_seed=1066, pick=pick,
+                                        domesday=domesday)[1]
     u0 = parse_ym(start)
     u1 = u0 + months - 1
-    v = Village(pack, seed, 1066, [dict(x) for x in feed], end=None,
+    v = Village(pack, seed, 1066, [dict(x) for x in feed], end=end,
                 pick=pick, domesday=domesday)
     # the run goes on to the pack's end: family lines (lineage()) need every generation; records past the window
     # are kept only up to `horizon` months after it, and the counterfactual runs stop there too

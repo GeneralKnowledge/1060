@@ -152,7 +152,7 @@ id = "hire_out"
 area = "Work and making a living"
 name = "Hire yourself out, work for others"
 expect = "common"
-any = [{ action = "^(work_off|take_in_spinning|mend_for_work|work_for|hire)" }]
+any = [{ action = "^(work_off|take_in_spinning|mend_for_work|work_for|hire|keep_on_hand)" }, { text = "is taken on as a hand" }]
 
 [[capability]]
 id = "make_sell"
@@ -427,7 +427,7 @@ any = [{ action = "^(ask_help|lean_on_others|help_neighbour)$" }]
 id = "reputation"
 area = "Community life"
 name = "Hold a reputation: what particular others believe about you (per observer, not one score)"
-any = [{ text = "(is known as|has a name for|they say of)" }]
+any = [{ text = "(is known as|has a name for|has a name in the village|they say of)" }]
 
 [[capability]]
 id = "renown"
@@ -439,7 +439,7 @@ any = [{ text = "(word of .* spreads|is spoken of in)" }]
 id = "trustworthiness"
 area = "Community life"
 name = "Be thought reliable or unreliable by others"
-any = [{ text = "(cannot be trusted|is trusted to|keeps his word|keeps her word)" }]
+any = [{ text = "(cannot be trusted|is trusted to|keeps (his|her|their) word)" }]
 
 [[capability]]
 id = "infamy"
@@ -555,7 +555,7 @@ id = "practise_skill"
 area = "Learn and change"
 name = "Acquire skill through practice"
 see = "society:skill_growth"
-any = [{ text = "(grows skilled|gets better at|practice)" }]
+any = [{ text = "(grows skilled|gets better at|practice|can now .* without help|well enough to work .* alone)" }]
 
 [[capability]]
 id = "teach"

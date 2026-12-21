@@ -385,6 +385,8 @@ class Probe:
         self.rank_acts = defaultdict(set)                         # rank -> actions ever offered
         self.rank_years = Counter()                               # rank -> adult person-years present
         self.marks = Counter()            # (situation, flag, other party carries it, action): a mark's effect on treatment
+        self.advance = []                 # (situation, person, month, action) for chances to rise: offered reeve, land
+        self.reeve_events = []            # each reeve vacancy: candidates with the lord's score split, who was chosen
         self.offer_people = defaultdict(set)                      # (situation, action) -> people offered it                   # ever: rivalry 0.4+ / affection 0.5+ or married
         self.choices = []                                         # (situation, action, actor standing)
         self.truth_reads = Counter()                              # (path, phase): another person's secret read
@@ -572,6 +574,8 @@ class Probe:
                 key = f"{sit.sid}|{out.action}"
                 probe.actions[key] += 1
                 probe.choices.append((sit.sid, out.action, round(sit.actor.standing, 3)))
+                if sit.sid in ADVANCE_SITS:
+                    probe.advance.append((sit.sid, sit.actor.id, u, out.action))
                 for f, had in marks_before.items():   # marks the decision weighs on the other party (t.flag:x)
                     probe.marks[(sit.sid, f, had, out.action)] += 1
                 diffs = _diff(before, after)
@@ -591,6 +595,17 @@ class Probe:
                                        sit.actor if who == "a" else sit.other, k, y - x)
             return out
 
+        choose = getattr(V.Village, "choose_reeve", None)
+
+        def choose_reeve_(v, u):
+            ev = _reeve_vacancy(v, u) if choose is not None else None
+            out = choose(v, u)
+            if ev is not None:
+                ev["chosen"] = v.state.get("reeve") if v.reeve() is not None else None
+                probe.reeve_events.append(ev)
+            return out
+        if choose is not None:
+            V.Village.choose_reeve = choose_reeve_
         mind.remember, mind.recall, mind.strongest, mind.decide = remember, recall, strongest, decide
         V.Ctx.get = ctx_get
         V.Village.belief = belief_
@@ -603,6 +618,8 @@ class Probe:
         try:
             yield self
         finally:
+            if choose is not None:
+                V.Village.choose_reeve = choose
             if rep is not None:
                 mind.reputation = rep
             (mind.remember, mind.recall, mind.strongest, mind.decide, V.Ctx.get, resolver.resolve,
@@ -1496,6 +1513,34 @@ def _lineage(L, vid):
         vid = x["parent"]
 
 
+ADVANCE_SITS = {"offered_reeve", "prosperous", "vacant_holding"}
+
+
+def _reeve_vacancy(v, u):
+    """Before Village.choose_reeve: is there a vacancy, who could the lord ask (his score split into merit, his
+    liking and chance), and why each other adult man is not in the running. None if there is no vacancy."""
+    k = v.pack.get("reeve")
+    lord = v.people.get(v.state.get("lord", ""))
+    if not k or lord is None or not lord.alive(u) or v.reeve() is not None:
+        return None
+    cands = []
+    for score, p, why in v.reeve_candidates(u):
+        like = 0.3 * v.rel(lord.id, p.id)["affection"]
+        luck = 0.05 * v.roll("reeve", u, p.id)
+        cands.append({"id": p.id, "score": round(score, 3), "merit": round(score - like - luck, 3),
+                      "like": round(like, 3), "luck": round(luck, 3)})
+    heads = {v.head_of(h).id for h in v.houses if v.head_of(h) is not None}
+    out = {}
+    for p in v.living(u):
+        if p.id in {c["id"] for c in cands} or p.age(u) < 16 or p.id == lord.id:
+            continue
+        out[p.id] = ("not head of a household" if p.id not in heads else "a woman" if p.sex != "m"
+                     else "age" if not (k["age"][0] <= p.age(u) <= k["age"][1])
+                     else f"occupation {p.occupation}" if p.occupation in k["not"]
+                     else "away" if (not p.present(u) or p.away) else "declined lately")
+    return {"u": u, "cands": cands, "tries": k.get("tries", 2), "excluded": out}
+
+
 LIFE_PATHS = {   # one person's life must hold these capabilities in this order (scenarios count them across a village)
     "master_craftsman": ["apprentice", "practise_skill", "independent_practice|paid_service", "reputation", "rise_in_station|office"],
 }
@@ -1509,7 +1554,7 @@ def life_paths(v) -> dict:
     for r in v.records:
         for pid in {x for x in [r.actor, r.target, *(r.involved or [])] if x}:
             mine[pid].append(r)
-    out = {}
+    out, ready = {}, {}
     for name, steps in LIFE_PATHS.items():
         reach, done, example = Counter(), 0, None
         for pid, recs in mine.items():
@@ -1521,13 +1566,90 @@ def life_paths(v) -> dict:
                     i += 1
             for k in range(i):
                 reach[k] += 1
+            if i >= len(steps) - 1:
+                ready.setdefault(name, {})[pid] = at[-1].unit if i == len(steps) - 1 else at[-2].unit
             if i == len(steps):
                 done += 1
                 if example is None:
                     example = {"person": pid, "years": [ym // 12 for ym in (x.unit for x in at)],
                                "steps": [x.text[:90] for x in at]}
-        out[name] = {"steps": steps, "reach": [reach[k] for k in range(len(steps))], "done": done, "example": example}
+        out[name] = {"steps": steps, "reach": [reach[k] for k in range(len(steps))], "done": done, "example": example,
+                     "ready": ready.get(name, {})}
     return out
+
+
+def advancement(v, probe, paths) -> dict:
+    """For people who earned a name on a LIFE_PATHS path: were they considered for advancement afterwards (asked to
+    be reeve, offered land), did they take it, and if never considered, why. Plus, over all reeve vacancies, whether
+    the lord's choice rested on merit (his view of their standing and name) or on his liking and chance."""
+    out = {}
+    for name, lp in paths.items():
+        ready = lp.get("ready", {})
+        rs = {"respected": len(ready), "asked_reeve": 0, "offered_land": 0, "considered": 0, "advanced": 0,
+              "declined": 0, "why_not": Counter(), "histories": [], "how": Counter()}
+        for pid, since in sorted(ready.items()):
+            p = v.people[pid]
+            evs = [e for e in probe.reeve_events if e["u"] >= since]
+            asked = [e for e in evs if pid in [c["id"] for c in e["cands"][:e["tries"]]]]
+            ranked = [e for e in evs if pid in [c["id"] for c in e["cands"]]]
+            offers = [x for x in probe.advance if x[1] == pid and x[2] >= since]
+            took = [x for x in offers if x[3] in ("accept_reeve", "buy_land", "take_up_holding")]
+            rs["asked_reeve"] += bool(asked)
+            rs["offered_land"] += any(x[0] != "offered_reeve" for x in offers)
+            rs["considered"] += bool(asked or offers)
+            rs["advanced"] += bool(took)
+            rs["how"].update({x[3] for x in took})
+            rs["declined"] += any(x[3] == "decline_reeve" for x in offers)
+            if not (asked or offers):
+                if not evs:
+                    rs["why_not"]["no reeve vacancy after their name, and no land offer"] += 1
+                elif ranked:
+                    rs["why_not"]["eligible for reeve but another man stood higher with the lord"] += 1
+                else:
+                    rs["why_not"]["reeve: " + Counter(e["excluded"].get(pid, "not in the village then") for e in evs).most_common(1)[0][0]] += 1
+            if len(rs["histories"]) < 6:
+                rs["histories"].append({
+                    "person": f"{p.name} ({p.occupation})", "named": since // 12,
+                    "vacancies_after": len(evs), "eligible_in": len(ranked), "asked_in": len(asked),
+                    "lost_to": [next((c["id"] for c in e["cands"] if c["id"] == e.get("chosen")), e.get("chosen"))
+                                for e in ranked if e.get("chosen") and e.get("chosen") != pid][:3],
+                    "excluded_as": sorted({e["excluded"].get(pid, "not in the village then") for e in evs
+                                           if pid not in [c["id"] for c in e["cands"]]}),
+                    "offers": [f"{x[0]}:{x[3]}@{x[2] // 12}" for x in offers][:4]})
+        rs["why_not"], rs["how"] = dict(rs["why_not"]), dict(rs["how"])
+        out[name] = rs
+    fair = {"vacancies": len(probe.reeve_events), "filled": 0, "merit_would_differ": 0, "field": []}
+    for e in probe.reeve_events:
+        if not e["cands"]:
+            continue
+        fair["field"].append(len(e["cands"]))
+        if e.get("chosen"):
+            fair["filled"] += 1
+            best = max(e["cands"], key=lambda c: (c["merit"], c["id"]))["id"]
+            first = e["cands"][0]["id"]
+            fair["merit_would_differ"] += best != first
+    out["_fair"] = fair
+    return out
+
+
+def reeve_vacancy_test(v) -> dict:
+    """Targeted test at the end of a run: the reeve's place is made vacant; is a respected man (one with a name for
+    being reliable or skilled) eligible, is he the one asked, and does anyone take it? Not counted in any rate."""
+    u = v.end
+    lord = v.people.get(v.state.get("lord", ""))
+    if not hasattr(v, "choose_reeve") or lord is None or not lord.alive(u):
+        return {}
+    v.state["reeve"] = None
+    ev = _reeve_vacancy(v, u) or {"cands": [], "excluded": {}, "tries": 0}
+    respected = [p for p in v.living(u) if p.flags.get("name:reliable") or p.flags.get("name:skilled")]
+    elig = [c["id"] for c in ev["cands"]]
+    v.choose_reeve(u)
+    chosen = v.state.get("reeve")
+    return {"respected": len(respected), "respected_eligible": sum(1 for p in respected if p.id in elig),
+            "respected_excluded": dict(Counter(ev["excluded"].get(p.id, "?") for p in respected if p.id not in elig)),
+            "first_asked_respected": bool(ev["cands"]) and ev["cands"][0]["id"] in {p.id for p in respected},
+            "field": len(elig), "filled": chosen is not None,
+            "chosen_respected": chosen in {p.id for p in respected}}
 
 
 def run_one(args):
@@ -1605,11 +1727,13 @@ def run_one(args):
                   for r, c in probe.rank_sits.items()},
         "interactions": interactions(v, load_capabilities(part="interaction"), probe),
         "lore": lore_summary(v, before),
-        "life_paths": life_paths(v),
+        "life_paths": (lp := life_paths(v)),
+        "advancement": advancement(v, probe, lp),
         "knowledge": knowledge(v, probe),
         "causes": causes_typed(v),
         "culture": culture(v, probe),
         "cohorts": {k: {kk: c.get(kk) for kk in ("asked", "sent", "able")} | {"fate": c.get("fate")} for k, c in v.cohorts.items()},
+        "reeve_test": reeve_vacancy_test(v),             # last: it changes the finished village
     }
 
 
@@ -2371,6 +2495,57 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
             + ", ".join(f"{st} {n}" for st, n in zip(steps, reach))
             + (f"; e.g. {ex['person']} in years {ex['years']}: " + " / ".join(ex["steps"]) if ex else ""),
             "one person's own life holds every step in order (a scenario only counts them across the village)")
+    for name in LIFE_PATHS:
+        ad = [r["advancement"][name] for r in runs if r.get("advancement", {}).get(name)]
+        if not ad:
+            continue
+        t = {k: sum(x[k] for x in ad) for k in ("respected", "asked_reeve", "offered_land", "considered", "advanced", "declined")}
+        why = Counter()
+        for x in ad:
+            why.update(x["why_not"])
+        hist = [h for x in ad for h in x["histories"]][:3]
+        how = Counter()
+        for x in ad:
+            how.update(x.get("how", {}))
+        row(f"advance:{name}:consideration", "advance", "advance",
+            "PASS" if t["respected"] and t["considered"] * 2 >= t["respected"] else "WARN" if t["respected"] else "INFO",
+            f"{t['considered']} of {t['respected']} who earned a name were later considered (asked to be reeve {t['asked_reeve']}, "
+            f"offered land {t['offered_land']}); never considered because: "
+            + ("; ".join(f"{k} {n}" for k, n in why.most_common(4)) or "-"),
+            "reputation to consideration: a respected person gets the chance (not the place)")
+        row(f"advance:{name}:advancement", "advance", "advance",
+            "PASS" if t["advanced"] else "WARN" if t["considered"] else "INFO",
+            f"{t['advanced']} of {t['considered']} considered took office or land ("
+            + (", ".join(f"{k} {n}" for k, n in how.most_common()) or "none")
+            + f"; a rented vacant holding is land, not station); declined the reeveship {t['declined']}; "
+            "histories: " + " | ".join(f"{h['person']} named {h['named']}: {h['vacancies_after']} vacancies after, eligible in "
+                                     f"{h['eligible_in']}, asked in {h['asked_in']}, excluded as {h['excluded_as'] or '-'}, "
+                                     f"offers {h['offers'] or '-'}" for h in hist),
+            "consideration to advancement: when the conditions are there, can they actually obtain it")
+    fr = [r["advancement"]["_fair"] for r in runs if r.get("advancement", {}).get("_fair")]
+    if fr:
+        vac, filled, diff = (sum(x[k] for x in fr) for k in ("vacancies", "filled", "merit_would_differ"))
+        field = [n for x in fr for n in x["field"]]
+        row("advance:fair_competition", "advance", "advance",
+            "PASS" if filled and diff * 4 <= filled else "WARN" if filled else "INFO",
+            f"{vac} reeve vacancies, {filled} filled, median field {statistics.median(field) if field else 0} eligible men; "
+            f"in {diff} the lord's first choice was not the man of most merit in his own eyes (his liking or chance decided)",
+            "when several qualify, standing and name should decide, not favour or chance (a little favour is human)")
+    rt = [r["reeve_test"] for r in runs if r.get("reeve_test")]
+    if rt:
+        t = {k: sum(x[k] for x in rt) for k in ("respected", "respected_eligible", "first_asked_respected", "filled", "chosen_respected")}
+        exc = Counter()
+        for x in rt:
+            exc.update(x["respected_excluded"])
+        ok = t["respected_eligible"] and t["chosen_respected"]
+        row("advance:reeve_vacancy_test", "advance", "advance",
+            "PASS" if ok else "WARN" if t["respected"] else "INFO",
+            f"targeted: the reeve's place made vacant at the end of {len(rt)} runs; {t['respected']} men with a name for being "
+            f"reliable or skilled, {t['respected_eligible']} of them eligible (not: "
+            + (", ".join(f"{k} {n}" for k, n in exc.most_common(4)) or "-")
+            + f"); a respected man asked first in {t['first_asked_respected']}, the place filled in {t['filled']}, "
+            f"by a respected man in {t['chosen_respected']}",
+            "a respected, capable, eligible man and a vacancy: if nobody advances the mechanism is broken")
     lo = [r["lore"] for r in runs if r.get("lore")]
     if runs and not lo:
         row("religion:start_has_history", "religion", "religion", "FAIL",

@@ -25,6 +25,7 @@ from collections import Counter, defaultdict
 from .. import settlements as S
 from .personality import stable_rng
 from . import personality as P
+from . import craft, knowhow, land
 
 
 def mind_need(v, hid):
@@ -53,6 +54,8 @@ class Work:
         self.month_stats: list = []                     # per month: adults, working adults, encounters
         self.encounters = Counter()                     # place kind -> pairs met
         self.absent: dict = defaultdict(set)            # hid -> records that kept members from work this year
+        self.helped: dict = defaultdict(set)            # hid -> records of neighbours' hands lent this year
+        self.countryside = land.Month()                 # this month's work in the wood, on the common, at the river
         self.labour_records: list = []
         self._employer: dict = {}                       # worker household -> household hiring this week
         self.hired: dict = defaultdict(lambda: defaultdict(float))   # (worker hh, employer hh) -> person -> days
@@ -72,8 +75,10 @@ class Work:
                 need = h["land"] * c["field_days_per_acre"] * share
                 d[(hid, "fields")] += need
                 self.year_need[(hid, "fields")] += need
+            reeve = v.reeve() if hasattr(v, "reeve") else None
+            remit = reeve is not None and reeve.household == hid and v.pack.get("reeve", {}).get("remit_labour")
             for ob in h.hh.obligations:
-                if ob.kind == "labour" and ob.amount > 0:
+                if ob.kind == "labour" and ob.amount > 0 and not remit:   # a reeve's service is remitted
                     need = ob.amount * share
                     d[(hid, "demesne")] += need
                     self.year_need[(hid, "demesne")] += need
@@ -87,6 +92,12 @@ class Work:
                 d[(hid, "animals")] += h["animals"] * c["animal_days_per_head"]
             if v.cons.has("house_failing", hid):
                 d[(hid, "repair")] += c["house_repair_days"]
+            for rid, need in land.demand(v, hid, month).items():     # wood for the hearth in the cold months
+                d[(hid, "fuel")] += need
+            if h.get("quern", -9) >= u - 1:                # no miller: the household grinds its grain by hand
+                d[(hid, "housework")] += c.get("quern_days", 8)
+        for key, need in craft.demand(v, u).items():        # charcoal for the forge, burned from the wood
+            d[key] += need
         if v.cons.has("mill_broken", "mill"):
             d[("mill", "repair")] += c["mill_repair_days"] - self.v.state.get("mill_repair_done", 0.0)
         return d
@@ -117,7 +128,8 @@ class Work:
                 rid = p.flags.get("levy#rec") or p.flags.get("away#rec")
                 if rid:
                     self.absent[p.household].add(rid)
-        allowed = {p.id: [a for a in self.acts.values() if Ctx(v, u, p).all(a.get("who"))] for p in able}
+        allowed = {p.id: [a for a in self.acts.values() if Ctx(v, u, p).all(a.get("who"))
+                          and (not a.get("resource") or f"stock:{a['resource']}" in v.state)] for p in able}
         places_week = []
         wage = S.param("wage_kg_per_day", v.pick)
         for wk in range(WEEKS):
@@ -134,6 +146,7 @@ class Work:
                         self._employer[hid] = emp
             order = sorted(able, key=lambda p: stable_rng(v.seed, "order", u, wk, p.id).random())
             here: dict = defaultdict(list)
+            practised: list = []
             for p in order:
                 best, bu = None, -1e9
                 for a in allowed[p.id]:
@@ -163,10 +176,16 @@ class Work:
                 p.counters["fatigue"] = round(min(1.0, max(0.0, p.counters.get("fatigue", 0.0) + best.get("effort", 0.0))), 2)
                 if best.get("skill"):
                     p.skills[best["skill"]] = round(min(0.98, p.skills[best["skill"]] + c.get("learn_per_week", 0.002)), 3)
+                if best.get("technique"):
+                    practised.append((p, best["technique"], place))
+                if best.get("resource"):
+                    self.countryside.add(best["resource"], p, days, best.get("yields") or land.specs(v)[best["resource"]]["yields"])
                 if best["id"] == "fields":
                     h = v.houses[p.household]
                     h["tools"] = round(max(0.0, h.get("tools", 1.0) - c["tool_wear_per_day"] * days), 3)
                 p.counters.setdefault("worked", Counter())[best["id"]] += 1
+            for p, tech, place in practised:          # after the week: who worked beside whom
+                knowhow.practise(v, p, tech, here.get(place, []), u)
             places_week.append(here)
         self._pay_hired(u, month)
         self._errands(u, month, places_week)
@@ -177,6 +196,8 @@ class Work:
         for p in able:
             p.counters.pop("worked", None)
         self._consequences(u, month, dem, done, places_week)
+        land.settle(v, u, self.countryside)
+        self.countryside = land.Month()
 
     def _can_hire(self, hid, wage) -> bool:
         """A household hires only if hands, not oxen, limit its sowing (more days on strips no team can plough
@@ -242,6 +263,18 @@ class Work:
         pl = a.get("place", "house")
         return f"{pl}:{p.household}" if pl in ("holding", "house") else pl
 
+    def lend_hands(self, from_hid: str, to_hid: str, days: float, rid: str) -> float:
+        """Neighbours' hands on another household's fields: the days move from the helpers' own field work to
+        the household that asked (one pair of hands cannot be in two places), and the year's work cites it."""
+        have = self.year_done.get((from_hid, "fields"), 0.0)
+        d = round(min(days, max(0.0, have)), 1) if from_hid in self.v.houses else 0.0
+        if d <= 0:
+            return 0.0
+        self.year_done[(from_hid, "fields")] = have - d
+        self.year_done[(to_hid, "fields")] = self.year_done.get((to_hid, "fields"), 0.0) + d
+        self.helped[to_hid].add(rid)
+        return d
+
     def _unable(self, p, u):
         """Why someone cannot work this month, and the record that made it so."""
         C = self.v.cons
@@ -280,6 +313,8 @@ class Work:
 
     def _efficiency(self, p, a) -> float:
         e = max(0.2, min(1.0, p.health + 0.2))
+        if a.get("technique"):                         # a skilled hand does more in a week than a learner
+            e *= 0.85 + 0.2 * knowhow.prof(p, a["technique"])
         if a.get("heavy") and self.v.cons.has("maimed", p.id):
             e *= self.cfg.get("maimed_efficiency", 0.6)
         if a["id"] == "fields" and self.v.cons.has("tools_worn", p.household):
@@ -345,6 +380,8 @@ class Work:
             return
         rec = v.add_record(Record("", u, "economy", "work", f"{miller.name} grinds at the mill for "
                                   f"{len(served)} households.", miller.id, cause=["fact:mill"], involved=[miller.id]))
+        rec.technique = "milling"
+        v.state["tech_used:milling"] = (u, rec.id)
         for pid in served:
             hid = v.people[pid].household
             kg = round(self._monthly_kg(hid) * c["multure"], 1)
@@ -363,33 +400,62 @@ class Work:
         from . import resolver
         from .village import Record
         v, c, C = self.v, self.cfg, self.v.cons
+        h_lack = {}
         for wk, here in enumerate(places_week):
             for pid in list(here.get("smithy", [])):
                 p = v.people[pid]
                 hid = p.household
                 if not C.has("tools_worn", hid):
                     continue
+                lacking = craft.missing(v, smith.household, "smithing")
+                if lacking:                                # a cold forge: no iron or no charcoal
+                    if not h_lack.get(hid):
+                        craft.lack_record(v, u, smith, p, "smithing", lacking)
+                        h_lack[hid] = 1
+                    continue
                 fee = c["smith_fee_kg"]
                 h = v.houses[hid]
                 can = h["food"] * v.pm - 3 * self._monthly_kg(hid) >= fee or h["silver"] * v.pm >= fee
                 if can:
-                    rec = v.add_record(Record("", u, "economy", "work", f"{smith.name} mends {p.name}'s ploughshare.",
-                                              smith.id, p.id, cause=[C.current("tools_worn", hid).record],
+                    q = craft.quality(v, smith, "smithing")
+                    rough = q < c.get("rough_below", 0.75)
+                    rec = v.add_record(Record("", u, "economy", "work", f"{smith.name} mends {p.name}'s ploughshare"
+                                              + (", a rough job that will not last." if rough else "."),
+                                              smith.id, p.id, cause=[C.current("tools_worn", hid).record]
+                                              + [x for x in (v.houses[smith.household].extra.get("iron_record"),
+                                                             v.houses[smith.household].extra.get("charcoal_record"),
+                                                             smith.flags.get("took_up:smithing#rec")) if x],
                                               involved=[smith.id, p.id]))
+                    rec.technique = "smithing"
+                    v.state["tech_used:smithing"] = (u, rec.id)
                     if h["silver"] * v.pm >= fee:
                         C.resource(hid, "goods", -fee, rec.id)
                         C.resource(smith.household, "goods", fee, rec.id)
                     else:
                         C.act({"kind": "transfer", "from": hid, "to": smith.household, "amount": fee}, rec.id)
-                    self._mended(hid, rec.id)
+                    hand = knowhow.hand_of(v, smith, "smithing", u)
+                    share = knowhow.specs(v).get("smithing", {}).get("hand_share", 0.0)
+                    if hand is not None and share and hand.household != smith.household:
+                        # the hand at the bellows takes his share of what the work earned
+                        C.act({"kind": "transfer", "from": smith.household, "to": hand.household,
+                               "amount": round(fee * share, 1), "note": "a hand's share of the fee"}, rec.id)
+                        v.houses[hand.household]["cause"]["food"] = rec.id
+                        rec.text += f" {hand.name} works beside {smith.name} and takes a share of the fee."
+                        rec.involved.append(hand.id)
+                        knowhow.practise(v, hand, "smithing", [smith.id], u)
+                    craft.use(v, smith.household, "smithing")
+                    self._mended(hid, rec.id, q)
+                    C.memory(p, "poor_work" if rough else "good_work", smith.id, rec.id, round(q if not rough else 1 - q, 2),
+                             f"{smith.name} {'botched' if rough else 'did good work on'} the ploughshare")
                 else:
                     sit = self._situation("smith_credit", smith, p, [C.current("tools_worn", hid).record])
                     rec = resolver.resolve(v, sit, u) if sit else None
                     if rec and rec.action in ("mend_on_credit", "mend_for_work"):
-                        self._mended(hid, rec.id)
+                        craft.use(v, smith.household, "smithing")
+                        self._mended(hid, rec.id, craft.quality(v, smith, "smithing"))
 
-    def _mended(self, hid, rid):
-        self.v.houses[hid]["tools"] = 1.0
+    def _mended(self, hid, rid, quality=1.0):
+        self.v.houses[hid]["tools"] = quality          # a rough mend wears out sooner
         self.v.cons.close("tools_worn", hid, rid)
 
     def _situation(self, sid, actor, other, because):
@@ -419,8 +485,9 @@ class Work:
                     continue
                 for p in ids:
                     others = [q for q in ids if q != p]
-                    if len(others) > cap:
-                        others = sorted(others, key=lambda q: stable_rng(self.v.seed, "meet", u, wk, p, q).random())[:cap]
+                    if len(others) > cap:              # in a crowd, people seek out friends and keep away from enemies
+                        others = sorted(others, key=lambda q: stable_rng(self.v.seed, "meet", u, wk, p, q).random()
+                                        - self._bond(p, q))[:cap]
                     for q in others:
                         if q not in self.met[p]:
                             self.met[p].add(q)
@@ -428,6 +495,16 @@ class Work:
                             n += 1
                             self.encounters[place.split(":")[0]] += 1
         return n
+
+    def _bond(self, p, q) -> float:
+        """How much p seeks out q in a crowd: liking and friendship draw them together, a grudge keeps them apart."""
+        from . import mind
+        v = self.v
+        a, b = v.people.get(p), v.people.get(q)
+        if a is None or b is None:
+            return 0.0
+        f, g = mind.strongest(a, "friendship", q), mind.strongest(a, "grievance", q)
+        return 0.5 * v.rel(p, q)["affection"] + 0.5 * (f.weight if f else 0.0) - 0.6 * (g.weight if g else 0.0)
 
     # ---- what the month's work did to the world
 
@@ -446,6 +523,7 @@ class Work:
                 C.open("tools_worn", hid, rec.id, "worn ploughshare and tools")
             if h.get("unmilled"):
                 h["unmilled"] = 0
+                h["quern"] = u                              # ground by hand at home: next month's housework is longer
                 self.v.state.setdefault("hand_grinding", Counter())[hid] += 1
             # oxen left untended in the growing months stray into a neighbour's crops
             need = dem.get((hid, "animals"), 0.0)
@@ -512,7 +590,7 @@ class Work:
             if need <= 0 or not v.members(hid):
                 continue
             days = self.year_done.get((hid, "fields"), 0.0)
-            why = sorted(self.absent.get(hid, set()))     # what kept hands away: deaths, wounds, service
+            why = sorted(self.absent.get(hid, set()) | self.helped.get(hid, set()))   # hands away, and hands lent
             v.econ.apply({"kind": "work_done", "household": hid, "field_days": round(days, 1), "record": "fact:work",
                           **({"cause": why[-1]} if why else {})})
             self._shares[hid] = min(1.0, days / need)
@@ -591,7 +669,7 @@ class Work:
             if not ms:
                 continue
             head = v.head_of(hid)
-            causes = [x for x in ([hrec] + sorted(self.absent.get(hid, set()))) if x]
+            causes = [x for x in ([hrec] + sorted(self.absent.get(hid, set()) | self.helped.get(hid, set()))) if x]
             need = self.year_need.get((hid, "fields"), 0.0)
             if hid in self._shares:
                 g = short.get(hid)
@@ -633,6 +711,7 @@ class Work:
         self.year_done.clear()
         self.year_need.clear()
         self.absent.clear()
+        self.helped.clear()
 
     # ---- measures
 

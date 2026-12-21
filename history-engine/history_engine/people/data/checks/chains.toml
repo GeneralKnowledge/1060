@@ -87,8 +87,8 @@ steps = [
   { name = "theft", any = [{ action = "^(steal|strike_at_property)$" }] },
   { name = "suspicion", any = [{ situation = "^(suspicion|grievance|revenge_chance)$" }, { text = "suspect" }] },
   { name = "investigation", any = [{ action = "^(watch_quietly|seek_mediation|ask_lord_to_judge|inform_against)$" }] },
-  { name = "accusation", any = [{ action = "^(confront|challenge|slander|inform_against)$" }] },
-  { name = "punishment", any = [{ text = "(fined|punish|pillory|outlaw|hanged|flogged|amerced)" }] },
+  { name = "accusation", any = [{ action = "^(confront|challenge|slander|inform_against|accuse_at_court|accuse_of_assault|accuse_of_killing)$" }] },
+  { name = "punishment", any = [{ text = "(fined|punish|pillory|outlaw|hanged|flogged|amerced|wergild)" }] },
 ]
 
 [[chain]]
@@ -99,4 +99,25 @@ steps = [
   { name = "price rises", any = [{ text = "(price|dearer|dear )" }] },
   { name = "hunger", any = [{ text = "runs out of food" }, { situation = "^(hunger|hunger_alone)$" }] },
   { name = "borrowing", any = [{ action = "^(borrow|ask_help)$" }] },
+]
+
+# end-to-end tests asked for on 2026-12-21: each step must be caused by the step before (through `cause` links)
+
+[[chain]]
+id = "accusation_court_conviction"
+about = "accusation -> court judgment -> conviction -> a later decision that rests on it"
+steps = [
+  { name = "accusation", any = [{ action = "^(accuse_at_court|accuse_of_assault|accuse_of_killing|inform_against|ask_lord_to_judge)$" }] },
+  { name = "judgment", any = [{ text = "gives judgment" }] },
+  { name = "conviction", any = [{ text = "(fined|wergild|is outlawed|amerced|pillory|hanged|flogged)" }] },
+  { name = "later decision", any = [{ situation = "." }] },
+]
+
+[[chain]]
+id = "debt_migration"
+about = "debt -> worsening circumstances -> decision to leave -> departure"
+steps = [
+  { name = "debt", any = [{ action = "^(borrow|ask_delay|work_off|ask_the_reeve)$" }, { text = "(cannot pay|is owed|owes)" }] },
+  { name = "worsening", any = [{ situation = "^(hunger|hunger_alone|lean_times|dispossessed)$" }, { text = "(runs out of food|sells|loses (his|her|their) (land|holding))" }] },
+  { name = "leaves", any = [{ action = "^(migrate|migrate_for_work|leave_for_town|run_away|take_to_woods)$" }] },
 ]

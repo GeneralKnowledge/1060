@@ -101,11 +101,13 @@ def test_widow_keeps_the_holding():
 
 
 def test_with_no_heir_the_land_goes_back_to_the_lord():
-    v = Village(PACK, 3, 1066, [], end="1075-12", domesday=None).run()
-    u = v.end
-    for hid in sorted(v.houses):
-        head = v.head_of(hid)
-        if head and v.houses[hid].hh.land_acres >= 2 and not any(v.people[c].alive(u) for c in head.children):
+    for seed in (3, 1, 2, 4):           # a seed with a childless head holding land (which seed has one shifts)
+        v = Village(PACK, seed, 1066, [], end="1075-12", domesday=None).run()
+        u = v.end
+        hid = next((h for h in sorted(v.houses) if v.head_of(h) and v.houses[h].hh.land_acres >= 2
+                    and not any(v.people[c].alive(u) for c in v.head_of(h).children)), None)
+        if hid:
+            head = v.head_of(hid)
             break
     else:
         pytest.skip("no childless head with land")
@@ -134,3 +136,17 @@ def test_leaving_takes_a_mouth_and_hands_from_the_household(runs):
                 n += 1
                 assert p.id not in v.houses[p.household].hh.people
     assert n >= 1
+
+
+def test_a_birth_cites_the_marriage_it_depends_on():
+    """No marriage, no child: the birth record names the parents' marriage among its causes, typed as social."""
+    from history_engine.people import generator
+    v = Village(PACK, 1, 1066, [], end="1090-12", domesday=None).run()
+    by = {r.id: r for r in v.records}
+    births = [r for r in v.records if " have a " in r.text and r.unit > v.start + 12]
+    assert births
+    cited = [r for r in births if any(c in by and r.actor in by[c].involved for c in r.cause)]
+    assert len(cited) >= 0.8 * len(births)
+    for r in v.records:
+        assert set(r.cause_types.values()) <= set(generator.CAUSE_KINDS)
+        assert set(r.cause_types) <= set(r.cause)

@@ -973,7 +973,8 @@ def trait_problems(pack: dict) -> list[str]:
 def validate(pack: dict) -> list[str]:
     from .generator import POOLS
     out = provenance_gaps(pack)
-    dims = {d["id"] for d in pack["personality"]["dimension"]}
+    from . import personality as P
+    dims = P.persona_keys(pack)
     out += trait_problems(pack)
     sk = {s["id"] for s in pack["skills"]}
     acts = pack["action"]

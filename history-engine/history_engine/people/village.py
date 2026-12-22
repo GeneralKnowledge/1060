@@ -96,8 +96,6 @@ class Person:
     outside_spouses: int = 0
     incomer: bool = False
     culture: str = "english"
-    traits: dict = field(default_factory=dict)     # catalogue traits beyond the legacy dimensions (personality.trait)
-    traits0: dict = field(default_factory=dict)
     counters: dict = field(default_factory=dict)   # bookkeeping, not story: fatigue, how often a life event came
     lore: dict = field(default_factory=dict)       # story -> what this person holds of it (lore.py)
     techniques: dict = field(default_factory=dict)  # name -> {proficiency, learned_from, since, record} (knowhow.py)
@@ -158,7 +156,7 @@ class Ctx:
         v = self.v
         if head in ("a", "t"):
             p = self.a if head == "a" else self.t
-            if head == "t" and p is not None and (rest in p.persona or rest in p.skills or rest in p.traits):
+            if head == "t" and p is not None and (rest in p.persona or rest in p.skills):
                 # another person's nature is the simulation's truth: others know only what they saw or heard
                 # (rep.*, mem.*, rel.*), never the trait itself (Human Nature & Agency boundary)
                 raise ValueError(f"t.{rest}: a decision may not read another person's traits or skills")
@@ -307,7 +305,7 @@ class Village:
     def add(self, pid, sex, born, occupation, household, parents=(), persona=None, role="", culture="english",
             name=None, incomer=False) -> Person:
         par = [self.people[q].persona for q in parents if q in self.people]
-        pers = P.draw(self.pack, pid, par or None, persona)
+        pers = P.person_nature(self.pack, pid, par or None, persona)
         if name is None:
             father = self.people.get(parents[0]) if parents else None
             taken = {self.people[c].name.split()[0] for c in (father.children if father else [])} | (
@@ -328,9 +326,6 @@ class Village:
         p = Person(pid, name, sex, born, pers,
                    P.skills(self.pack, pers, self.occupations[occupation], pid), occupation, household,
                    parents=tuple(parents), role=role, persona0=dict(pers), culture=culture, incomer=incomer)
-        p.traits = P.draw_traits(self.pack, pid, pers, [P.profile(self.pack, self.people[q]) for q in parents
-                                                        if q in self.people] or None, persona)
-        p.traits0 = dict(p.traits)
         self.people[pid] = p
         for q in parents:
             if q in self.people:

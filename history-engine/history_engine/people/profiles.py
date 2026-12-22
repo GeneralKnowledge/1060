@@ -10,8 +10,8 @@ different noise, and the harness measures:
 - circumstance: does the same nature choose differently when its circumstances change?
 - traits:       which traits move any choice at all (each trait flipped low/high on the ordinary profile)?
 
-It never asserts a moral outcome. In Milestone 1 the live situations still read only the legacy dimensions,
-so the new traits are expected to move nothing: that is the baseline Milestone 2 has to change.
+It never asserts a moral outcome. Milestone 1 recorded the baseline (the new traits moved nothing); since
+Milestone 2 every trait must move some choice.
 
 Profiles are test fixtures, never people: nobody in a world is given one.
 """
@@ -31,10 +31,12 @@ from . import personality as P
 
 PROFILES = Path(__file__).parent / "data" / "fixtures" / "profiles.toml"
 
-# Situations whose choices carry character (honesty, compassion, greed, courage, revenge, duty), and the borrower's
-# request seen from the lender's side. Options are the pack's own; nothing here adds content.
+# Situations whose choices carry character (honesty, compassion, greed, courage, revenge, duty, deference), and
+# three requests seen from the side of the one asked (`<action>:response`). Options are the pack's own; nothing here adds content.
 SITUATIONS = ["hunger", "debt_due", "unpaid", "reeve_account", "grievance", "revenge_chance", "neighbourly",
-              "covet_beast", "temptation", "mistreated", "summoned", "friction", "borrow:response"]
+              "covet_beast", "temptation", "mistreated", "summoned", "friction", "lean_times", "suspicion",
+              "inheritance", "offered_reeve", "new_master", "borrow:response", "ask_delay:response",
+              "ask_for_hands:response"]
 
 # Four circumstances: need (comfortable / desperate) x relationship (friendly / wronged). Paths are the pack's.
 CIRCUMSTANCES = {
@@ -95,20 +97,18 @@ def load(pack: dict) -> list[dict]:
 
 
 def person(pack: dict, prof: dict):
-    """A stand-in decider with this profile: catalogue traits set, legacy-only dimensions ordinary (0.5)."""
-    cat = P.catalogue(pack)
-    persona = {d["id"]: 0.5 for d in pack["personality"]["dimension"]}
-    for t in cat:
-        if t.get("legacy"):
-            persona[t["legacy"]] = prof["traits"][t["id"]]
-    traits = {t["id"]: prof["traits"][t["id"]] for t in cat if not t.get("legacy")}
-    return SimpleNamespace(id=prof["id"], name=prof["id"], persona=persona, traits=traits, goal="",
+    """A stand-in decider with this profile (every catalogue trait set, under the names people carry them)."""
+    persona = {d["id"]: 0.5 for d in pack["personality"]["dimension"] if not d.get("retired")}
+    for t in P.catalogue(pack):
+        persona[t.get("legacy") or t["id"]] = prof["traits"][t["id"]]
+    return SimpleNamespace(id=prof["id"], name=prof["id"], persona=persona, goal="",
                            skills={s["id"]: 0.5 for s in pack["skills"]})
 
 
 def options(pack: dict, sid: str, ctx: _Ctx) -> list[dict]:
-    if sid == "borrow:response":
-        return [o for o in pack["action"]["borrow"]["response"] if all(ctx.ok(c) for c in o.get("requires", []))]
+    if sid.endswith(":response"):
+        act = sid.split(":")[0]
+        return [o for o in pack["action"][act]["response"] if all(ctx.ok(c) for c in o.get("requires", []))]
     s = next(s for s in pack["situation"] if s["id"] == sid)
     return [pack["action"][a] | {"id": a} for a in s["actions"]
             if all(ctx.ok(c) for c in pack["action"][a].get("requires", []))]

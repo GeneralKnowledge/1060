@@ -1,9 +1,9 @@
-"""Human Nature & Agency, Milestone 1: the trait catalogue, its generation, layers, the boundary and the harness.
+"""Human Nature & Agency: the trait catalogue, its generation, layers, the boundary and the harness.
 
-Milestone 1 adds the model beside the live world: no live decision reads a new trait yet, and nobody's legacy
-dimensions change. These tests pin both, plus the properties the trait-model specification asks for
+Milestone 1 added the model; Milestone 2 made decisions read it and retired the two overall scores
+(`morality`, `temperament`). These tests pin the properties the trait-model specification asks for
 (docs/human-nature.md): independent axes, mild correlations, every combination common, heritability,
-traits kept apart from what others can know.
+traits kept apart from what others can know, every trait moving some choice, nobody deterministic.
 """
 
 import copy
@@ -26,12 +26,7 @@ NEW = [t["id"] for t in CAT if not t.get("legacy")]
 
 def drawn(n=10000):
     """n generated people (no parents), as full profiles."""
-    out = []
-    for i in range(n):
-        persona = P.draw(PACK, f"q{i}")
-        out.append({t["id"]: (persona[t["legacy"]] if t.get("legacy") else None) for t in CAT}
-                   | P.draw_traits(PACK, f"q{i}", persona))
-    return out
+    return [P.profile_of(PACK, P.person_nature(PACK, f"q{i}")) for i in range(n)]
 
 
 @pytest.fixture(scope="module")
@@ -49,22 +44,35 @@ def test_catalogue_is_valid_and_independent_of_morality():
     assert {t["group"] for t in CAT} == {"integrity", "self_interest", "social", "temperament", "power", "self_regard"}
 
 
-def test_new_traits_leave_legacy_draws_unchanged():
-    bare = copy.deepcopy(PACK)
-    del bare["personality"]["trait"]
+def test_retiring_a_dimension_changes_nobody_elses_values():
+    """morality and temperament are still drawn, then dropped, so every other dimension keeps its old value."""
+    live = copy.deepcopy(PACK)
+    for d in live["personality"]["dimension"]:
+        d.pop("retired", None)
     for i in range(200):
-        assert P.draw(PACK, f"k{i}") == P.draw(bare, f"k{i}")
+        a, b = P.draw(PACK, f"k{i}"), P.draw(live, f"k{i}")
+        assert "morality" not in a and "temperament" not in a
+        assert a == {k: x for k, x in b.items() if k in a}
 
 
-def test_founders_keep_their_nature_and_get_new_traits():
+def test_curated_profiles_in_retired_terms_still_work():
+    f = P.translate(PACK, {"morality": 0.9, "temperament": 0.2, "honesty": 0.3})
+    assert f == {"honesty": 0.3, "compassion": 0.9, "conscientiousness": 0.9, "generosity": 0.9,
+                 "impulsiveness": 0.2, "aggression": 0.2}
+    n = P.person_nature(PACK, "x", fixed={"morality": 0.9, "ambition": 0.1})
+    assert n["compassion"] == 0.9 and n["honesty"] == 0.9 and n["ambition"] == 0.1
+
+
+def test_everyone_carries_every_trait_and_no_overall_score():
     v = Village(PACK, 1, 1066, [dict(x) for x in feed()], end="1066-02", domesday=None)
+    keys = P.persona_keys(PACK)
     for p in v.people.values():
-        assert set(p.traits) == set(NEW)
-        assert p.traits == p.traits0
-        assert all(0.02 <= x <= 0.98 for x in p.traits.values())
+        assert set(p.persona) == keys
+        assert p.persona == p.persona0
+        assert "morality" not in p.persona and "temperament" not in p.persona
         assert P.profile(PACK, p)["sociability"] == p.persona["social"]
     w = Village(PACK, 2, 1066, [dict(x) for x in feed()], end="1066-02", domesday=None)
-    assert all(w.people[k].traits == p.traits for k, p in v.people.items() if k in w.people)   # same id, same nature
+    assert all(w.people[k].persona0 == p.persona0 for k, p in v.people.items() if k in w.people)   # same id, same nature
 
 
 def test_every_combination_is_common(population):
@@ -96,8 +104,9 @@ def test_correlations_are_mild_and_as_declared(population):
 def test_children_lean_towards_their_parents():
     hi = {t["id"]: 0.9 for t in CAT}
     lo = {t["id"]: 0.1 for t in CAT}
-    kids_hi = [P.draw_traits(PACK, f"c{i}", P.draw(PACK, f"c{i}"), [hi, hi]) for i in range(300)]
-    kids_lo = [P.draw_traits(PACK, f"c{i}", P.draw(PACK, f"c{i}"), [lo, lo]) for i in range(300)]
+    to_persona = lambda prof: {t.get("legacy") or t["id"]: prof[t["id"]] for t in CAT}
+    kids_hi = [P.person_nature(PACK, f"c{i}", [to_persona(hi)] * 2) for i in range(300)]
+    kids_lo = [P.person_nature(PACK, f"c{i}", [to_persona(lo)] * 2) for i in range(300)]
     for t in NEW:
         assert statistics.mean(k[t] for k in kids_hi) > statistics.mean(k[t] for k in kids_lo) + 0.15
 
@@ -105,7 +114,7 @@ def test_children_lean_towards_their_parents():
 def test_layers_name_where_a_term_comes_from():
     a = profiles.person(PACK, {"traits": {t["id"]: 0.5 for t in CAT}, "id": "x"})
     L = lambda path: mind.layer(PACK, a, path)
-    assert L("morality") == "trait" and L("honesty") == "trait"
+    assert L("honesty") == "trait" and L("vengeance") == "trait"
     assert L("intrigue") == "capacity"
     assert L("h.food") == "need"
     assert L("mem.fear") == "emotion" and L("a.stress") == "emotion"
@@ -121,17 +130,34 @@ def test_decisions_never_read_another_persons_traits():
     v = Village(PACK, 1, 1066, [dict(x) for x in feed()], end="1066-02", domesday=None)
     a, t = list(v.people.values())[:2]
     c = Ctx(v, v.now, a, t)
-    assert c.num("a.morality") == a.persona["morality"]       # one's own nature is one's own
-    for path in ("t.morality", "t.honesty", "t.intrigue"):
+    assert c.num("a.honesty") == a.persona["honesty"]         # one's own nature is one's own
+    for path in ("t.honesty", "t.greed", "t.intrigue"):
         with pytest.raises(ValueError):
             c.get(path)
 
 
-def test_new_traits_move_no_live_choice_yet():
-    """Milestone 1 baseline: only legacy dimensions are read by the pack's decisions. Milestone 2 changes this
-    test into its opposite: every trait must move some choice."""
-    r = profiles.run(PACK, samples=12, situations=["hunger", "reeve_account", "grievance", "borrow:response"])
-    assert all(r["trait_effect"][t] == 0 for t in NEW)
-    assert r["trait_effect"]["vindictiveness"] > 0.2
-    assert r["profiles"] == 50
-    assert sum(1 for x in r["open"].values() if x >= 0.05) == 50          # nobody is deterministic
+@pytest.fixture(scope="module")
+def harness():
+    return profiles.run(PACK, samples=30)
+
+
+def test_every_trait_moves_some_choice(harness):
+    """Milestone 2 gate: each trait, flipped low/high on an ordinary person, changes some choice."""
+    assert {t: x for t, x in harness["trait_effect"].items() if x < 0.1} == {}
+
+
+def test_nobody_is_deterministic_and_circumstances_matter(harness):
+    assert harness["profiles"] == 50
+    assert all(x >= 0.05 for x in harness["open"].values())
+    assert all(x >= 0.1 for x in harness["circumstance"].values())
+
+
+def test_contradictory_natures_are_not_ordinary(harness):
+    """Each named nature differs from an ordinary person somewhere. Only near-duplicates by construction may
+    choose alike (the loyal brute and the cruel-but-loyal are the same three traits)."""
+    assert set(harness["indistinguishable_named"]) <= {"loyal_brute = cruel_but_loyal"}
+    d = harness["dist"]
+    honest, schemer = d["honest_miser"], d["generous_schemer"]
+    # tendencies, not scripts: the honest miser mostly renders a true account, but not always
+    assert 0.5 < honest["reeve_account|desperate_wronged"].get("render_true", 0) < 1.0
+    assert schemer["reeve_account|desperate_wronged"].get("keep_some_back", 0) > 0.5

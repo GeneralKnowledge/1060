@@ -29,18 +29,52 @@ def clamp(x: float, lo: float = 0.0, hi: float = 1.0) -> float:
 
 
 def draw(pack: dict, key: str, parents: list[dict] | None = None, fixed: dict | None = None) -> dict:
-    """A personality for a generated person. Children lean towards their parents' mean."""
+    """The legacy dimensions of a generated person. Children lean towards their parents' mean.
+
+    A dimension marked `retired` (an overall score such as `morality`, which the catalogue replaced with
+    independent traits) is still drawn, so every later dimension keeps the value it always had, and then
+    dropped: nobody carries it."""
     rng = stable_rng(pack["pack"]["id"], "personality", key)
     sd = pack["personality"].get("spread", 0.18)
+    her = pack["personality"].get("heritability", 0.4)
     out = {}
     for d in pack["personality"]["dimension"]:
         k = d["id"]
-        mean = 0.5
-        if parents:
-            mean = 0.5 + pack["personality"].get("heritability", 0.4) * (sum(p[k] for p in parents) / len(parents) - 0.5)
-        out[k] = round(clamp(rng.gauss(mean, sd), 0.02, 0.98), 2)
-    out.update(fixed or {})
+        vals = [p[k] for p in parents or [] if k in p]
+        mean = 0.5 + her * (sum(vals) / len(vals) - 0.5) if vals else 0.5
+        x = round(clamp(rng.gauss(mean, sd), 0.02, 0.98), 2)
+        if not d.get("retired"):
+            out[k] = x
+    out.update({k: x for k, x in (fixed or {}).items() if k in out})
     return out
+
+
+def translate(pack: dict, fixed: dict | None) -> dict:
+    """A curated profile written with retired dimensions, in catalogue traits: `morality = 0.8` becomes each
+    trait the pack's `[personality.retired]` lists for it, unless the profile sets that trait itself."""
+    fixed = dict(fixed or {})
+    for old, new in pack["personality"].get("retired", {}).items():
+        if old in fixed:
+            x = fixed.pop(old)
+            for t in new:
+                fixed.setdefault(t, x)
+    return fixed
+
+
+def person_nature(pack: dict, key: str, parents: list[dict] | None = None, fixed: dict | None = None) -> dict:
+    """A generated person's whole nature: the legacy dimensions, then the catalogue's other traits drawn
+    conditional on them. `parents` are the parents' natures; `fixed` a curated profile (retired names allowed)."""
+    fixed = translate(pack, fixed)
+    persona = draw(pack, key, parents, fixed)
+    prof = [profile_of(pack, q) for q in parents or []]
+    persona.update(draw_traits(pack, key, persona, prof or None, fixed))
+    return persona
+
+
+def persona_keys(pack: dict) -> set[str]:
+    """The names a person's traits are stored under: the live legacy dimensions and the catalogue's own traits."""
+    return ({d["id"] for d in pack["personality"]["dimension"] if not d.get("retired")}
+            | {t["id"] for t in catalogue(pack) if not t.get("legacy")})
 
 
 def catalogue(pack: dict) -> list[dict]:
@@ -134,17 +168,22 @@ def draw_traits(pack: dict, key: str, persona: dict, parents: list[dict] | None 
     return out
 
 
+def profile_of(pack: dict, persona: dict) -> dict:
+    """All catalogue traits of a nature (a persona dict), by trait id."""
+    return {t["id"]: persona[t.get("legacy") or t["id"]] for t in catalogue(pack)}
+
+
 def trait(pack: dict, p, tid: str) -> float:
-    """One catalogue trait of a person: from its legacy dimension when it has one, else from `p.traits`."""
+    """One catalogue trait of a person (a trait with a legacy dimension is stored under that name)."""
     for t in catalogue(pack):
         if t["id"] == tid:
-            return p.persona[t["legacy"]] if t.get("legacy") else p.traits[tid]
+            return p.persona[t.get("legacy") or tid]
     raise KeyError(tid)
 
 
 def profile(pack: dict, p) -> dict:
     """All catalogue traits of a person, by trait id (what only the simulation knows about them)."""
-    return {t["id"]: trait(pack, p, t["id"]) for t in catalogue(pack)}
+    return profile_of(pack, p.persona)
 
 
 def skills(pack: dict, persona: dict, occupation: dict | None, key: str) -> dict:
@@ -158,20 +197,32 @@ def skills(pack: dict, persona: dict, occupation: dict | None, key: str) -> dict
     return out
 
 
+def _described(pack: dict) -> list[tuple[str, str, str]]:
+    """(persona key, low word, high word) for every trait a person carries."""
+    cat = catalogue(pack)
+    keys = {t.get("legacy") or t["id"] for t in cat}
+    out = [(t.get("legacy") or t["id"], t["low"], t["high"]) for t in cat]
+    out += [(d["id"], d["low"], d["high"]) for d in pack["personality"]["dimension"]
+            if not d.get("retired") and d["id"] not in keys]
+    return out
+
+
 def words(pack: dict, persona: dict, strong: float = 0.22) -> list[str]:
-    """The descriptive words that fit: one per dimension that is clearly away from ordinary."""
+    """The descriptive words that fit: one per trait that is clearly away from ordinary."""
     out = []
-    for d in pack["personality"]["dimension"]:
-        x = persona[d["id"]] - 0.5
+    for k, low, high in _described(pack):
+        if k not in persona:
+            continue
+        x = persona[k] - 0.5
         if abs(x) >= strong:
-            out.append(("very " if abs(x) >= 0.38 else "") + (d["high"] if x > 0 else d["low"]))
+            out.append(("very " if abs(x) >= 0.38 else "") + (high if x > 0 else low))
     return out
 
 
 def word(pack: dict, dim: str, value: float) -> str:
-    for d in pack["personality"]["dimension"]:
-        if d["id"] == dim:
-            return d["high"] if value >= 0.5 else d["low"]
+    for k, low, high in _described(pack):
+        if k == dim:
+            return high if value >= 0.5 else low
     for s in pack["skills"]:
         if s["id"] == dim:
             return ("skilled in " if value >= 0.5 else "poor at ") + s.get("noun", s["id"])

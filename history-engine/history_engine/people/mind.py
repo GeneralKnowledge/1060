@@ -88,7 +88,7 @@ def goal(pack: dict, p, u: int, v) -> str:
     if p.occupation == "slave":
         return "freedom"
     g = strongest(p, "grievance")
-    if g and g.weight >= 0.6 and p.persona["temperament"] + p.persona["ambition"] - p.persona["morality"] > 0.4:
+    if g and g.weight >= 0.6 and p.persona["vengeance"] + p.persona["aggression"] - p.persona["compassion"] > 0.4:
         return "revenge"
     if p.age(u) < 15:
         return "grow up"
@@ -204,7 +204,7 @@ def layer(pack: dict, actor, path: str) -> str:
     if path in ("goal", "tried"):
         return "goal" if path == "goal" else "habit"
     if "." not in path:
-        return "trait" if path in actor.persona or path in getattr(actor, "traits", {}) else "capacity"
+        return "trait" if path in actor.persona else "capacity"
     head, _, rest = path.partition(".")
     sub = f"{head}.{rest.split(':')[0].split('.')[0]}"
     table = _layer_table(pack)

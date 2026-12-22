@@ -201,6 +201,10 @@ func _ready() -> void:
 	if week_count > 0:
 		var start_u := u0 + (4 if places.size() == 1 else 30)     # one village: open in May, when the fields are green
 		set_week(int(args["week"]) if args.has("week") else week_first.get(int(args.get("unit", str(start_u))), 0))
+		if not args.has("hour") and daylight.has("%d:%d" % [week, day]):
+			hour = float(daylight["%d:%d" % [week, day]][0]) - 0.75     # a planned day opens before sunrise
+			_people()
+			ui_month.text = _date_text()
 	else:
 		set_unit(int(args.get("unit", str(u0 + 30))))
 	if args.has("view"):

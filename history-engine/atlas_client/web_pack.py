@@ -11,14 +11,13 @@ from pathlib import Path
 LOADER = """<script>
 // Joins the split engine (web_pack.py) when Godot asks for index.wasm.
 {
-const parts = %s, real = window.fetch.bind(window);
+const parts = %s, pckParts = %s, real = window.fetch.bind(window);
 const unb64 = t => { const s = atob(t.replace(/\\s/g, '')), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
 window.fetch = async (u, o) => {
   const path = String(u).split('?')[0];
-  if (path.endsWith('index.pck') && %s) {
-    const r = await real('index.pck.b64.txt');
-    if (!r.ok) throw new Error('index.pck.b64.txt ' + r.status);
-    return new Response(unb64(await r.text()), {status: 200, headers: {'Content-Type': 'application/octet-stream'}});
+  if (path.endsWith('index.pck') && pckParts.length) {
+    const bufs = await Promise.all(pckParts.map(p => real(p).then(r => { if (!r.ok) throw new Error(p + ' ' + r.status); return r.text(); })));
+    return new Response(new Blob(bufs.map(unb64)), {status: 200, headers: {'Content-Type': 'application/octet-stream'}});
   }
   if (!path.endsWith('index.wasm')) return real(u, o);
   const bufs = await Promise.all(parts.map(p => real(p).then(r => { if (!r.ok) throw new Error(p + ' ' + r.status); return r.arrayBuffer(); })));
@@ -47,17 +46,23 @@ def main():
         names.append(n)
     wasm.unlink()
     html = (d / "index.html").read_text()
-    if a.pck_as_text:
+    pck_names = []
+    if a.pck_as_text:             # base64 in .txt parts, each under the per-file cap once encoded
         import base64
         pck = d / "index.pck"
-        (d / "index.pck.b64.txt").write_bytes(base64.encodebytes(pck.read_bytes()))
+        raw = pck.read_bytes()
+        step = (size * 3 // 4) // 3 * 3
+        for i in range(0, len(raw), step):
+            n = f"index.pck.part{len(pck_names)}.b64.txt"
+            (d / n).write_bytes(base64.encodebytes(raw[i:i + step]))
+            pck_names.append(n)
         pck.unlink()
-    loader = LOADER % ("[" + ", ".join(f"'{n}'" for n in names) + "]", "true" if a.pck_as_text else "false")
+    loader = LOADER % ("[" + ", ".join(f"'{n}'" for n in names) + "]", "[" + ", ".join(f"'{n}'" for n in pck_names) + "]")
     html = html.replace('<script src="index.js"></script>', loader + '\t\t<script src="index.js"></script>', 1)
     if "claude:search" not in html:
         html = html.replace("</title>", "</title>\n" + META, 1)
     (d / "index.html").write_text(html)
-    print(names)
+    print(names + pck_names)
 
 
 if __name__ == "__main__":

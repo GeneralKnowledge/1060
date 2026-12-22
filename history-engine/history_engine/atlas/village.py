@@ -732,11 +732,12 @@ RENDERER = ["the church's shape (a plain stone nave, chancel and tower: the kit 
 
 
 def write(out: str, seed: int = 1, year: int = 1075, months: int = 12, households: int = 30,
-          day_months: int = 1) -> dict:
+          day_months: int = 1, day_start: int = 1) -> dict:
     """day_months: how many months (from the window's start) carry day plans; about 2 MB of JSON per month at
     30 households, so the default keeps one. 0 = none."""
     from ..people import visual
-    params = {"days": True, "days_keep": (year * 12, year * 12 + day_months - 1)} if day_months else None
+    d0 = year * 12 + day_start - 1               # day_start: the first month (1-12) that keeps day plans
+    params = {"days": True, "days_keep": (d0, d0 + day_months - 1)} if day_months else None
     exp = visual.export(offline=True, households=households, seed=seed, start=f"{year}-01", months=months,
                         end=f"{year + (months - 1) // 12}-{(months - 1) % 12 + 1:02d}", tests=0, domesday=None,
                         horizon=0, params=params)

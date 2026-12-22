@@ -936,10 +936,41 @@ def provenance_gaps(pack: dict) -> list[str]:
     return out
 
 
+def trait_problems(pack: dict) -> list[str]:
+    """The trait catalogue and its correlations: known ids, legacy links to real dimensions, no correlation
+    between two legacy traits (they were drawn independently), and a valid correlation matrix."""
+    from . import personality as P
+    out = []
+    dims = {d["id"] for d in pack["personality"]["dimension"]}
+    cat = P.catalogue(pack)
+    ids = [t["id"] for t in cat]
+    legacy = {t["id"] for t in cat if t.get("legacy")}
+    for t in cat:
+        if t.get("legacy") and t["legacy"] not in dims:
+            out.append(f"trait {t['id']}: legacy dimension {t['legacy']} is not a personality dimension")
+        if not t.get("legacy") and t["id"] in dims:
+            out.append(f"trait {t['id']}: shares a dimension's name but has no legacy link")
+    for pair, r in pack["personality"].get("correlation", {}).items():
+        a, _, b = pair.partition("|")
+        if a not in ids or b not in ids:
+            out.append(f"correlation {pair}: unknown trait")
+        elif a in legacy and b in legacy and r:
+            out.append(f"correlation {pair}: both are legacy traits, drawn independently; must be 0")
+        elif not -0.5 <= r <= 0.5:
+            out.append(f"correlation {pair}: {r} is stronger than 0.5")
+    if cat and not out:
+        try:
+            P._cholesky(P.correlation(pack, ids))
+        except ValueError as e:
+            out.append(str(e))
+    return out
+
+
 def validate(pack: dict) -> list[str]:
     from .generator import POOLS
     out = provenance_gaps(pack)
     dims = {d["id"] for d in pack["personality"]["dimension"]}
+    out += trait_problems(pack)
     sk = {s["id"] for s in pack["skills"]}
     acts = pack["action"]
     for s in pack["situation"]:

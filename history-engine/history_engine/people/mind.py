@@ -172,22 +172,54 @@ def decide(v, actor, options: list[dict], ctx, key, detail: dict | None = None) 
     reasons = []
     for _, k, x in pos:
         if k == "goal":
-            reasons.append(f"wants {x}")
+            reasons.append(f"wants {x} [goal]")
         elif "." in k or "*" in k:
-            reasons.append(label(v.pack, k, x))
+            reasons.append(f"{label(v.pack, k, x)} [{layer(v.pack, actor, k)}]")
         else:
-            reasons.append(f"{P.word(v.pack, k, x)} ({k} {x:.2f})")
+            reasons.append(f"{P.word(v.pack, k, x)} ({k} {x:.2f}) [{layer(v.pack, actor, k)}]")
     against = [t for t in sorted(terms, key=lambda t: t[0]) if t[0] < -0.3][:1]
     why = "; ".join(reasons) if reasons else "no strong pull either way"
     if against:
         _, k, x = against[0]
-        why += f"; despite {_term_word(v, k, x)}"
+        why += f"; despite {_term_word(v, k, x)} [{layer(v.pack, actor, k)}]"
     considered = [(x[2]["id"], round(x[1], 2)) for x in scored]
     if detail is not None:
         detail["terms"] = terms                     # what moved the chosen option (for its causes)
+        detail["layers"] = [(round(w, 3), layer(v.pack, actor, k)) for w, k, _ in terms]
         if len(scored) > 1:
             detail["not_taken"] = not_taken(v, actor, scored[0], scored[1])
     return best, considered, why
+
+
+def layer(pack: dict, actor, path: str) -> str:
+    """Which layer of the person a decision term comes from: trait, capacity, need, emotion, belief, memory,
+    relationship, social, circumstance, goal or habit (pack `[personality.layers]`). An interaction term names
+    each factor's layer ("trait x memory"). Layers keep apart what a person is (traits) from what they know,
+    feel, need and have done, so a why can say which of them carried a choice."""
+    if "*" in path:
+        return " x ".join(dict.fromkeys(layer(pack, actor, f) for f in path.split("*")))
+    if path in ("goal", "tried"):
+        return "goal" if path == "goal" else "habit"
+    if "." not in path:
+        return "trait" if path in actor.persona or path in getattr(actor, "traits", {}) else "capacity"
+    head, _, rest = path.partition(".")
+    sub = f"{head}.{rest.split(':')[0].split('.')[0]}"
+    table = _layer_table(pack)
+    return table.get(sub) or table.get(head) or "circumstance"
+
+
+_LAYERS: dict = {}
+
+
+def _layer_table(pack: dict) -> dict:
+    key = pack["pack"]["id"]
+    if key not in _LAYERS:
+        t = {}
+        for name, heads in pack.get("personality", {}).get("layers", {}).items():
+            for h in ([heads] if isinstance(heads, str) else heads):
+                t[h] = name
+        _LAYERS[key] = t
+    return _LAYERS[key]
 
 
 def _term_word(v, k, x) -> str:

@@ -43,6 +43,110 @@ def draw(pack: dict, key: str, parents: list[dict] | None = None, fixed: dict | 
     return out
 
 
+def catalogue(pack: dict) -> list[dict]:
+    """The trait catalogue (pack `[[personality.trait]]`): independent axes, each with a group and words for its
+    ends. A trait with `legacy` is carried by that older dimension of `persona`; the rest live in `Person.traits`."""
+    return pack["personality"].get("trait", [])
+
+
+def correlation(pack: dict, ids: list[str]) -> list[list[float]]:
+    """The correlation matrix over `ids` from the pack's `[personality.correlation]` pairs ("a|b" = r)."""
+    pos = {k: i for i, k in enumerate(ids)}
+    R = [[1.0 if i == j else 0.0 for j in range(len(ids))] for i in range(len(ids))]
+    for pair, r in pack["personality"].get("correlation", {}).items():
+        a, b = pair.split("|")
+        if a in pos and b in pos:
+            R[pos[a]][pos[b]] = R[pos[b]][pos[a]] = float(r)
+    return R
+
+
+def _cholesky(A: list[list[float]]) -> list[list[float]]:
+    n = len(A)
+    L = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(i + 1):
+            s = A[i][j] - sum(L[i][k] * L[j][k] for k in range(j))
+            if i == j:
+                if s <= 1e-12:
+                    raise ValueError("trait correlations are not a valid correlation matrix")
+                L[i][i] = math.sqrt(s)
+            else:
+                L[i][j] = s / L[j][j]
+    return L
+
+
+def _solve(A: list[list[float]], b: list[float]) -> list[float]:
+    """A x = b for a small symmetric positive-definite A (Cholesky, forward then back substitution)."""
+    L = _cholesky(A)
+    n = len(b)
+    y = [0.0] * n
+    for i in range(n):
+        y[i] = (b[i] - sum(L[i][k] * y[k] for k in range(i))) / L[i][i]
+    x = [0.0] * n
+    for i in reversed(range(n)):
+        x[i] = (y[i] - sum(L[k][i] * x[k] for k in range(i + 1, n))) / L[i][i]
+    return x
+
+
+def draw_traits(pack: dict, key: str, persona: dict, parents: list[dict] | None = None,
+                fixed: dict | None = None) -> dict:
+    """The catalogue traits a person has beyond their legacy dimensions, drawn from their own seeded stream.
+
+    All traits share one correlated normal model (`[personality.correlation]`). The legacy traits are already
+    drawn (`persona`), so the new ones are drawn conditional on them: an ambitious person leans a little
+    towards dominance, never all the way. Children lean towards their parents' mean (the same heritability as
+    the legacy draw); `parents` are their full profiles (`profile`). The stream is keyed apart from `draw`, so
+    adding traits changes nobody's legacy values. `fixed` may set any new trait by id (a curated profile)."""
+    cat = catalogue(pack)
+    if not cat:
+        return {}
+    sd = pack["personality"].get("spread", 0.18)
+    her = pack["personality"].get("heritability", 0.4)
+    fixed = fixed or {}
+
+    def mean(tid):
+        vals = [p[tid] for p in (parents or []) if tid in p]
+        return 0.5 + her * (sum(vals) / len(vals) - 0.5) if vals else 0.5
+
+    known = [t["id"] for t in cat if t.get("legacy") and t["legacy"] in persona]
+    legacy = {t["id"]: t["legacy"] for t in cat if t.get("legacy")}
+    zk = [(persona[legacy[tid]] - mean(tid)) / sd for tid in known]
+    new = [t["id"] for t in cat if t["id"] not in known]
+    R = correlation(pack, known + new)
+    k = len(known)
+    Rkk = [row[:k] for row in R[:k]]
+    Rnk = [row[:k] for row in R[k:]]
+    Rnn = [row[k:] for row in R[k:]]
+    if k:
+        w = [_solve(Rkk, [Rnk[i][j] for j in range(k)]) for i in range(len(new))]     # rows of Rnk Rkk^-1
+        mu = [sum(w[i][j] * zk[j] for j in range(k)) for i in range(len(new))]
+        S = [[Rnn[i][j] - sum(w[i][m] * Rnk[j][m] for m in range(k)) for j in range(len(new))] for i in range(len(new))]
+    else:
+        mu, S = [0.0] * len(new), Rnn
+    L = _cholesky(S)
+    rng = stable_rng(pack["pack"]["id"], "traits", key)
+    e = [rng.gauss(0, 1) for _ in new]
+    out = {}
+    for i, tid in enumerate(new):
+        z = mu[i] + sum(L[i][j] * e[j] for j in range(i + 1))
+        out[tid] = round(clamp(mean(tid) + sd * z, 0.02, 0.98), 2)
+    out.update({t: x for t, x in fixed.items() if t in out})
+    return out
+
+
+def trait(pack: dict, p, tid: str) -> float:
+    """One catalogue trait of a person: from its legacy dimension when it has one, else from `p.traits`."""
+    for t in catalogue(pack):
+        if t["id"] == tid:
+            return p.persona[t["legacy"]] if t.get("legacy") else p.traits[tid]
+    raise KeyError(tid)
+
+
+def profile(pack: dict, p) -> dict:
+    """All catalogue traits of a person, by trait id (what only the simulation knows about them)."""
+    return {t["id"]: trait(pack, p, t["id"]) for t in catalogue(pack)}
+
+
 def skills(pack: dict, persona: dict, occupation: dict | None, key: str) -> dict:
     """Skills grow from personality and trade, with a stable personal knack."""
     rng = stable_rng(pack["pack"]["id"], "skills", key)

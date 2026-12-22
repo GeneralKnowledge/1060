@@ -96,6 +96,8 @@ class Person:
     outside_spouses: int = 0
     incomer: bool = False
     culture: str = "english"
+    traits: dict = field(default_factory=dict)     # catalogue traits beyond the legacy dimensions (personality.trait)
+    traits0: dict = field(default_factory=dict)
     counters: dict = field(default_factory=dict)   # bookkeeping, not story: fatigue, how often a life event came
     lore: dict = field(default_factory=dict)       # story -> what this person holds of it (lore.py)
     techniques: dict = field(default_factory=dict)  # name -> {proficiency, learned_from, since, record} (knowhow.py)
@@ -156,6 +158,10 @@ class Ctx:
         v = self.v
         if head in ("a", "t"):
             p = self.a if head == "a" else self.t
+            if head == "t" and p is not None and (rest in p.persona or rest in p.skills or rest in p.traits):
+                # another person's nature is the simulation's truth: others know only what they saw or heard
+                # (rep.*, mem.*, rel.*), never the trait itself (Human Nature & Agency boundary)
+                raise ValueError(f"t.{rest}: a decision may not read another person's traits or skills")
             return 0 if p is None else v.attr(p, rest, self.u)
         if head == "rel":
             if not (self.a and self.t):
@@ -314,6 +320,9 @@ class Village:
         p = Person(pid, name, sex, born, pers,
                    P.skills(self.pack, pers, self.occupations[occupation], pid), occupation, household,
                    parents=tuple(parents), role=role, persona0=dict(pers), culture=culture, incomer=incomer)
+        p.traits = P.draw_traits(self.pack, pid, pers, [P.profile(self.pack, self.people[q]) for q in parents
+                                                        if q in self.people] or None, persona)
+        p.traits0 = dict(p.traits)
         self.people[pid] = p
         for q in parents:
             if q in self.people:

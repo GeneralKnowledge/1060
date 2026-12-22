@@ -1,0 +1,110 @@
+# Test fixtures for the personality harness (history_engine/people/profiles.py): named combinations of the
+# trait catalogue, many of them deliberately contradictory. These are NEVER assigned to people in a world
+# (people draw their own traits from their id); they only probe how mind.decide treats a given nature.
+# Unlisted traits are ordinary (0.5). The harness adds generated profiles until there are `total`.
+# Sources: the user's Human Nature & Agency messages of 2026-12-22.
+
+total = 50
+generated_seed = 20261222
+high = 0.85
+low = 0.15
+
+[[profile]]
+id = "ordinary"
+note = "every trait ordinary: the reference"
+traits = {}
+
+[[profile]]
+id = "ambitious_opportunist"
+note = "highly ambitious, greedy, low honesty, low compassion, takes risks, wants status"
+traits = { ambition = "high", greed = "high", honesty = "low", compassion = "low", caution = "low", dominance = "high" }
+
+[[profile]]
+id = "conscientious_neighbour"
+note = "honest, compassionate, conscientious, not greedy, loyal"
+traits = { honesty = "high", compassion = "high", conscientiousness = "high", greed = "low", loyalty = "high" }
+
+[[profile]]
+id = "calculating_survivor"
+note = "cautious, moderately selfish, low ambition, guards the household"
+traits = { caution = "high", selfishness = 0.7, ambition = "low", courage = "low", loyalty = "high" }
+
+[[profile]]
+id = "honest_miser"
+note = "honest, greedy, not compassionate: charges, refuses charity, always repays"
+traits = { honesty = "high", greed = "high", compassion = "low", generosity = "low", conscientiousness = "high" }
+
+[[profile]]
+id = "generous_schemer"
+note = "generous, ambitious, deceitful: gives to cultivate influence"
+traits = { generosity = "high", ambition = "high", deceitfulness = "high", sincerity = "low" }
+
+[[profile]]
+id = "loyal_brute"
+note = "loyal, aggressive, not compassionate: anything for family, little for outsiders"
+traits = { loyalty = "high", aggression = "high", compassion = "low" }
+
+[[profile]]
+id = "principled_rebel"
+note = "honest, brave, defiant of authority"
+traits = { honesty = "high", courage = "high", submissiveness = "low", compassion = 0.7 }
+
+[[profile]]
+id = "greedy_but_honest"
+note = "greedy but scrupulously honest"
+traits = { greed = "high", honesty = "high" }
+
+[[profile]]
+id = "compassionate_but_vindictive"
+note = "compassionate but vindictive"
+traits = { compassion = "high", vindictiveness = "high" }
+
+[[profile]]
+id = "generous_but_ambitious"
+note = "generous but ambitious"
+traits = { generosity = "high", ambition = "high" }
+
+[[profile]]
+id = "cruel_but_loyal"
+note = "cruel but loyal to family"
+traits = { aggression = "high", compassion = "low", loyalty = "high" }
+
+[[profile]]
+id = "dishonest_but_conscientious"
+note = "dishonest but conscientious about repaying debts"
+traits = { honesty = "low", deceitfulness = "high", conscientiousness = "high" }
+
+[[profile]]
+id = "courageous_but_impulsive"
+note = "courageous but impulsive"
+traits = { courage = "high", impulsiveness = "high", caution = "low" }
+
+[[profile]]
+id = "pious_hypocrite"
+note = "religious but hypocritical: piety is a belief (memany.faith), not a trait; here low sincerity and honesty"
+traits = { sincerity = "low", honesty = "low", deceitfulness = 0.7 }
+
+[[profile]]
+id = "selfish_but_reliable"
+note = "selfish but exceptionally reliable"
+traits = { selfishness = "high", conscientiousness = "high" }
+
+[[profile]]
+id = "virtuous_but_cowardly"
+note = "virtuous but occasionally cowardly"
+traits = { honesty = "high", compassion = "high", generosity = "high", courage = "low" }
+
+[[profile]]
+id = "timid_but_ambitious"
+note = "timid but extraordinarily ambitious"
+traits = { courage = "low", ambition = 0.95 }
+
+[[profile]]
+id = "greedy_but_compassionate"
+note = "a greedy but compassionate merchant"
+traits = { greed = "high", compassion = "high" }
+
+[[profile]]
+id = "vindictive_but_honest"
+note = "a vindictive but honest reeve"
+traits = { vindictiveness = "high", honesty = "high", patience = "high" }

@@ -79,6 +79,147 @@ id = "vengeance"
 low = "forgiving"
 high = "vindictive"
 
+# The trait catalogue (Human Nature & Agency, docs/human-nature.md). Independent axes, never ends of one
+# moral slider: a person can be both honest and deceitful, both greedy and generous. `legacy` names the
+# dimension above that already carries the trait (same value, same drift); the rest are drawn from their
+# own seeded stream (personality.draw_traits), so nobody's existing nature changes. Milestone 1: no
+# decision reads the new traits yet; `morality`, `temperament` and `intellect` stay as they are until
+# Milestone 2 moves each of their uses to the trait it means.
+[[personality.trait]]
+id = "honesty"
+group = "integrity"
+low = "evasive"
+high = "truthful"
+[[personality.trait]]
+id = "deceitfulness"
+group = "integrity"
+low = "guileless"
+high = "deceitful"
+[[personality.trait]]
+id = "sincerity"
+group = "integrity"
+low = "calculating"
+high = "sincere"
+[[personality.trait]]
+id = "conscientiousness"
+group = "integrity"
+low = "careless of promises"
+high = "conscientious"
+[[personality.trait]]
+id = "greed"
+group = "self_interest"
+low = "unacquisitive"
+high = "greedy"
+[[personality.trait]]
+id = "generosity"
+group = "self_interest"
+low = "tight-fisted"
+high = "generous"
+[[personality.trait]]
+id = "selfishness"
+group = "self_interest"
+low = "selfless"
+high = "selfish"
+[[personality.trait]]
+id = "ambition"
+group = "self_interest"
+legacy = "ambition"
+low = "content"
+high = "ambitious"
+[[personality.trait]]
+id = "compassion"
+group = "social"
+low = "hard-hearted"
+high = "compassionate"
+[[personality.trait]]
+id = "empathy"
+group = "social"
+low = "unperceptive"
+high = "perceptive of others"
+[[personality.trait]]
+id = "loyalty"
+group = "social"
+legacy = "loyalty"
+low = "fickle"
+high = "loyal"
+[[personality.trait]]
+id = "sociability"
+group = "social"
+legacy = "social"
+low = "withdrawn"
+high = "sociable"
+[[personality.trait]]
+id = "courage"
+group = "temperament"
+legacy = "courage"
+low = "timid"
+high = "brave"
+[[personality.trait]]
+id = "caution"
+group = "temperament"
+low = "heedless of risk"
+high = "cautious"
+[[personality.trait]]
+id = "impulsiveness"
+group = "temperament"
+low = "deliberate"
+high = "impulsive"
+[[personality.trait]]
+id = "patience"
+group = "temperament"
+low = "impatient"
+high = "patient"
+[[personality.trait]]
+id = "dominance"
+group = "power"
+low = "unassuming"
+high = "domineering"
+[[personality.trait]]
+id = "vindictiveness"
+group = "power"
+legacy = "vengeance"
+low = "forgiving"
+high = "vindictive"
+[[personality.trait]]
+id = "aggression"
+group = "power"
+low = "gentle"
+high = "aggressive"
+[[personality.trait]]
+id = "submissiveness"
+group = "power"
+low = "defiant"
+high = "deferential"
+[[personality.trait]]
+id = "pride"
+group = "self_regard"
+legacy = "pride"
+low = "humble"
+high = "proud"
+
+# Natural correlations between traits (pairs; all others 0). None stronger than 0.5, so every combination
+# stays common (tests/test_traits.py: each high/low quadrant of each pair holds >= 2% of 10,000 people).
+# A pair of two legacy traits must stay 0: those were drawn independently long ago. Values are ours, untuned.
+[personality.correlation]
+"ambition|dominance" = 0.3
+"compassion|empathy" = 0.4
+"honesty|deceitfulness" = -0.4
+"caution|impulsiveness" = -0.3
+"aggression|vindictiveness" = 0.2
+"greed|generosity" = -0.2
+
+# Which layer of a person each term of a decision comes from (mind.layer): the why names it, so a choice reads
+# "truthful (trait) but the children are hungry (need)". Keys are path heads, or head.kind for memories.
+[personality.layers]
+# (a bare trait name is "trait", a bare skill "capacity", goal "goal", a repeated remedy "habit")
+need = ["h", "owes", "owed", "a.young_children"]
+emotion = ["a.stress", "mem.fear", "memany.fear", "mem.grief", "memany.grief", "memany.shame", "memany.pride", "mem.love", "memany.love"]
+belief = ["know", "believe", "lore", "rep", "mem.suspects", "mem.saw_near_store", "mem.saw_violence", "mem.good_work", "mem.kept_word", "mem.absences", "memany.faith"]
+memory = ["mem.grievance", "mem.gratitude", "mem.cheated", "a.secret"]
+relationship = ["rel", "mem.friendship", "memany.friendship", "mem.comrade"]
+social = ["a.flag", "a.standing"]
+circumstance = ["a", "t", "th", "world", "village"]
+
 [[skills]]
 id = "martial"
 noun = "fighting"

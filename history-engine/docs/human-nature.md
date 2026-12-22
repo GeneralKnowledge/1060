@@ -1,0 +1,137 @@
+# Human Nature & Agency
+
+The simulation of individual character, moral behaviour, ambition, corruption and their social consequences.
+It extends the one Person and the one chooser (`people.mind.decide`). It is not a second personality engine.
+
+## Principles
+
+These are the user's rules for this strand (2026-12-22):
+
+1. The simulation must not assume that people are good, rational, honest, cooperative or obedient. It must
+   give them the capacity to be any of those things, or their opposites.
+2. Institutions describe the rules of society, not the guaranteed behaviour of the people living within it.
+3. **Moral independence.** No person is assigned an overall good or evil score. Individual traits operate
+   independently.
+4. **Behavioural complexity.** Positive and negative traits can coexist in any individual. Contradictory
+   combinations are valid.
+5. **No moral determinism.** Traits influence decisions but never dictate them. Circumstances, beliefs,
+   knowledge and opportunities matter.
+6. Virtue is not the absence of vice, and vice is not the absence of virtue.
+
+Tests check that outcomes are possible in both directions. They never check that the world reaches a target
+rate of virtue or vice. Wrongdoing must sometimes pay, and goodness must sometimes cost.
+
+## Milestones
+
+| Milestone | What it adds | Gate |
+| --- | --- | --- |
+| 1 Personality | The trait catalogue, correlated generation, named layers, the boundary, the harness and the before-picture. No live choice changes | Live choices identical to the base on 4 seeds; quadrant, correlation and heritability tests; harness and report run |
+| 2 Motivated decisions | Each use of `morality`, `temperament` and `intellect` moves to the trait it means. Interaction terms tie traits to circumstances. Trait reads that are choices move into `decide` | Every trait moves some choice in the harness; the named pairs behave as both halves |
+| 3 Rule-breaking | Intentions that outlast a decision (a borrower's plan), what is disclosed, lying about holdings, holding on to office, intimidation, believed risk of being caught | Adversarial world tests (below). New content, so it waits for the Living Atlas Phase 1 gate |
+| 4 Social consequences | Reputation, retaliation, enforcement and resistance respond to behaviour. Legitimacy is kept apart from practical power | Corrupt office-holders both keep and lose power across seeds, for reasons a counterfactual can name |
+| 5 Personality development | More kinds of experience move traits; a yearly cap, with bigger steps only for big shocks | One bad event moves no trait past the cap; repeated betrayal shows |
+
+## The trait catalogue
+
+Pack `[[personality.trait]]`. Every trait is its own axis from 0 to 1, and 0.5 is ordinary. A trait is not
+one end of a slider: a person can be both honest and deceitful, or both greedy and generous.
+
+| Group | Traits |
+| --- | --- |
+| Integrity | honesty, deceitfulness, sincerity, conscientiousness |
+| Self-interest | greed, generosity, selfishness, ambition |
+| Social | compassion, empathy, loyalty, sociability |
+| Temperament | courage, caution, impulsiveness, patience |
+| Power and conflict | dominance, vindictiveness, aggression, submissiveness |
+| Self-regard | pride |
+
+Six traits already exist as the older dimensions in `[[personality.dimension]]`: ambition, loyalty, sociability
+(`social`), courage, vindictiveness (`vengeance`) and pride. The catalogue links them with `legacy`, so they
+share a value and drift. The 15 new traits live in `Person.traits`. `morality`, `temperament` and `intellect`
+are kept as they are until Milestone 2. `morality` is an overall good/bad score, which the principles rule
+out, so Milestone 2 replaces each of its uses with the trait that use means. `intellect` is ability, not
+character, and will sit with skills.
+
+A trait keeps its place only if some decision reads it in a way no other trait does. Sincerity, empathy and
+selfishness are the most likely to be merged, if the harness shows them redundant after Milestone 2.
+
+## Generation
+
+`personality.draw_traits` draws a person's new traits:
+
+- from the person's id, in a stream of its own, so nobody's legacy values change and the same person has the
+  same nature in every timeline;
+- from one correlated normal model (`[personality.correlation]`). The new traits are drawn conditional on the
+  legacy ones, so an ambitious person leans a little towards dominance, but never all the way. No pair is
+  stronger than 0.5. Two legacy traits must stay uncorrelated, because they were drawn independently;
+- leaning towards the parents' mean, with the same heritability as the legacy draw (0.4).
+
+There are no archetypes and no assigned roles. In 10,000 drawn people, every high/low quadrant of every pair of
+traits holds at least 2% (the rarest is about 3.4%), so a village of 100 meets its odd combinations.
+
+## Layers
+
+A person is more than their traits. `mind.layer` names the layer that each term of a decision comes from, using
+the pack's `[personality.layers]` table, and the why names it too. A real example from a run: "Wulfstan the
+ceorl chose to confide: trust between them (0.45) [relationship]; despite withdrawn [trait]".
+
+| Layer | Changes over | Example |
+| --- | --- | --- |
+| trait | years | honesty |
+| capacity | years | intrigue, stewardship |
+| need | days to months | household food, debts |
+| emotion | days to weeks | stress, fear, grief, shame |
+| belief | weeks to years | news, rumour, reputation of others, suspicion |
+| memory | years | grievance, gratitude, having been cheated |
+| relationship | months to years | trust, affection, friendship |
+| social | months to years | marks such as thief or reeve, standing |
+| goal | a year | what the person is after now |
+| habit | months | a remedy already tried for the same trouble |
+| circumstance | any | everything else about the situation |
+
+Values and norms, such as "theft is wrong", are not a layer yet. They will come with religion and cultural
+memory.
+
+## The boundary
+
+The simulation knows each person's traits. Nobody else does. A decision may read another person only through
+the decider's own memories, hearsay, reputation and relationship. `Ctx.get("t.<trait or skill>")` raises an
+error, and `tests/test_traits.py` pins this.
+
+## The harness
+
+`python -m history_engine.people.profiles --out <dir>` runs 50 profiles from `data/profiles.toml` through the
+real `mind.decide`. The profiles are 20 named and often contradictory combinations, plus 30 generated ones.
+They meet 13 of the pack's own situations under 4 circumstances (comfortable or desperate, friendly or
+wronged), with 200 noise draws in each. The profiles are test fixtures and are never given to people.
+
+It measures whether different natures choose differently, whether every nature keeps some uncertainty, whether
+circumstances move choices, and which traits move any choice at all. In Milestone 1 the new traits move
+nothing, as expected: that is the baseline Milestone 2 must change.
+
+## The before-picture
+
+`python -m history_engine.people.conduct --out <dir>` reports on whole village runs, for each harmful or
+rule-breaking action the pack offers:
+
+- how often it happens;
+- whether its skill check went the doer's way;
+- whether anyone else answered it;
+- how the doers' traits differ from everyone's.
+
+It also lists every trait read outside `mind.decide`.
+
+## Adversarial tests (Milestones 3 and 4)
+
+Each passes when the outcome happens in at least one seed and is not guaranteed:
+
+- A dishonest borrower gets the loan, defaults and keeps their land.
+- An honest borrower who intends to repay loses their land after a failed harvest.
+- A lender's choice is identical whether the borrower's hidden intention is honest or predatory, with the
+  lender's beliefs held fixed.
+- A corrupt reeve keeps power past their term, and in another seed one is removed. A counterfactual names the
+  circumstance that decided it.
+- A compassionate person lends when they cannot afford to, and their household suffers.
+- A greedy person with plenty does not steal. A compassionate person with hungry children does.
+- An undetected thief ends richer than a matched honest neighbour in some seeds.
+- The same person id lives a different life in different circumstances.

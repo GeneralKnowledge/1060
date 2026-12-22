@@ -1647,7 +1647,7 @@ func audit() -> Dictionary:
 		var f: Node3D = pnodes[pid]
 		if drawn.get(pid, {}).get("pos", Vector3(INF, 0, 0)).x != INF:     # drawn in some tier: same place in every tier
 			var gi := _first_mesh(f)
-			var fade: float = f.get_meta("fade", 0.0) if sprites or not f.visible else (gi.transparency if gi else 0.0)
+			var fade: float = f.get_meta("fade", 0.0)   # the feed's fade (unknown whereabouts), not a tier's cross-fade
 			st[pid] = [snappedf(f.position.x, 0.01), snappedf(f.position.z, 0.01), snappedf(fade, 0.01)]
 	for bid in nodes:
 		var gi := _first_mesh(nodes[bid])

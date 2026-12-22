@@ -66,6 +66,10 @@ var play_acc := 0.0
 var day_plans: Dictionary = {}   # "<week>:<day 0-6>" -> person -> the simulation's entries for that day (days.json)
 var day := 0
 var hour := 8.0
+var daylight: Dictionary = {}    # "<week>:<day>" -> [sunrise, sunset] hours the simulation planned that day by
+var sun_light: DirectionalLight3D
+var glow: MultiMeshInstance3D    # hearths in houses whose people the day plans have at home after dark
+var lit_houses := {}
 const DAY_NAMES := ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 const HOURS_PER_SEC := [0.75, 1.5, 4.0]   # play speed inside a planned day
 var show_truth := false
@@ -151,7 +155,9 @@ func _ready() -> void:
 			if not week_first.has(int(wk["unit"])):
 				week_first[int(wk["unit"])] = int(wk["index"])
 	if FileAccess.file_exists(dd + "days.json"):
-		day_plans = JSON.parse_string(FileAccess.get_file_as_string(dd + "days.json")).get("day_plans", {})
+		var dj: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dd + "days.json"))
+		day_plans = dj.get("day_plans", {})
+		daylight = dj.get("daylight", {})
 	day = clampi(int(args.get("day", "0")), 0, 6)
 	hour = clampf(float(args.get("hour", "8")), 0.0, 23.99)
 	W = world["size"][0]
@@ -244,6 +250,7 @@ func _ready() -> void:
 
 func _light() -> void:
 	var sun := DirectionalLight3D.new()
+	sun_light = sun
 	sun.rotation_degrees = Vector3(-38, -42, 0)
 	sun.light_color = Color(1.0, 0.92, 0.78)
 	sun.light_energy = 0.75
@@ -269,7 +276,58 @@ func _light() -> void:
 	e.adjustment_contrast = 1.04
 	env.environment = e
 	add_child(env)
+	glow = MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var q := QuadMesh.new()
+	q.size = Vector2(2.6, 1.9)
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	gm.billboard_keep_scale = true
+	gm.albedo_color = Color(1.0, 0.62, 0.25)
+	q.material = gm
+	mm.mesh = q
+	glow.multimesh = mm
+	_tag(glow, "", "hearth glow: drawn on houses whose people the simulation's day plan has at home after dark")
+	add_child(glow)
 
+
+func _daylight() -> void:
+	## Light from the simulated day: the sun rises and sets at the hours the day plans were made with, and moves
+	## from east to west through the south. Without a planned day the light stays the fixed afternoon light.
+	var dl: Array = daylight.get("%d:%d" % [week, day], [])
+	var e := env_res
+	if dl.is_empty() or sun_light == null:
+		return
+	var rise: float = dl[0]
+	var set_: float = dl[1]
+	var t := (hour - rise) / maxf(set_ - rise, 0.1)                     # 0 at sunrise, 1 at sunset
+	var peak := 12.0 + (set_ - rise - 8.0) * 5.0                         # highest the sun climbs that day, degrees
+	var elev := sin(clampf(t, 0.0, 1.0) * PI) * peak
+	var dusk := clampf(minf(hour - rise + 0.75, set_ + 0.75 - hour) / 1.5, 0.0, 1.0)   # 0 night, 1 day, twilight between
+	sun_light.rotation_degrees = Vector3(-maxf(elev, 4.0), lerpf(100.0, -100.0, clampf(t, 0.0, 1.0)), 0)
+	var low := 1.0 - clampf(elev / 25.0, 0.0, 1.0)
+	sun_light.light_color = Color(1.0, 0.92, 0.78).lerp(Color(1.0, 0.62, 0.38), low)
+	sun_light.light_energy = lerpf(0.10, 0.75, dusk)                    # night keeps a faint moonlight, so the map reads
+	if dusk < 0.5:
+		sun_light.light_color = Color(0.62, 0.70, 0.95)
+		sun_light.rotation_degrees = Vector3(-50, 30, 0)
+	e.ambient_light_color = Color(0.42, 0.48, 0.70).lerp(Color(0.66, 0.70, 0.80), dusk)
+	e.ambient_light_energy = lerpf(0.55, 0.35, dusk)
+	e.adjustment_brightness = lerpf(0.72, 1.0, dusk)
+	e.adjustment_saturation = lerpf(0.45, 0.85, dusk)
+	var mm := glow.multimesh
+	var hs := lit_houses.keys() if dusk < 0.85 else []
+	mm.instance_count = hs.size() * 2
+	for i in hs.size():
+		var o: Dictionary = objs[hs[i]]
+		var b := Basis(Vector3.UP, float(o.get("angle", 0.0)))
+		var d: float = float(o.get("size", [8, 5])[1]) * 0.5 + 0.6      # a doorway on each long side
+		for k in 2:
+			var p := P(o["pos"][0], o["pos"][1], 1.2) + b * Vector3(0, 0, d if k == 0 else -d)
+			mm.set_instance_transform(i * 2 + k, Transform3D(Basis(), p))
+	glow.visible = not hs.is_empty()
 
 func _ground_mesh() -> ArrayMesh:
 	## The ground as a height-field mesh: fine over the map, coarser in the margin the paper edge fades into.
@@ -1345,6 +1403,7 @@ func _age(pid: String) -> float:
 
 
 func _people() -> void:
+	lit_houses = {}
 	for pid in people:
 		var s: Dictionary = st_people.get(pid, {})
 		var dead: bool = s.get("dead", false)
@@ -1378,6 +1437,8 @@ func _people() -> void:
 		var at := house_of.get(hid, "bld:" + hid) as String
 		var doing := "at home"
 		var plan := _plan_entry(pid)
+		if not plan.is_empty() and plan["verb"] in ["sleeping", "resting"] and objs.get(plan["place"], {}).get("kind", "") in ["house", "hall"]:
+			lit_houses[plan["place"]] = true
 		if not plan.is_empty():
 			pos = _plan_pos(pid, plan)      # the simulation's hour-by-hour day; INF = indoors asleep, or away
 			at = plan["place"]
@@ -1404,6 +1465,7 @@ func _people() -> void:
 		drawn[pid] = {"pos": pos if n.visible else Vector3(INF, 0, 0), "cloth": n.get_meta("cloth"),
 			"at": at if objs.has(at) else "", "group": _tier_group(at), "doing": doing}
 	_tiers()
+	_daylight()
 
 
 func _tiers() -> void:

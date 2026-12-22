@@ -274,7 +274,9 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
     v.run()
     days = None
     if getattr(v, "days", None) is not None:          # day plans the run kept (params days_keep), as it planned them
-        days = {"start": v.start, "kept": v.days.kept, "conflicts": len(v.days.conflicts)}
+        from history_engine.people.days import SUN
+        days = {"start": v.start, "kept": v.days.kept, "conflicts": len(v.days.conflicts),
+                "sun": {mo: list(rs) for mo, rs in SUN.items()}}   # the sunrise and sunset the plans were made with
 
     by = {r.id: r for r in v.records}
     window = [r for r in v.records if u0 <= r.unit <= u1]

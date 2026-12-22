@@ -187,7 +187,9 @@ def test_day_plans_change_nothing_and_meet_the_contract():
     assert exp["days"]["conflicts"] == 0
     world, months, weeks = atlas_village.build(dict(exp, _trade_households=set()), 1)
     days = weeks.pop("day_plans")
+    light = weeks.pop("daylight")
     assert days and feed.validate(world, months, weeks, days) == []
+    assert set(light) == set(days) and all(0 < r < s < 24 for r, s in light.values())
     pack = load_pack("england_1066")
     pack["population"]["households"] = HOUSEHOLDS
     v = Village(pack, SEED, 1066, [], end=END, params={"days": True, "days_keep": (unit, unit)})

@@ -672,6 +672,9 @@ def build(exp: dict, seed: int) -> tuple[dict, dict, dict]:
     months_doc = {"schema": SCHEMA, "realm_seed": exp["meta"]["seed"], "layout_seed": seed, "months": months}
     if exp.get("days") and exp["days"]["kept"]:
         weeks_doc["day_plans"] = day_plans(exp["days"], weeks, {o["id"] for o in objects} | {p["id"] for p in people})
+        sun = exp["days"].get("sun", {})
+        weeks_doc["daylight"] = {key: [round(m / 60, 3) for m in sun[int(weeks[int(key.split(":")[0])]["unit"]) % 12 + 1]]
+                                 for key in weeks_doc["day_plans"] if sun}
     return world, months_doc, weeks_doc
 
 
@@ -733,7 +736,7 @@ def write(out: str, seed: int = 1, year: int = 1075, months: int = 12, household
     exp["_trade_households"] = {p["household"] for p in exp["months"][1]["people"].values() if p["occupation"] == "smith"}
     world, months_doc, weeks_doc = build(exp, seed)
     os.makedirs(out, exist_ok=True)
-    days_doc = {"schema": SCHEMA, "day_plans": weeks_doc.pop("day_plans", {}),
+    days_doc = {"schema": SCHEMA, "day_plans": weeks_doc.pop("day_plans", {}), "daylight": weeks_doc.pop("daylight", {}),
                 "coverage": "each person's day, hour by hour, planned by the simulation (people/days.py); walks are "
                             "simulated with their route, the line drawn along it is the renderer's"}
     for name, doc in (("world.json", world), ("months.json", months_doc), ("weeks.json", weeks_doc),

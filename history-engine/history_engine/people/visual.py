@@ -180,7 +180,8 @@ def neighbours(domesday: str | None, place: str, km: float = 8.0) -> list:
 
 def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08", months=6,
            world_path="build/world.json", pick=None, domesday="auto", horizon=36, tests=12,
-           focus="steal|accuse_at_court|watch_quietly", offline=False, households=None, end=None) -> dict:
+           focus="steal|accuse_at_court|watch_quietly", offline=False, households=None, end=None,
+           params: dict | None = None) -> dict:
     """offline: no outside history (the generated world on its own); households: founding households (30 = the
     Village Completeness gate village); end: stop the run there (default: the pack's end)."""
     MEM.__init__()
@@ -193,7 +194,7 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
     u0 = parse_ym(start)
     u1 = u0 + months - 1
     v = Village(pack, seed, 1066, [dict(x) for x in feed], end=end,
-                pick=pick, domesday=domesday)
+                pick=pick, domesday=domesday, params=params)
     # the run goes on to the pack's end: family lines (lineage()) need every generation; records past the window
     # are kept only up to `horizon` months after it, and the counterfactual runs stop there too
     weeks: list = []
@@ -271,6 +272,9 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
                 months_out[-1]["located"] = [list(x) for x in (v.work.located if v.work is not None else [])]
     v.upkeep = upkeep
     v.run()
+    days = None
+    if getattr(v, "days", None) is not None:          # day plans the run kept (params days_keep), as it planned them
+        days = {"start": v.start, "kept": v.days.kept, "conflicts": len(v.days.conflicts)}
 
     by = {r.id: r for r in v.records}
     window = [r for r in v.records if u0 <= r.unit <= u1]
@@ -334,6 +338,7 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
         "tellings": tellings, "tested": tested,
         "names": {p.id: p.name for p in v.people.values()},
         "lineage": lineage(v),
+        "days": days,
     }
 
 

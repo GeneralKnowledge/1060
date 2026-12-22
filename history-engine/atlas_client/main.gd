@@ -61,6 +61,11 @@ var cam_yaw := PI / 4.0
 var env_res: Environment
 var playing := false
 var play_acc := 0.0
+var day_plans: Dictionary = {}   # "<week>:<day 0-6>" -> person -> the simulation's entries for that day (days.json)
+var day := 0
+var hour := 8.0
+const DAY_NAMES := ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+const HOURS_PER_SEC := [0.75, 1.5, 4.0]   # play speed inside a planned day
 var show_truth := false
 var event_root: Node3D
 var watch_root: Node3D
@@ -143,6 +148,10 @@ func _ready() -> void:
 		for wk in weeks["weeks"]:
 			if not week_first.has(int(wk["unit"])):
 				week_first[int(wk["unit"])] = int(wk["index"])
+	if FileAccess.file_exists(dd + "days.json"):
+		day_plans = JSON.parse_string(FileAccess.get_file_as_string(dd + "days.json")).get("day_plans", {})
+	day = clampi(int(args.get("day", "0")), 0, 6)
+	hour = clampf(float(args.get("hour", "8")), 0.0, 23.99)
 	W = world["size"][0]
 	H = world["size"][1]
 	u0 = int(world["meta"]["units"][0])
@@ -1205,6 +1214,111 @@ func _obj_pos(id: String, pid: String) -> Vector3:
 	return Vector3(INF, 0, 0)
 
 
+func _today() -> Dictionary:
+	return day_plans.get("%d:%d" % [week, day], {})
+
+
+func _plan_entry(pid: String) -> Dictionary:
+	## What the simulation has this person doing at this hour, or {} when no day plan covers this week.
+	var es: Array = _today().get(pid, [])
+	for e in es:
+		if hour >= float(e["start"]) and hour < float(e["end"]):
+			return e
+	return {}
+
+
+func _place_xy(id: String, pid: String) -> Vector2:
+	var v := _home_pos(pid) if objs.get(id, {}).get("kind", "") in ["house", "hall", "toft"] and \
+		objs.get(id, {}).get("household", "") == st_people.get(pid, {}).get("household", people[pid]["household"]) else _obj_pos(id, pid)
+	return Vector2(v.x + W / 2.0, -v.z + H / 2.0) if v.x != INF else Vector2(INF, 0)
+
+
+func _plan_pos(pid: String, e: Dictionary) -> Vector3:
+	var verb: String = e["verb"]
+	if verb == "sleeping" or verb == "away":
+		return Vector3(INF, 0, 0)          # indoors asleep, or away from the village: not drawn
+	if verb == "travelling":
+		var path := _walk_path(pid, e)
+		if path.size() >= 2:
+			var t := clampf((hour - float(e["start"])) / maxf(0.001, float(e["end"]) - float(e["start"])), 0.0, 1.0)
+			var q := _along_path(path, t)
+			return P(q.x, q.y)
+	var xy := _place_xy(e["place"], pid)
+	return P(xy.x, xy.y) if xy.x != INF else Vector3(INF, 0, 0)
+
+
+func _walk_path(pid: String, e: Dictionary) -> PackedVector2Array:
+	## A walk the simulation planned, from, along its roads, to: drawn along each road's line between the points
+	## nearest where the walker joins and leaves it (the line is the renderer's; the route and timing are simulated).
+	var route: Array = e.get("route", [e.get("from", e["place"]), e["place"]])
+	var out := PackedVector2Array()
+	var a := _place_xy(String(route[0]), pid)
+	var b := _place_xy(String(route[-1]), pid)
+	if a.x == INF or b.x == INF:
+		return out
+	out.append(a)
+	for i in range(1, route.size() - 1):
+		var o: Dictionary = objs.get(String(route[i]), {})
+		if not o.has("points"):
+			continue
+		var pts := PackedVector2Array()
+		for q in o["points"]:
+			pts.append(Vector2(float(q[0]), float(q[1])))
+		var nxt := b
+		for j in range(i + 1, route.size()):
+			var on: Dictionary = objs.get(String(route[j]), {})
+			if on.has("points"):
+				nxt = _nearest_on(on["points"], out[-1])[1]
+				break
+		var enter := _nearest_on_pts(pts, out[-1])
+		var leave := _nearest_on_pts(pts, nxt)
+		out.append(enter[1])
+		var lo := int(enter[0])
+		var hi := int(leave[0])
+		if lo < hi:
+			for k in range(lo + 1, hi + 1):
+				out.append(pts[k])
+		elif lo > hi:
+			for k in range(lo, hi, -1):
+				out.append(pts[k])
+		out.append(leave[1])
+	out.append(b)
+	return out
+
+
+func _nearest_on(points: Array, p: Vector2) -> Array:
+	var pts := PackedVector2Array()
+	for q in points:
+		pts.append(Vector2(float(q[0]), float(q[1])))
+	return _nearest_on_pts(pts, p)
+
+
+func _nearest_on_pts(pts: PackedVector2Array, p: Vector2) -> Array:
+	## [segment index, nearest point] of a polyline to p.
+	var best := [0, pts[0]]
+	var bd := INF
+	for k in range(pts.size() - 1):
+		var q := Geometry2D.get_closest_point_to_segment(p, pts[k], pts[k + 1])
+		var d := q.distance_squared_to(p)
+		if d < bd:
+			bd = d
+			best = [k, q]
+	return best
+
+
+func _along_path(path: PackedVector2Array, t: float) -> Vector2:
+	var total := 0.0
+	for k in range(path.size() - 1):
+		total += path[k].distance_to(path[k + 1])
+	var want := total * t
+	for k in range(path.size() - 1):
+		var seg := path[k].distance_to(path[k + 1])
+		if want <= seg or k == path.size() - 2:
+			return path[k].lerp(path[k + 1], clampf(want / maxf(seg, 0.001), 0.0, 1.0))
+		want -= seg
+	return path[-1]
+
+
 func _age(pid: String) -> float:
 	return float(unit - int(people[pid]["born"])) / 12.0
 
@@ -1239,7 +1353,10 @@ func _people() -> void:
 			pnodes[pid] = n
 		var pos := Vector3(INF, 0, 0)
 		var tr := 0.0
-		if located.has(pid) and located[pid][0] != "away":
+		var plan := _plan_entry(pid)
+		if not plan.is_empty():
+			pos = _plan_pos(pid, plan)      # the simulation's hour-by-hour day; INF = indoors asleep, or away
+		elif located.has(pid) and located[pid][0] != "away":
 			pos = _obj_pos(located[pid][0], pid)
 		elif week_count > 0 and _resident(pid) != "":
 			pos = _home_pos(pid)
@@ -1973,6 +2090,8 @@ func _date_text() -> String:
 				break
 			wn += 1
 		s += ", week %d" % wn
+		if not _today().is_empty():
+			s += " · %s %02d:%02d" % [DAY_NAMES[day], int(hour), int(fmod(hour, 1.0) * 60.0)]
 	return s
 
 
@@ -2301,7 +2420,17 @@ func _process(delta: float) -> void:
 		var f := Vector3(-cam.global_transform.basis.z.x, 0, -cam.global_transform.basis.z.z).normalized()
 		cam_target += (r * pan.x - f * pan.z) * cam_size * delta * 0.6
 		_place_camera()
-	if playing:
+	if playing and not _today().is_empty():   # inside a planned day: the clock runs by the hour
+		hour += delta * HOURS_PER_SEC[speed]
+		if hour >= 24.0:
+			hour -= 24.0
+			day += 1
+			if day > 6:
+				day = 0
+				_step(1)
+		_people()
+		ui_month.text = _date_text()
+	elif playing:
 		play_acc += delta
 		if play_acc > (SPEEDS[speed] if week_count > 0 else 0.8):
 			play_acc = 0.0

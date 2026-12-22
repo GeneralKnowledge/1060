@@ -72,8 +72,16 @@ example that passes it is `docs/atlas-feed-example.json`. Both are checked in `t
 along with the village export itself.
 
 Files: `world.json` (what exists and who), `months.json` (events and the state after each month), `weeks.json`
-(weekly activity and, from `atlas-feed/2`, day plans). Every file carries the same `schema`: `atlas-village/1`
-today, `atlas-feed/2` once the additions below are written. Replay and a later live mode produce the same feed.
+(weekly activity), and `days.json` (the simulation's day plans for the months it kept them, `--day-months N`,
+default 1: about 1.75 MB a month for a 55-household village, so a window rather than the whole year). Every file
+carries the same `schema`: `atlas-village/1` today, `atlas-feed/2` once the additions below are written. Replay
+and a later live mode produce the same feed.
+
+How the client uses day plans: inside a planned week, play runs a clock by the hour (Monday to Sunday) and each
+person stands where their plan puts them at that hour. Sleeping and away are not drawn. A walk is drawn along the
+roads in its `route`, between the points where the walker joins and leaves each road; the route and its timing
+are simulated, the line along a road is the renderer's. A plan's `target` is a person or object id; activity names
+(demesne, fields, housework) go in `activity`, and the exporter moves them there until the simulation does.
 
 | Part | Required | Optional | Added in `atlas-feed/2` | Produced by |
 |---|---|---|---|---|

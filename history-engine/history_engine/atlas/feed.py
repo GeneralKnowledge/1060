@@ -29,6 +29,7 @@ NUM = (int, float)
 ID = re.compile(r"^[A-Za-z0-9_.:\-]+$")
 CAUSE = re.compile(r"^(v|r|roll|fact|start|news|cmd)(:[A-Za-z0-9_.:\-]+)?$")
 VERBS = {"working", "visiting", "travelling", "resting", "attending", "sleeping", "away", "eating", "meeting"}
+DAYS_PER_WEEK = 7
 
 # kind -> required fields (beyond id, kind, provenance, coverage, coverage_note, placed_by)
 OBJECT_FIELDS = {
@@ -59,7 +60,8 @@ def _need(obj: dict, fields: dict, where: str, out: list) -> None:
             out.append(f"{where}: {k} should be {getattr(t, '__name__', t)}, is {type(obj[k]).__name__}")
 
 
-def validate(world: dict, months: dict, weeks: dict) -> list[str]:
+def validate(world: dict, months: dict, weeks: dict, days: dict | None = None) -> list[str]:
+    """days: the day plans when they come in their own file (days.json's `day_plans`), else weeks['day_plans']."""
     out: list[str] = []
     for name, doc in (("world", world), ("months", months), ("weeks", weeks)):
         if doc.get("schema") not in SCHEMAS:
@@ -175,31 +177,41 @@ def validate(world: dict, months: dict, weeks: dict) -> list[str]:
         if pid not in people:
             out.append(f"weeks: unknown person {pid}")
 
-    for key, plans in weeks.get("day_plans", {}).items():          # atlas-feed/2: "<week index>:<day 0-5>"
+    for key, plans in (days if days is not None else weeks.get("day_plans", {})).items():   # "<week>:<day 0-6>"
+        wk_s, _, d_s = key.partition(":")
+        if not (wk_s.isdigit() and d_s.isdigit() and int(wk_s) < len(wk) and int(d_s) < DAYS_PER_WEEK):
+            out.append(f"day plan {key}: key must be <week index>:<day 0-6> of a week in the feed")
         for pid, entries in plans.items():
+            where = f"day plan {key} {pid}"
             if pid not in people:
-                out.append(f"day plan {key}: unknown person {pid}")
+                out.append(f"{where}: unknown person")
             end = 0.0
             for e in entries:
-                where = f"day plan {key} {pid}"
                 _need(e, {"start": NUM, "end": NUM, "verb": str, "place": str}, where, out)
                 if not (0 <= e.get("start", -1) < e.get("end", -1) <= 24):
                     out.append(f"{where}: times must satisfy 0 <= start < end <= 24 (hours)")
-                if e.get("start", 0) < end:
-                    out.append(f"{where}: entries overlap or are out of order")
+                if abs(e.get("start", 0) - end) > 1e-6:
+                    out.append(f"{where}: entries must follow on without gaps or overlaps ({end} then {e.get('start')})")
                 end = e.get("end", end)
                 if e.get("verb") not in VERBS:
                     out.append(f"{where}: unknown verb {e.get('verb')!r}")
                 if e.get("place") not in objects and e.get("verb") != "away":
                     out.append(f"{where}: place {e.get('place')} is not a world object")
-                if "target" in e and e["target"] not in people and e["target"] not in objects:
+                if "target" in e and e["target"] not in people and e["target"] not in objects and e.get("verb") != "away":
                     out.append(f"{where}: target {e['target']} is neither a person nor an object")
+                for ref in [e.get("from"), e.get("to")] + list(e.get("route") or []):
+                    if ref is not None and ref not in objects:
+                        out.append(f"{where}: walk names {ref}, not a world object")
+            if entries and abs(end - 24) > 1e-6:
+                out.append(f"{where}: the day must run to 24 h")
     return out
 
 
-def load(folder: str | Path) -> tuple[dict, dict, dict]:
+def load(folder: str | Path) -> tuple:
     d = Path(folder)
-    return tuple(json.loads((d / f"{n}.json").read_text()) for n in ("world", "months", "weeks"))
+    docs = [json.loads((d / f"{n}.json").read_text()) for n in ("world", "months", "weeks")]
+    days = json.loads((d / "days.json").read_text())["day_plans"] if (d / "days.json").exists() else None
+    return (*docs, days)
 
 
 def main(argv: list[str]) -> int:

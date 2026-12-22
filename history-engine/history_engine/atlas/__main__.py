@@ -9,11 +9,12 @@ ap.add_argument("--seed", type=int, default=1, help="simulation seed")
 ap.add_argument("--layout-seed", type=int, default=None, help="layout seed (realm region; default: the seed)")
 ap.add_argument("--year", type=int, default=1075, help="village: the year to export (twelve months)")
 ap.add_argument("--households", type=int, default=30, help="village: founding households (30 = the completeness gate village)")
+ap.add_argument("--day-months", type=int, default=1, help="village: months carrying hour-by-hour day plans (~2 MB each)")
 ap.add_argument("--out", default="build/atlas")
 a = ap.parse_args()
 if a.village:
     from .village import write
-    print(json.dumps(write(a.out, a.seed, a.year, households=a.households)))
+    print(json.dumps(write(a.out, a.seed, a.year, households=a.households, day_months=a.day_months)))
 else:
     from .export import write
     print(json.dumps(write(a.out, a.seed, a.layout_seed)))

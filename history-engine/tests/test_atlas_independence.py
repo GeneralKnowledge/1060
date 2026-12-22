@@ -175,6 +175,26 @@ def test_village_export_meets_the_feed_contract(watched):
     assert feed.validate(*atlas_village.build(dict(exp, _trade_households=set()), 1)) == []
 
 
+def test_day_plans_change_nothing_and_meet_the_contract():
+    """Turning on the simulation's day plans (step 4) leaves every record, ledger entry and end state as it was,
+    and the plans the exporter writes are a valid day feed: one place at a time, every hour of the day covered."""
+    from history_engine.atlas import feed
+    unit = YEAR * 12
+    exp = visual.export(offline=True, households=HOUSEHOLDS, seed=SEED, start=f"{YEAR}-01", months=MONTHS,
+                        end=END, tests=0, domesday=None, horizon=0,
+                        params={"days": True, "days_keep": (unit, unit)})
+    assert exp["days"]["kept"], "no day plans were kept"
+    assert exp["days"]["conflicts"] == 0
+    world, months, weeks = atlas_village.build(dict(exp, _trade_households=set()), 1)
+    days = weeks.pop("day_plans")
+    assert days and feed.validate(world, months, weeks, days) == []
+    pack = load_pack("england_1066")
+    pack["population"]["households"] = HOUSEHOLDS
+    v = Village(pack, SEED, 1066, [], end=END, params={"days": True, "days_keep": (unit, unit)})
+    v.run()
+    assert _digest(v) == _digest(_plain_run())
+
+
 def test_feed_example_meets_the_contract():
     from pathlib import Path
     from history_engine.atlas import feed

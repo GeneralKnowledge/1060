@@ -652,7 +652,27 @@ def build(exp: dict, seed: int) -> tuple[dict, dict, dict]:
                               "within_week": "not simulated: no positions inside a place, days or hours",
                               "house": "one per household, placed by the layout; occupancy from its members"}}
     months_doc = {"schema": SCHEMA, "realm_seed": exp["meta"]["seed"], "layout_seed": seed, "months": months}
+    if exp.get("days") and exp["days"]["kept"]:
+        weeks_doc["day_plans"] = day_plans(exp["days"], weeks, {o["id"] for o in objects} | {p["id"] for p in people})
     return world, months_doc, weeks_doc
+
+
+def day_plans(days: dict, weeks: list, ids: set | None = None) -> dict:
+    """The simulation's day plans (people/days.py), re-keyed to this feed's weeks: "<week index>:<day 0-6>". The
+    simulation counts weeks from its run's first month, four a month, seven days each; a day outside the feed's
+    weeks is dropped."""
+    index = {(w["unit"], w["week"]): w["index"] for w in weeks}
+    out = {}
+    for key, plans in days["kept"].items():
+        rw, d = (int(x) for x in key.split(":"))
+        k = index.get((days["start"] + rw // 4, rw % 4 + 1))
+        if k is None:
+            continue
+        if ids is not None:                     # a target that names no person or object is the activity's name
+            plans = {pid: [dict({k2: v2 for k2, v2 in e.items() if k2 != "target"}, activity=e["target"])
+                           if "target" in e and e["target"] not in ids else e for e in es] for pid, es in plans.items()}
+        out[f"{k}:{d}"] = plans
+    return out
 
 
 MISSING = [
@@ -683,17 +703,26 @@ RENDERER = ["the church's shape (a plain stone nave, chancel and tower: the kit 
             ]
 
 
-def write(out: str, seed: int = 1, year: int = 1075, months: int = 12, households: int = 30) -> dict:
+def write(out: str, seed: int = 1, year: int = 1075, months: int = 12, households: int = 30,
+          day_months: int = 1) -> dict:
+    """day_months: how many months (from the window's start) carry day plans; about 2 MB of JSON per month at
+    30 households, so the default keeps one. 0 = none."""
     from ..people import visual
+    params = {"days": True, "days_keep": (year * 12, year * 12 + day_months - 1)} if day_months else None
     exp = visual.export(offline=True, households=households, seed=seed, start=f"{year}-01", months=months,
                         end=f"{year + (months - 1) // 12}-{(months - 1) % 12 + 1:02d}", tests=0, domesday=None,
-                        horizon=0)
+                        horizon=0, params=params)
     exp["_trade_households"] = {p["household"] for p in exp["months"][1]["people"].values() if p["occupation"] == "smith"}
     world, months_doc, weeks_doc = build(exp, seed)
     os.makedirs(out, exist_ok=True)
-    for name, doc in (("world.json", world), ("months.json", months_doc), ("weeks.json", weeks_doc)):
+    days_doc = {"schema": SCHEMA, "day_plans": weeks_doc.pop("day_plans", {}),
+                "coverage": "each person's day, hour by hour, planned by the simulation (people/days.py); walks are "
+                            "simulated with their route, the line drawn along it is the renderer's"}
+    for name, doc in (("world.json", world), ("months.json", months_doc), ("weeks.json", weeks_doc),
+                      ("days.json", days_doc)):
         with open(os.path.join(out, name), "w") as f:
             json.dump(doc, f, separators=(",", ":"), sort_keys=True)
     return {"people": len(world["people"]), "households": len(world["households"]),
             "objects": len(world["objects"]), "weeks": len(weeks_doc["weeks"]),
-            "week_activities": sum(len(a) for a in weeks_doc["activity"].values())}
+            "week_activities": sum(len(a) for a in weeks_doc["activity"].values()),
+            "plan_days": len(days_doc["day_plans"])}

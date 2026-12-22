@@ -2362,9 +2362,57 @@ func _person_card(id: String) -> void:
 			fam.append(_plink(m))
 	t += "Lives with: %s\n" % (", ".join(fam) if fam else "nobody")
 	t += "[color=#bba]Looks: %s[/color]\n" % Figures.describe(id, p["sex"], _age(id), _look_kind(id, hid))
+	t += _today_strip(id)
 	t += "\n[url=live:%s][color=#e9c98c]» Follow this life[/color][/url]\n" % id if you != id else "\n[i]This is the life you follow.[/i]\n"
 	t += "\n[b]Their life so far[/b]\n" + _life_lines(id, 8)
 	_card(p["name"], t)
+
+
+func _today_strip(id: String) -> String:
+	## The person's planned day, as the simulation planned it: each stretch of the day, where, doing what, with whom.
+	## The current stretch is bold. These are the record's facts; what the person knew of others' days is not shown.
+	var es: Array = _today().get(id, [])
+	if es.is_empty():
+		return ""
+	var t := "\n[b]Today, %s[/b] [color=#888](the simulation's plan for the day)[/color]\n" % DAY_NAMES[day]
+	for e in es:
+		var verb: String = e["verb"]
+		var what: String = String(e.get("activity", "")).replace("_", " ")
+		var line := "%s–%s  %s" % [_clock(float(e["start"])), _clock(float(e["end"])), verb]
+		if what != "":
+			line += " (%s)" % what
+		if verb == "travelling":
+			line += " to %s" % _place_name(String(e["place"]), id)
+		elif verb != "away":
+			line += " at %s" % _place_name(String(e["place"]), id)
+		var tg: String = String(e.get("target", ""))
+		if people.has(tg):
+			line += ", with %s" % _plink(tg)
+		if hour >= float(e["start"]) and hour < float(e["end"]):
+			line = "[b]%s[/b]" % line
+		t += "· " + line + "\n"
+	return t
+
+
+func _clock(h: float) -> String:
+	return "%02d:%02d" % [int(h), int(fmod(h, 1.0) * 60.0)]      # a day's end shows as 24:00
+
+
+func _place_name(oid: String, pid: String) -> String:
+	var o: Dictionary = objs.get(oid, {})
+	var k: String = o.get("kind", "")
+	if k in ["house", "hall"]:
+		if o.get("household", "") == st_people.get(pid, {}).get("household", people[pid]["household"]):
+			return "home"
+		var mem := _members(String(o.get("household", "")))
+		return "the house of %s" % (_pname(mem[0]) if mem else "nobody")
+	if k == "toft":
+		return "the yard at home"
+	if k == "parcel":
+		return "a strip in the %s" % o.get("field", "fields")
+	if o.has("name"):
+		return String(o["name"])
+	return k.replace("_", " ") if k != "" else oid
 
 
 func _place_card(id: String) -> void:

@@ -76,6 +76,10 @@ class Places:
                       width=5, leads_to="the next village west"))
         self.add(_obj("road:east", "road", (length / 2 + 600, 0), points=[[length / 2 + 80, 0], [length / 2 + 1400, r.uniform(-120, 120)]],
                       width=5, leads_to="the market town"))
+        self.add(_obj("market", "market_town", (length / 2 + 1400, 0), "world-generated", users="the village's buying and selling",
+                      note="the market town down the east road: where trips to market go (a day there and back); not simulated inside"))
+        self.add(_obj("moot", "meeting_place", (-length / 2 - 1400, 0), "world-generated", users="the hundred court",
+                      note="where the hundred court meets, down the west road; the court's hearings are simulated"))
         self.add(_obj("green", "green", (0, 0), size=[60, 40], users="the village",
                       note="open ground in the middle of the street"))
         # church and churchyard at the west end, the hall at the east
@@ -290,6 +294,48 @@ class Places:
             return ss[(u * 4 + wk + zlib.crc32(p.id.encode())) % len(ss)] if ss else self.house_of.get(lh, "village")
         oid = SITES.get(kind, "village")
         return oid if oid in self.objects else "village"
+
+    # ---- getting about: which road each object is reached from, and how far
+
+    def connector(self, oid: str) -> str:
+        o = self.objects[oid]
+        k = o["kind"]
+        if k in ("strip", "furlong"):
+            return f"lane:{o['field'].split()[0]}field"
+        if oid in ("bld:mill", "stream", "meadow") and "lane:mill" in self.objects:
+            return "lane:mill"
+        if oid in ("common", "market"):
+            return "road:east"
+        if oid == "moot":
+            return "road:west"
+        if oid == "wood" and "path:wood" in self.objects:
+            return "path:wood"
+        if k == "road":
+            return oid
+        return "road:street"
+
+    def _entry(self, road: str, pos) -> list:
+        pts = self.objects[road].get("points") or [self.objects[road]["pos"]]
+        return min(pts, key=lambda q: math.hypot(q[0] - pos[0], q[1] - pos[1]))
+
+    def route(self, a: str, b: str) -> tuple[list, float]:
+        """The way from a to b along the village's roads: the objects passed, and the distance in metres."""
+        if a == b:
+            return [a], 0.0
+        pa, pb = self.objects[a]["pos"], self.objects[b]["pos"]
+        ca, cb = self.connector(a), self.connector(b)
+        ea, eb = self._entry(ca, pa), self._entry(cb, pb)
+        if ca == cb:
+            path = [a, ca, b]
+            d = math.hypot(pa[0] - ea[0], pa[1] - ea[1]) + math.hypot(ea[0] - eb[0], ea[1] - eb[1]) + \
+                math.hypot(eb[0] - pb[0], eb[1] - pb[1])
+        else:
+            sa = self._entry("road:street", ea) if ca != "road:street" else ea
+            sb = self._entry("road:street", eb) if cb != "road:street" else eb
+            path = [a] + [x for x in (ca, "road:street", cb) if x] + [b]
+            path = [x for i, x in enumerate(path) if i == 0 or x != path[i - 1]]
+            d = sum(math.hypot(p[0] - q[0], p[1] - q[1]) for p, q in zip([pa, ea, sa, sb, eb], [ea, sa, sb, eb, pb]))
+        return path, round(d, 1)
 
     def export(self) -> dict:
         return {"objects": [self.objects[k] for k in sorted(self.objects)], "log": list(self.log)}

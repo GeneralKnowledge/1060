@@ -309,7 +309,8 @@ func _daylight() -> void:
 	sun_light.rotation_degrees = Vector3(-maxf(elev, 4.0), lerpf(100.0, -100.0, clampf(t, 0.0, 1.0)), 0)
 	var low := 1.0 - clampf(elev / 25.0, 0.0, 1.0)
 	sun_light.light_color = Color(1.0, 0.92, 0.78).lerp(Color(1.0, 0.62, 0.38), low)
-	sun_light.light_energy = lerpf(0.10, 0.75, dusk)                    # night keeps a faint moonlight, so the map reads
+	sun_light.light_energy = lerpf(0.10, 0.75, dusk)
+	sun_light.shadow_opacity = lerpf(0.35, 0.75, clampf(elev / 30.0, 0.0, 1.0))   # a low sun's long shadows stay soft                    # night keeps a faint moonlight, so the map reads
 	if dusk < 0.5:
 		sun_light.light_color = Color(0.62, 0.70, 0.95)
 		sun_light.rotation_degrees = Vector3(-50, 30, 0)
@@ -1268,6 +1269,9 @@ func _obj_pos(id: String, pid: String) -> Vector3:
 		return P((mc[0][0] + mc[2][0]) / 2.0 + cos(a) * rr, (mc[0][1] + mc[2][1]) / 2.0 + sin(a) * rr)
 	if o.has("pos"):
 		return P(o["pos"][0] + cos(a) * 6.0, o["pos"][1] + sin(a) * 6.0)
+	if o.get("kind", "") == "parcel" and o.has("polygon") and o["polygon"].size() >= 4:
+		var q := _in_strip(o["polygon"], pid)          # somewhere along the strip they work (where on it is the renderer's)
+		return P(q.x, q.y)
 	if o.has("polygon"):
 		var c: Array = o["polygon"]
 		return P((c[0][0] + c[2][0]) / 2.0 + cos(a) * 5.0, (c[0][1] + c[2][1]) / 2.0 + sin(a) * 5.0)
@@ -1276,6 +1280,49 @@ func _obj_pos(id: String, pid: String) -> Vector3:
 		var p: Array = pts[pts.size() / 2]
 		return P(p[0] + cos(a) * 4.0, p[1] + sin(a) * 4.0)
 	return Vector3(INF, 0, 0)
+
+
+func _in_strip(c: Array, pid: String) -> Vector2:
+	var u := 0.2 + float(hash(pid + "u") % 600) / 1000.0
+	var v := 0.15 + float(hash(pid + "v") % 700) / 1000.0
+	var c0 := Vector2(c[0][0], c[0][1])
+	var c1 := Vector2(c[1][0], c[1][1])
+	var c2 := Vector2(c[2][0], c[2][1])
+	var c3 := Vector2(c[3][0], c[3][1])
+	return c0.lerp(c1, u).lerp(c3.lerp(c2, u), v)
+
+
+func _pose(n: Node3D, pid: String, verb: String, face: float) -> void:
+	## The simulated verb shown as a posture: bent to the work, sitting at rest, standing to attend or visit,
+	## upright and facing the way when walking. Only the posture is the renderer's.
+	if n.get_child_count() == 0:
+		return                                           # sprite mode: the body sheets keep their own idle frames
+	var body: Node3D = n.get_child(0)
+	if not n.has_meta("stoop"):
+		n.set_meta("stoop", -body.rotation.x)
+	var stoop: float = n.get_meta("stoop")
+	body.rotation.x = -(stoop + (0.55 if verb == "working" else 0.0))
+	body.position.y = -0.38 if verb == "resting" else 0.0
+	body.position.z = 0.12 if verb == "working" else 0.0
+	n.rotation.y = face if face != INF else float(hash(pid) % 628) / 100.0
+
+
+func _facing(pid: String, plan: Dictionary, at: String) -> float:
+	## Which way a person faces: along the road when walking, down the strip when working it, toward the building
+	## they are at otherwise. INF = no reason to face anywhere in particular.
+	if plan.get("verb", "") == "travelling":
+		var path := _walk_path(pid, plan)
+		if path.size() >= 2:
+			var t := clampf((hour - float(plan["start"])) / maxf(0.001, float(plan["end"]) - float(plan["start"])), 0.0, 0.99)
+			var d := _along_path(path, minf(t + 0.01, 1.0)) - _along_path(path, t)
+			if d.length() > 0.001:
+				return atan2(d.x, d.y) + PI            # layout y is north (-z), Godot faces -z
+	var o: Dictionary = objs.get(at, {})
+	if o.get("kind", "") == "parcel" and o.has("polygon") and o["polygon"].size() >= 4:
+		var c: Array = o["polygon"]
+		var d2 := Vector2(c[3][0] - c[0][0], c[3][1] - c[0][1])
+		return atan2(d2.x, d2.y) + (PI if hash(pid) % 2 == 0 else 0.0) + PI
+	return INF
 
 
 func _look(pid: String) -> Dictionary:
@@ -1456,7 +1503,8 @@ func _people() -> void:
 		n.visible = pos.x != INF
 		if n.visible:
 			n.position = pos
-			n.rotation.y = float(hash(pid) % 628) / 100.0
+			var verb: String = plan.get("verb", "working" if located.has(pid) else "resting")
+			_pose(n, pid, verb, _facing(pid, plan, at))
 			_set_transparency(n, tr)
 		n.scale = Vector3.ONE * FIG_SCALE * (1.0 if pid != selected else 1.25)   # drawn larger than life so people can be seen
 		n.set_meta("fade", tr)

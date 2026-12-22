@@ -1,0 +1,1086 @@
+# Jesus, the Twelve and the first generation of the Jesus movement (c. 4 BCE - 100 CE).
+#
+# The second test of People & Journeys: an uneven and contested record. Most
+# of what is known about the disciples comes from religious texts (the
+# gospels, Acts, Paul's letters); a few facts are also in independent
+# historians (Tacitus, Josephus) or inscriptions; their later lives are mostly
+# later tradition, often in competing versions; much is simply unknown.
+# The label on every record says which. Nothing here turns a religious-text
+# account or a tradition into an established fact: such records are
+# "recorded in religious texts" or "later tradition", never verified or
+# corroborated, and their status stays "inferred" (curator-written,
+# citations unchecked). Claims of the miraculous are recorded as what the
+# texts report, never as events the engine replays as history.
+
+id = "disciples"
+title = "Jesus and the disciples"
+capitals = {}
+
+# ---------------------------------------------------------------- places
+[[place]]
+id = "nazareth"
+name = "Nazareth"
+lon = 35.30
+lat = 32.70
+km = 2
+region = "galilee"
+enwiki = "Nazareth"
+[[place]]
+id = "bethlehem"
+name = "Bethlehem"
+lon = 35.20
+lat = 31.70
+km = 2
+region = "judaea"
+enwiki = "Bethlehem"
+[[place]]
+id = "capernaum"
+name = "Capernaum"
+lon = 35.575
+lat = 32.881
+km = 1
+region = "galilee"
+enwiki = "Capernaum"
+[[place]]
+id = "bethsaida"
+name = "Bethsaida (site debated)"
+lon = 35.63
+lat = 32.91
+km = 5
+region = "galilee"
+enwiki = "Bethsaida"
+[[place]]
+id = "sea_of_galilee"
+name = "Sea of Galilee shore"
+lon = 35.59
+lat = 32.82
+km = 10
+region = "galilee"
+enwiki = "Sea_of_Galilee"
+[[place]]
+id = "jordan"
+name = "River Jordan near Jericho (traditional baptism site)"
+lon = 35.55
+lat = 31.84
+km = 15
+region = "judaea"
+enwiki = "Al-Maghtas"
+[[place]]
+id = "caesarea_philippi"
+name = "Caesarea Philippi"
+lon = 35.69
+lat = 33.25
+km = 2
+region = "galilee"
+enwiki = "Caesarea_Philippi"
+[[place]]
+id = "jerusalem"
+name = "Jerusalem"
+lon = 35.23
+lat = 31.78
+km = 1
+region = "judaea"
+enwiki = "Jerusalem"
+[[place]]
+id = "caesarea_maritima"
+name = "Caesarea Maritima"
+lon = 34.89
+lat = 32.50
+km = 2
+region = "judaea"
+enwiki = "Caesarea_Maritima"
+[[place]]
+id = "damascus"
+name = "Damascus"
+lon = 36.30
+lat = 33.51
+km = 2
+region = "syria"
+enwiki = "Damascus"
+[[place]]
+id = "antioch"
+name = "Antioch"
+lon = 36.16
+lat = 36.20
+km = 2
+region = "syria"
+enwiki = "Antioch"
+[[place]]
+id = "tarsus"
+name = "Tarsus"
+lon = 34.90
+lat = 36.92
+km = 3
+region = "cilicia"
+enwiki = "Tarsus,_Mersin"
+[[place]]
+id = "corinth"
+name = "Corinth"
+lon = 22.88
+lat = 37.91
+km = 3
+region = "achaea"
+enwiki = "Ancient_Corinth"
+[[place]]
+id = "ephesus"
+name = "Ephesus"
+lon = 27.34
+lat = 37.94
+km = 2
+region = "asia"
+enwiki = "Ephesus"
+[[place]]
+id = "hierapolis"
+name = "Hierapolis (Phrygia)"
+lon = 29.13
+lat = 37.93
+km = 2
+region = "asia"
+enwiki = "Hierapolis"
+[[place]]
+id = "rome"
+name = "Rome"
+lon = 12.48
+lat = 41.89
+km = 3
+region = "italy"
+enwiki = "Rome"
+[[place]]
+id = "patras"
+name = "Patras (Achaea)"
+lon = 21.73
+lat = 38.25
+km = 3
+region = "achaea"
+enwiki = "Patras"
+[[place]]
+id = "scythia_minor"
+name = "Scythia (the lower Danube and Black Sea coast)"
+lon = 28.6
+lat = 44.4
+km = 250
+region = "scythia"
+enwiki = "Scythia_Minor_(Roman_province)"
+[[place]]
+id = "parthia"
+name = "Parthia (the Parthian empire, unspecific)"
+lon = 54.0
+lat = 36.0
+km = 500
+region = "parthia"
+[[place]]
+id = "edessa"
+name = "Edessa (Urfa)"
+lon = 38.79
+lat = 37.16
+km = 3
+region = "osroene"
+enwiki = "Edessa"
+[[place]]
+id = "mylapore"
+name = "Mylapore (Chennai)"
+lon = 80.27
+lat = 13.03
+km = 5
+region = "india"
+enwiki = "Mylapore"
+[[place]]
+id = "armenia"
+name = "Armenia (Artaxata, unspecific)"
+lon = 44.6
+lat = 39.95
+km = 200
+region = "armenia"
+
+# ---------------------------------------------------------------- people
+# Births: no source gives a birth year for any disciple. Estimates exist only
+# so a life can sit on a timeline; they are labelled curator's inference.
+
+[[person]]
+id = "jesus"
+name = "Jesus of Nazareth"
+atlas = "c:jesus"
+enwiki = "Jesus"
+sex = "m"
+born = { date = "-5", circa = true, span = 3, place = "nazareth", attested = ["matthew", "luke"], note = "Matthew and Luke place the birth under Herod the Great (died 4 BCE) and at Bethlehem; most historians take Nazareth as his home town. The Bethlehem birth is kept as a competing version." }
+died = { date = "30-04", circa = true, span = 3, place = "jerusalem", attested = ["tacitus", "josephus", "mark", "john", "paul"], event = "crucifixion", note = "Executed under Pontius Pilate; year 30 or 33 is debated" }
+born_versions = [ { field = "place", value = "bethlehem", attested = ["matthew", "luke"], note = "The two infancy narratives agree on Bethlehem but differ on almost everything else" } ]
+
+[[person]]
+id = "simon_peter"
+name = "Simon Peter (Cephas)"
+short = "Peter"
+enwiki = "Saint_Peter"
+sex = "m"
+born = { date = "-1", circa = true, span = 10, place = "bethsaida", attested = ["john"], note = "John gives Bethsaida as his home town; Mark puts his house at Capernaum. Year estimated." }
+died = { date = "65", circa = true, span = 4, attested = ["clement", "john"], note = "1 Clement says Peter died a witness; John 21 alludes to his death. Neither names the place. Rome and crucifixion come from later tradition (see his journey).", event = "death_of_peter" }
+
+[[person]]
+id = "andrew"
+name = "Andrew"
+enwiki = "Andrew_the_Apostle"
+sex = "m"
+born = { date = "-1", circa = true, span = 10, place = "bethsaida", attested = ["john"], note = "Peter's brother. Year estimated." }
+died = { date = "60", circa = true, span = 10, place = "patras", attested = ["acts_of_andrew"], note = "Martyrdom at Patras is later tradition (Acts of Andrew); the X-shaped cross is later still" }
+
+[[person]]
+id = "james_son_of_zebedee"
+name = "James son of Zebedee"
+short = "James (Zebedee)"
+enwiki = "James_the_Great"
+sex = "m"
+born = { date = "1", circa = true, span = 10, attested = ["curator"], note = "Year estimated" }
+died = { date = "44-03", circa = true, place = "jerusalem", attested = ["acts"], event = "execution_of_james_zebedee" }
+
+[[person]]
+id = "john_son_of_zebedee"
+name = "John son of Zebedee"
+short = "John (Zebedee)"
+enwiki = "John_the_Apostle"
+sex = "m"
+born = { date = "5", circa = true, span = 10, attested = ["curator"], note = "Year estimated" }
+died = { date = "100", circa = true, span = 10, place = "ephesus", attested = ["irenaeus", "eusebius"], note = "Irenaeus' tradition: John lived at Ephesus into Trajan's reign. A competing tradition (a Papias fragment quoted by later writers) has him killed early, like his brother." }
+died_versions = [ { field = "date", value = "44-62, killed in Judaea", attested = ["eusebius"], note = "Papias fragment, transmitted only late; disputed" } ]
+
+[[person]]
+id = "philip_apostle"
+name = "Philip the Apostle"
+short = "Philip"
+enwiki = "Philip_the_Apostle"
+sex = "m"
+born = { date = "1", circa = true, span = 10, place = "bethsaida", attested = ["john"], note = "Year estimated" }
+died = { date = "80", circa = true, span = 15, place = "hierapolis", attested = ["eusebius"], note = "Polycrates of Ephesus (via Eusebius) puts Philip's grave at Hierapolis; he may be confusing him with Philip the Evangelist" }
+
+[[person]]
+id = "bartholomew"
+name = "Bartholomew"
+enwiki = "Bartholomew_the_Apostle"
+sex = "m"
+born = { date = "1", circa = true, span = 10, attested = ["curator"], note = "Year estimated; sometimes identified with John's Nathanael (an inference)" }
+died = { date = "70", unknown = true, attested = [], note = "Unknown. Eusebius reports a tradition that he reached India; later traditions put his death in Armenia." }
+
+[[person]]
+id = "matthew_apostle"
+name = "Matthew (Levi)"
+short = "Matthew"
+enwiki = "Matthew_the_Apostle"
+sex = "m"
+born = { date = "1", circa = true, span = 10, attested = ["curator"], note = "Year estimated" }
+died = { date = "70", unknown = true, attested = [], note = "Unknown; later traditions disagree (Ethiopia, Persia, Parthia)." }
+
+[[person]]
+id = "thomas_apostle"
+name = "Thomas (Didymus)"
+short = "Thomas"
+enwiki = "Thomas_the_Apostle"
+sex = "m"
+born = { date = "1", circa = true, span = 10, attested = ["curator"], note = "Year estimated" }
+died = { date = "72", circa = true, span = 5, place = "mylapore", attested = ["acts_of_thomas"], note = "Indian (Mylapore) tradition rests on the 3rd-century Acts of Thomas and the Saint Thomas Christians' own tradition; Origen (via Eusebius) gives Parthia instead." }
+died_versions = [ { field = "place", value = "parthia", attested = ["eusebius"], note = "Origen, quoted by Eusebius: Thomas's mission field was Parthia" } ]
+
+[[person]]
+id = "james_son_of_alphaeus"
+name = "James son of Alphaeus"
+short = "James (Alphaeus)"
+enwiki = "James,_son_of_Alphaeus"
+sex = "m"
+born = { date = "1", circa = true, span = 10, attested = ["curator"], note = "Year estimated" }
+died = { date = "62", unknown = true, attested = [], note = "Unknown. Often conflated with other Jameses in later tradition." }
+
+[[person]]
+id = "thaddaeus"
+name = "Thaddaeus (or Judas son of James)"
+short = "Thaddaeus"
+enwiki = "Jude_the_Apostle"
+sex = "m"
+born = { date = "1", circa = true, span = 10, attested = ["curator"], note = "Year estimated" }
+died = { date = "65", unknown = true, attested = [], note = "Unknown; later tradition sends him to Edessa or Persia with Simon." }
+
+[[person]]
+id = "simon_the_zealot"
+name = "Simon the Zealot"
+short = "Simon the Zealot"
+enwiki = "Simon_the_Zealot"
+sex = "m"
+born = { date = "1", circa = true, span = 10, attested = ["curator"], note = "Year estimated" }
+died = { date = "65", unknown = true, attested = [], note = "Unknown; traditions disagree (Persia, Egypt, Britain)." }
+
+[[person]]
+id = "judas_iscariot"
+name = "Judas Iscariot"
+short = "Judas Iscariot"
+enwiki = "Judas_Iscariot"
+sex = "m"
+born = { date = "1", circa = true, span = 10, attested = ["curator"], note = "Year estimated" }
+died = { date = "30-05", circa = true, span = 3, place = "jerusalem", attested = ["matthew"], event = "death_of_judas", note = "Matthew: he hanged himself. Acts gives a different death; both are kept." }
+
+[[person]]
+id = "matthias"
+name = "Matthias"
+enwiki = "Saint_Matthias"
+sex = "m"
+born = { date = "1", circa = true, span = 10, attested = ["curator"], note = "Year estimated" }
+died = { date = "80", unknown = true, attested = [], note = "Unknown; later traditions disagree." }
+
+[[person]]
+id = "paul_the_apostle"
+name = "Paul of Tarsus"
+short = "Paul"
+atlas = "c:paul_the_apostle"
+enwiki = "Paul_the_Apostle"
+sex = "m"
+born = { date = "5", circa = true, span = 5, place = "tarsus", attested = ["acts"], note = "Tarsus from Acts; Paul's own letters do not say. Year estimated." }
+died = { date = "65", circa = true, span = 3, attested = ["clement"], event = "death_of_paul", note = "1 Clement says Paul died a witness after reaching 'the limit of the west'; Rome and beheading are later tradition." }
+
+[[person]]
+id = "james_brother_of_jesus"
+name = "James, brother of Jesus"
+short = "James (brother of Jesus)"
+enwiki = "James,_brother_of_Jesus"
+sex = "m"
+born = { date = "1", circa = true, span = 10, attested = ["curator"], note = "Year estimated" }
+died = { date = "62", place = "jerusalem", attested = ["josephus"], event = "execution_of_james_brother" }
+
+[[person]]
+id = "mary_magdalene"
+name = "Mary Magdalene"
+enwiki = "Mary_Magdalene"
+sex = "f"
+born = { date = "1", circa = true, span = 10, attested = ["curator"], note = "Year estimated" }
+died = { date = "60", unknown = true, attested = [], note = "Unknown. Her later identification as a repentant prostitute (Gregory the Great, 591) and the Provence legend are much later traditions." }
+
+[[person]]
+id = "pontius_pilate"
+name = "Pontius Pilate"
+short = "Pilate"
+enwiki = "Pontius_Pilate"
+sex = "m"
+born = { date = "-12", circa = true, span = 10, attested = ["curator"], note = "Year estimated" }
+died = { date = "39", unknown = true, attested = [], note = "Unknown after his recall in 36/37." }
+
+[[person]]
+id = "herod_antipas"
+name = "Herod Antipas"
+enwiki = "Herod_Antipas"
+sex = "m"
+born = { date = "-20", circa = true, span = 2, attested = ["josephus"] }
+died = { date = "40", circa = true, span = 2, attested = ["josephus"], note = "Exiled to Gaul in 39; died in exile" }
+
+[[person]]
+id = "herod_agrippa_i"
+name = "Herod Agrippa I"
+enwiki = "Herod_Agrippa_I"
+sex = "m"
+born = { date = "-11", circa = true, attested = ["josephus"] }
+died = { date = "44-06", circa = true, place = "caesarea_maritima", attested = ["josephus", "acts"], note = "Dies suddenly during games at Caesarea, some time after Passover 44" }
+
+[[person]]
+id = "nero"
+name = "Nero"
+enwiki = "Nero"
+sex = "m"
+born = { date = "37-12-15", place = "rome", attested = ["tacitus"], note = "Born at Antium; Rome used as the place on this map" }
+died = { date = "68-06-09", place = "rome", attested = ["tacitus"] }
+
+# ---------------------------------------------------------------- events
+[[event]]
+id = "baptism_by_john"
+name = "Jesus is baptised by John the Baptist"
+date = "28"
+circa = true
+span = 2
+place = "jordan"
+roles = { jesus = "took_part" }
+needs = ["jesus"]
+attested = ["mark", "john"]
+text = "Jesus is baptised by John in the Jordan. (Josephus independently describes John the Baptist and his execution by Antipas, but not Jesus' baptism.)"
+
+[[event]]
+id = "calling_of_the_first_disciples"
+name = "Peter, Andrew, James and John are called"
+date = "28"
+circa = true
+span = 2
+place = "sea_of_galilee"
+requires = ["baptism_by_john:enabling"]
+roles = { jesus = "took_part", simon_peter = "took_part", andrew = "took_part", james_son_of_zebedee = "took_part", john_son_of_zebedee = "took_part" }
+needs = ["jesus"]
+attested = ["mark", "matthew", "luke"]
+text = "Mark: fishermen called from their nets by the lake."
+versions = [ { field = "text", value = "Andrew, a disciple of John the Baptist, meets Jesus first by the Jordan and brings his brother Simon", attested = ["john"], note = "John's account differs in place and order" } ]
+
+[[event]]
+id = "calling_of_matthew"
+name = "The tax collector Levi or Matthew is called"
+date = "28"
+circa = true
+span = 2
+place = "capernaum"
+requires = ["calling_of_the_first_disciples:enabling"]
+roles = { jesus = "took_part", matthew_apostle = "took_part" }
+needs = ["jesus"]
+attested = ["mark", "matthew"]
+versions = [ { field = "name", value = "Mark and Luke call him Levi son of Alphaeus; Matthew calls him Matthew", attested = ["mark", "luke"], note = "Identity of Levi and Matthew is a harmonisation" } ]
+
+[[event]]
+id = "appointing_the_twelve"
+name = "The Twelve are appointed"
+date = "29"
+circa = true
+span = 2
+place = "capernaum"
+requires = ["calling_of_the_first_disciples:necessary"]
+roles = { jesus = "took_part", simon_peter = "took_part", andrew = "took_part", james_son_of_zebedee = "took_part", john_son_of_zebedee = "took_part", philip_apostle = "took_part", bartholomew = "took_part", matthew_apostle = "took_part", thomas_apostle = "took_part", james_son_of_alphaeus = "took_part", thaddaeus = "took_part", simon_the_zealot = "took_part", judas_iscariot = "took_part" }
+needs = ["jesus"]
+attested = ["mark", "matthew", "luke", "acts", "paul"]
+text = "A circle of twelve is named. Paul (1 Corinthians 15) already knows of 'the Twelve' about twenty years later, without naming them."
+versions = [ { field = "members", value = "Judas son of James instead of Thaddaeus", attested = ["luke", "acts"], note = "Mark and Matthew name Thaddaeus; Luke and Acts name Judas son of James; John names neither list. The two may or may not be one man." } ]
+
+[[event]]
+id = "mission_of_the_twelve"
+name = "The Twelve are sent out two by two"
+date = "29"
+circa = true
+span = 2
+place = "sea_of_galilee"
+requires = ["appointing_the_twelve:necessary"]
+roles = { jesus = "ordered", simon_peter = "took_part", andrew = "took_part", james_son_of_zebedee = "took_part", john_son_of_zebedee = "took_part", philip_apostle = "took_part", bartholomew = "took_part", matthew_apostle = "took_part", thomas_apostle = "took_part", james_son_of_alphaeus = "took_part", thaddaeus = "took_part", simon_the_zealot = "took_part", judas_iscariot = "took_part" }
+needs = ["jesus"]
+attested = ["mark", "matthew", "luke"]
+text = "They go through the villages of Galilee preaching; the texts report healings and exorcisms."
+
+[[event]]
+id = "confession_at_caesarea_philippi"
+name = "Peter's confession near Caesarea Philippi"
+date = "29"
+circa = true
+span = 2
+place = "caesarea_philippi"
+requires = ["appointing_the_twelve:enabling"]
+roles = { jesus = "took_part", simon_peter = "took_part" }
+needs = ["jesus", "simon_peter"]
+attested = ["mark", "matthew", "luke"]
+
+[[event]]
+id = "entry_into_jerusalem"
+name = "Jesus and the disciples go up to Jerusalem for Passover"
+date = "30-04"
+circa = true
+span = 3
+place = "jerusalem"
+requires = ["appointing_the_twelve:enabling"]
+roles = { jesus = "took_part", simon_peter = "took_part", andrew = "took_part", james_son_of_zebedee = "took_part", john_son_of_zebedee = "took_part", philip_apostle = "took_part", bartholomew = "took_part", matthew_apostle = "took_part", thomas_apostle = "took_part", james_son_of_alphaeus = "took_part", thaddaeus = "took_part", simon_the_zealot = "took_part", judas_iscariot = "took_part", mary_magdalene = "took_part" }
+needs = ["jesus"]
+attested = ["mark", "john"]
+note = "John has several earlier visits to Jerusalem; Mark has only this one."
+
+[[event]]
+id = "last_supper"
+name = "The last supper"
+date = "30-04"
+circa = true
+span = 3
+place = "jerusalem"
+requires = ["entry_into_jerusalem:necessary"]
+roles = { jesus = "took_part", simon_peter = "took_part", andrew = "took_part", james_son_of_zebedee = "took_part", john_son_of_zebedee = "took_part", philip_apostle = "took_part", bartholomew = "took_part", matthew_apostle = "took_part", thomas_apostle = "took_part", james_son_of_alphaeus = "took_part", thaddaeus = "took_part", simon_the_zealot = "took_part", judas_iscariot = "took_part" }
+needs = ["jesus"]
+attested = ["mark", "paul", "john"]
+text = "Paul's account (1 Corinthians 11) is the earliest written, about 25 years later."
+versions = [ { field = "date", value = "the evening before Passover, not a Passover meal", attested = ["john"], note = "John dates the crucifixion to the day of preparation; the synoptics make the supper the Passover meal" } ]
+
+[[event]]
+id = "arrest"
+name = "Arrest in Gethsemane; the disciples flee; Peter's denial"
+date = "30-04"
+circa = true
+span = 3
+place = "jerusalem"
+requires = ["last_supper:necessary"]
+roles = { jesus = "victim", judas_iscariot = "carried_out", simon_peter = "witnessed" }
+needs = ["jesus", "judas_iscariot"]
+attested = ["mark", "john"]
+text = "Judas leads the arresting party. The disciples scatter; Peter follows to the high priest's courtyard and denies knowing Jesus."
+
+[[event]]
+id = "crucifixion"
+atlas = "life_of_jesus_and_early_church"
+name = "Jesus is crucified under Pontius Pilate"
+date = "30-04"
+circa = true
+span = 3
+place = "jerusalem"
+requires = ["arrest:necessary"]
+roles = { jesus = "victim", pontius_pilate = "ordered", mary_magdalene = "witnessed", simon_peter = "heard_later", andrew = "heard_later", james_son_of_zebedee = "heard_later", john_son_of_zebedee = "heard_later", matthew_apostle = "heard_later", thomas_apostle = "heard_later", philip_apostle = "heard_later", bartholomew = "heard_later", james_son_of_alphaeus = "heard_later", thaddaeus = "heard_later", simon_the_zealot = "heard_later" }
+needs = ["jesus", "pontius_pilate"]
+attested = ["tacitus", "josephus", "mark", "john", "paul"]
+text = "Executed by Roman crucifixion on the prefect's order. Tacitus and Josephus confirm the execution under Pilate independently of the Christian texts. Mark names women, Mary Magdalene among them, watching from a distance; the male disciples had fled."
+kind = "death"
+subject = "jesus"
+versions = [ { field = "roles.john_son_of_zebedee", value = "witnessed", attested = ["john"], note = "Only John's gospel puts 'the disciple whom Jesus loved' at the cross; his identification with John son of Zebedee is later tradition" }, { field = "date", value = "33-04", attested = ["curator"], note = "Both 30 and 33 fit a Friday Passover; scholars divide" } ]
+
+[[event]]
+id = "death_of_judas"
+name = "Death of Judas Iscariot"
+date = "30-05"
+circa = true
+span = 3
+place = "jerusalem"
+requires = ["arrest:necessary"]
+roles = { judas_iscariot = "victim" }
+needs = ["judas_iscariot"]
+attested = ["matthew"]
+text = "Matthew: Judas returns the silver and hangs himself; the priests buy a potter's field with it."
+kind = "death"
+subject = "judas_iscariot"
+versions = [ { field = "text", value = "He buys a field himself and dies from a fall there", attested = ["acts"], note = "Acts 1 gives a different death; a still more lurid version is attributed to Papias. The texts cannot both be literal." } ]
+
+[[event]]
+id = "resurrection_reports"
+name = "The disciples report that Jesus has been raised and has appeared to them"
+date = "30-04"
+circa = true
+span = 3
+place = "jerusalem"
+requires = ["crucifixion:necessary"]
+roles = { simon_peter = "took_part", mary_magdalene = "took_part", james_brother_of_jesus = "took_part", john_son_of_zebedee = "took_part" }
+needs = ["simon_peter"]
+attested = ["paul", "mark", "john", "luke"]
+text = "Recorded as a belief and a report, not as an event the engine treats as history: Paul's list (1 Corinthians 15) names Cephas, the Twelve, James and himself; the gospels' empty-tomb accounts name Mary Magdalene first."
+
+[[event]]
+id = "matthias_chosen"
+name = "Matthias is chosen to replace Judas"
+date = "30-05"
+circa = true
+span = 3
+place = "jerusalem"
+requires = ["death_of_judas:necessary"]
+roles = { matthias = "took_part", simon_peter = "commanded" }
+needs = ["matthias"]
+attested = ["acts"]
+
+[[event]]
+id = "jerusalem_community"
+name = "The Jerusalem community forms around Peter, John and James"
+date = "31"
+circa = true
+span = 3
+place = "jerusalem"
+requires = ["resurrection_reports:enabling"]
+roles = { simon_peter = "took_part", john_son_of_zebedee = "took_part", james_brother_of_jesus = "took_part" }
+attested = ["acts", "paul"]
+
+[[event]]
+id = "conversion_of_paul"
+name = "Paul, a persecutor of the movement, joins it"
+date = "34"
+circa = true
+span = 2
+place = "damascus"
+requires = ["jerusalem_community:enabling"]
+roles = { paul_the_apostle = "took_part" }
+needs = ["paul_the_apostle"]
+attested = ["paul", "acts"]
+text = "Paul's own letters (Galatians 1) speak of a revelation and of Damascus; Acts dramatises it as the road to Damascus."
+
+[[event]]
+id = "paul_visits_cephas"
+name = "Paul spends fifteen days with Cephas in Jerusalem and meets James"
+date = "37"
+circa = true
+span = 2
+place = "jerusalem"
+requires = ["conversion_of_paul:necessary"]
+roles = { paul_the_apostle = "took_part", simon_peter = "took_part", james_brother_of_jesus = "took_part" }
+needs = ["paul_the_apostle"]
+attested = ["paul"]
+text = "Galatians 1:18-19, Paul's first-hand account."
+
+[[event]]
+id = "execution_of_james_zebedee"
+name = "Herod Agrippa I has James son of Zebedee executed"
+date = "44-03"
+circa = true
+place = "jerusalem"
+requires = ["jerusalem_community:enabling"]
+roles = { herod_agrippa_i = "ordered", james_son_of_zebedee = "victim", simon_peter = "heard_later" }
+needs = ["herod_agrippa_i", "james_son_of_zebedee"]
+attested = ["acts"]
+text = "The first of the Twelve known to die. Agrippa's own death in 44 (Josephus) dates it; the execution itself is told only in Acts."
+kind = "death"
+subject = "james_son_of_zebedee"
+
+[[event]]
+id = "peter_imprisoned"
+name = "Peter is imprisoned by Agrippa and escapes"
+date = "44-04"
+circa = true
+place = "jerusalem"
+requires = ["jerusalem_community:enabling"]
+roles = { herod_agrippa_i = "ordered", simon_peter = "victim" }
+needs = ["herod_agrippa_i", "simon_peter"]
+attested = ["acts"]
+text = "Acts 12 tells the escape as a miraculous release by an angel; recorded here only as what Acts reports. Peter then 'went to another place'."
+
+[[event]]
+id = "jerusalem_council"
+name = "The Jerusalem meeting: James, Cephas and John agree Paul's mission to the gentiles"
+date = "49"
+circa = true
+span = 2
+place = "jerusalem"
+requires = ["paul_visits_cephas:enabling"]
+roles = { paul_the_apostle = "took_part", simon_peter = "took_part", james_brother_of_jesus = "took_part", john_son_of_zebedee = "took_part" }
+needs = ["paul_the_apostle", "james_brother_of_jesus"]
+attested = ["paul", "acts"]
+text = "Galatians 2 calls James, Cephas and John the 'pillars'. Acts 15 tells it differently, with a formal decree Paul never mentions."
+
+[[event]]
+id = "incident_at_antioch"
+name = "Paul confronts Peter at Antioch"
+date = "49"
+circa = true
+span = 2
+place = "antioch"
+requires = ["jerusalem_council:enabling"]
+roles = { paul_the_apostle = "took_part", simon_peter = "took_part", james_brother_of_jesus = "heard_later" }
+needs = ["paul_the_apostle", "simon_peter"]
+attested = ["paul"]
+text = "Peter stops eating with gentile believers after envoys from James arrive; Paul opposes him to his face (Galatians 2:11-14). Only Paul's side survives."
+
+[[event]]
+id = "paul_in_corinth"
+name = "Paul founds the community at Corinth"
+date = "51"
+circa = true
+span = 1
+place = "corinth"
+requires = ["conversion_of_paul:necessary"]
+roles = { paul_the_apostle = "took_part" }
+needs = ["paul_the_apostle"]
+attested = ["acts", "paul"]
+text = "Acts ties this stay to the proconsul Gallio, whom an inscription at Delphi dates to about 51-52: the inscription dates Gallio, not Paul."
+
+[[event]]
+id = "paul_in_ephesus"
+name = "Paul at Ephesus"
+date = "53"
+circa = true
+span = 2
+place = "ephesus"
+requires = ["paul_in_corinth:enabling"]
+roles = { paul_the_apostle = "took_part" }
+needs = ["paul_the_apostle"]
+attested = ["paul", "acts"]
+
+[[event]]
+id = "paul_arrested"
+name = "Paul is arrested in Jerusalem, held at Caesarea and sent to Rome"
+date = "57"
+circa = true
+span = 2
+end = "60"
+place = "caesarea_maritima"
+requires = ["paul_in_ephesus:enabling"]
+roles = { paul_the_apostle = "victim", james_brother_of_jesus = "witnessed" }
+needs = ["paul_the_apostle"]
+attested = ["acts"]
+
+[[event]]
+id = "execution_of_james_brother"
+name = "James the brother of Jesus is stoned on the high priest Ananus' orders"
+date = "62"
+place = "jerusalem"
+roles = { james_brother_of_jesus = "victim" }
+needs = ["james_brother_of_jesus"]
+attested = ["josephus"]
+text = "Josephus (Antiquities 20.200), who names him 'the brother of Jesus who was called Christ'."
+kind = "death"
+subject = "james_brother_of_jesus"
+versions = [ { field = "text", value = "Thrown from the Temple pinnacle, stoned and clubbed", attested = ["eusebius"], note = "Hegesippus, quoted by Eusebius" } ]
+
+[[event]]
+id = "neronian_persecution"
+name = "The fire of Rome and Nero's persecution of Christians"
+date = "64-07"
+place = "rome"
+roles = { nero = "ordered" }
+needs = ["nero"]
+attested = ["tacitus"]
+text = "Tacitus (Annals 15.44): Nero blames the Christians for the fire and has many executed."
+
+[[event]]
+id = "death_of_peter"
+name = "Peter dies a martyr"
+date = "65"
+circa = true
+span = 4
+requires = ["jerusalem_community:enabling"]
+roles = { simon_peter = "victim" }
+needs = ["simon_peter"]
+attested = ["clement", "john"]
+text = "1 Clement 5 and John 21 say or imply he died a witness; they give no place."
+kind = "death"
+subject = "simon_peter"
+versions = [ { field = "text", value = "Crucified at Rome under Nero, head downwards", attested = ["eusebius"], note = "Dionysius of Corinth (c. 170) and Origen, via Eusebius; the tomb under St Peter's is debated" } ]
+
+[[event]]
+id = "death_of_paul"
+name = "Paul dies a martyr"
+date = "65"
+circa = true
+span = 3
+requires = ["paul_arrested:enabling"]
+roles = { paul_the_apostle = "victim", nero = "ordered" }
+needs = ["paul_the_apostle"]
+attested = ["clement"]
+text = "1 Clement 5: Paul 'bore witness before the rulers' and departed this world."
+kind = "death"
+subject = "paul_the_apostle"
+versions = [ { field = "text", value = "Beheaded at Rome under Nero", attested = ["eusebius"], note = "Later tradition" } ]
+
+# ---------------------------------------------------------------- journeys
+[[stay]]
+person = "jesus"
+legs = [["nazareth", "-5", "27"], ["capernaum", "28", "30-02"]]
+attested = ["mark", "matthew"]
+uncertainty_days = 365
+note = "Galilee ministry of about one year in Mark, about three in John."
+
+[[stay]]
+person = "simon_peter"
+legs = [["capernaum", "20", "30-02"], ["jerusalem", "30-04", "44"], ["antioch", "49", "49"]]
+attested = ["mark", "acts", "paul"]
+uncertainty_days = 365
+[[stay]]
+person = "simon_peter"
+legs = [["corinth", "52", "53"]]
+attested = ["paul"]
+uncertainty_days = 730
+note = "1 Corinthians 1:12 mentions a 'Cephas' party at Corinth; whether Peter visited is inferred."
+[[stay]]
+person = "simon_peter"
+legs = [["rome", "62", "65"]]
+attested = ["eusebius", "irenaeus"]
+uncertainty_days = 1460
+note = "Peter in Rome is later tradition (Irenaeus, Dionysius of Corinth via Eusebius); 1 Peter 5:13 'Babylon' is read as Rome."
+[[with]]
+person = "simon_peter"
+leader = "jesus"
+from = "28"
+to = "30-04"
+attested = ["mark"]
+
+[[stay]]
+person = "andrew"
+legs = [["bethsaida", "1", "27"]]
+attested = ["john"]
+uncertainty_days = 365
+[[stay]]
+person = "andrew"
+legs = [["scythia_minor", "40", "55"]]
+attested = ["eusebius"]
+uncertainty_days = 3650
+note = "Origen (via Eusebius) gives Scythia as Andrew's mission field; this competes with the Greek tradition"
+[[stay]]
+person = "andrew"
+legs = [["patras", "58", "60"]]
+attested = ["acts_of_andrew"]
+uncertainty_days = 3650
+[[with]]
+person = "andrew"
+leader = "jesus"
+from = "28"
+to = "30-04"
+attested = ["mark"]
+
+[[with]]
+person = "james_son_of_zebedee"
+leader = "jesus"
+from = "28"
+to = "30-04"
+attested = ["mark"]
+[[stay]]
+person = "james_son_of_zebedee"
+legs = [["capernaum", "20", "27"], ["jerusalem", "30-05", "44"]]
+attested = ["mark", "acts"]
+uncertainty_days = 730
+
+[[with]]
+person = "john_son_of_zebedee"
+leader = "jesus"
+from = "28"
+to = "30-04"
+attested = ["mark"]
+[[stay]]
+person = "john_son_of_zebedee"
+legs = [["capernaum", "20", "27"], ["jerusalem", "30-05", "50"]]
+attested = ["mark", "acts", "paul"]
+uncertainty_days = 730
+[[stay]]
+person = "john_son_of_zebedee"
+legs = [["ephesus", "70", "100"]]
+attested = ["irenaeus", "eusebius"]
+uncertainty_days = 3650
+
+[[with]]
+person = "philip_apostle"
+leader = "jesus"
+from = "28"
+to = "30-04"
+attested = ["mark", "john"]
+[[stay]]
+person = "philip_apostle"
+legs = [["hierapolis", "60", "80"]]
+attested = ["eusebius"]
+uncertainty_days = 3650
+
+[[with]]
+person = "bartholomew"
+leader = "jesus"
+from = "29"
+to = "30-04"
+attested = ["mark"]
+[[with]]
+person = "matthew_apostle"
+leader = "jesus"
+from = "28"
+to = "30-04"
+attested = ["mark", "matthew"]
+[[with]]
+person = "thomas_apostle"
+leader = "jesus"
+from = "29"
+to = "30-04"
+attested = ["mark", "john"]
+[[stay]]
+person = "thomas_apostle"
+legs = [["edessa", "40", "50"], ["mylapore", "52", "72"]]
+attested = ["acts_of_thomas", "eusebius"]
+uncertainty_days = 3650
+note = "Edessa and India from the Thomas traditions; Origen gives Parthia instead"
+[[with]]
+person = "james_son_of_alphaeus"
+leader = "jesus"
+from = "29"
+to = "30-04"
+attested = ["mark"]
+[[with]]
+person = "thaddaeus"
+leader = "jesus"
+from = "29"
+to = "30-04"
+attested = ["mark"]
+[[with]]
+person = "simon_the_zealot"
+leader = "jesus"
+from = "29"
+to = "30-04"
+attested = ["mark"]
+[[with]]
+person = "judas_iscariot"
+leader = "jesus"
+from = "29"
+to = "30-04"
+attested = ["mark"]
+[[stay]]
+person = "matthias"
+legs = [["jerusalem", "30-05", "31"]]
+attested = ["acts"]
+uncertainty_days = 365
+
+[[stay]]
+person = "mary_magdalene"
+legs = [["sea_of_galilee", "28", "30-02"], ["jerusalem", "30-04", "30-04"]]
+attested = ["mark", "luke", "john"]
+uncertainty_days = 365
+note = "Luke 8: one of the women who followed and supported Jesus in Galilee; 'Magdalene' = from Magdala on the lake."
+
+[[stay]]
+person = "paul_the_apostle"
+legs = [["tarsus", "5", "25"], ["jerusalem", "30", "33"], ["damascus", "34", "36"], ["jerusalem", "37", "37"], ["tarsus", "38", "45"], ["antioch", "46", "48"], ["jerusalem", "49", "49"], ["antioch", "49", "49"], ["corinth", "50", "52"], ["ephesus", "53", "55"], ["corinth", "56", "56"], ["jerusalem", "57", "57"], ["caesarea_maritima", "57", "59"], ["rome", "60", "62"]]
+attested = ["paul", "acts"]
+uncertainty_days = 365
+note = "Paul's letters give the outline (Damascus, Arabia, Jerusalem after three years, Syria and Cilicia, Jerusalem after fourteen); Acts fills in the journeys and sometimes disagrees."
+[[stay]]
+person = "paul_the_apostle"
+legs = [["rome", "63", "65"]]
+attested = ["eusebius"]
+uncertainty_days = 1095
+note = "Death at Rome is later tradition"
+
+[[stay]]
+person = "james_brother_of_jesus"
+legs = [["nazareth", "1", "29"], ["jerusalem", "31", "62"]]
+attested = ["mark", "paul", "acts", "josephus"]
+uncertainty_days = 730
+note = "Mark 3 and John 7: Jesus' brothers did not follow him during his life"
+
+[[stay]]
+person = "pontius_pilate"
+legs = [["caesarea_maritima", "26", "36"]]
+attested = ["pilate_stone", "josephus", "tacitus"]
+uncertainty_days = 180
+[[stay]]
+person = "herod_agrippa_i"
+legs = [["jerusalem", "41", "44"]]
+attested = ["josephus"]
+uncertainty_days = 180
+[[stay]]
+person = "nero"
+legs = [["rome", "37", "68"]]
+attested = ["tacitus"]
+uncertainty_days = 30
+
+# ---------------------------------------------------------------- posts
+[[post]]
+person = "pontius_pilate"
+title = "Prefect of Judaea"
+region = "judaea"
+from = "26"
+to = "36"
+attested = ["pilate_stone", "josephus", "tacitus"]
+[[post]]
+person = "herod_antipas"
+title = "Tetrarch of Galilee"
+region = "galilee"
+from = "-4"
+to = "39"
+attested = ["josephus"]
+[[post]]
+person = "herod_agrippa_i"
+title = "King of Judaea"
+region = "judaea"
+from = "41"
+to = "44"
+attested = ["josephus"]
+[[post]]
+person = "nero"
+title = "Roman emperor"
+region = "italy"
+from = "54-10"
+to = "68-06"
+attested = ["tacitus"]
+[[post]]
+person = "james_brother_of_jesus"
+title = "Leader of the Jerusalem community"
+region = "judaea_church"
+from = "44"
+to = "62"
+attested = ["paul", "acts"]
+
+# ---------------------------------------------------------------- groups
+[[group]]
+id = "the_twelve"
+name = "The Twelve"
+kind = "circle of disciples"
+leader = "jesus"
+note = "Mark, Matthew, Luke and Acts list twelve names; the lists differ in one name (Thaddaeus or Judas son of James). After 30 the circle stops travelling as one group; most members' later lives are known only from tradition, or not at all."
+members = [
+  { person = "simon_peter", from = "29", to = "65", role = "first named; spokesman", left_how = "died (martyrdom: place from tradition)" },
+  { person = "andrew", from = "29", to = "60", role = "Peter's brother", left_how = "record goes silent; later tradition only" },
+  { person = "james_son_of_zebedee", from = "29", to = "44", role = "one of the inner three", left_how = "executed by Herod Agrippa I (Acts)" },
+  { person = "john_son_of_zebedee", from = "29", to = "50", role = "one of the inner three", left_how = "record goes silent after the Jerusalem meeting (Galatians 2)" },
+  { person = "philip_apostle", from = "29", to = "30-05", role = "from Bethsaida", left_how = "record goes silent" },
+  { person = "bartholomew", from = "29", to = "30-05", role = "", left_how = "record goes silent" },
+  { person = "matthew_apostle", from = "29", to = "30-05", role = "former tax collector", left_how = "record goes silent" },
+  { person = "thomas_apostle", from = "29", to = "30-05", role = "", left_how = "record goes silent; later tradition only" },
+  { person = "james_son_of_alphaeus", from = "29", to = "30-05", role = "", left_how = "record goes silent" },
+  { person = "thaddaeus", from = "29", to = "30-05", role = "(Judas son of James in Luke and Acts)", left_how = "record goes silent" },
+  { person = "simon_the_zealot", from = "29", to = "30-05", role = "", left_how = "record goes silent" },
+  { person = "judas_iscariot", from = "29", to = "30-04", role = "keeper of the common purse (John)", left_how = "hands Jesus over; dies" },
+  { person = "matthias", from = "30-05", to = "31", role = "chosen by lot to replace Judas (Acts)", left_how = "record goes silent" },
+]
+attested = ["mark", "luke", "acts"]
+
+[[group]]
+id = "pillars"
+name = "The 'pillars' of the Jerusalem community"
+kind = "leadership"
+note = "Paul's term (Galatians 2:9) for James, Cephas and John."
+members = [
+  { person = "james_brother_of_jesus", from = "37", to = "62", role = "leading figure", left_how = "executed (Josephus)" },
+  { person = "simon_peter", from = "37", to = "49", role = "Cephas", left_how = "moves on (Antioch)" },
+  { person = "john_son_of_zebedee", from = "37", to = "50", role = "", left_how = "record goes silent" },
+]
+attested = ["paul"]
+
+# ---------------------------------------------------------------- relationships
+[[relation]]
+a = "simon_peter"
+b = "andrew"
+kind = "sibling"
+attested = ["mark", "john"]
+[[relation]]
+a = "james_son_of_zebedee"
+b = "john_son_of_zebedee"
+kind = "sibling"
+attested = ["mark"]
+[[relation]]
+a = "jesus"
+b = "james_brother_of_jesus"
+kind = "sibling"
+attested = ["mark", "paul", "josephus"]
+note = "Brother (adelphos) in Mark, Paul and Josephus; later tradition reads it as cousin or step-brother. Both readings are kept."
+[[relation]]
+a = "simon_peter"
+b = "jesus"
+kind = "follower_of"
+from = "28"
+to = "30-04"
+attested = ["mark", "john", "paul"]
+[[relation]]
+a = "mary_magdalene"
+b = "jesus"
+kind = "follower_of"
+from = "28"
+to = "30-04"
+attested = ["mark", "luke", "john"]
+[[relation]]
+a = "judas_iscariot"
+b = "jesus"
+kind = "follower_of"
+from = "29"
+to = "30-04"
+attested = ["mark"]
+note = "Ends in betrayal. Motives (money, disappointment, a plan) are the texts' and the interpreters' readings."
+[[relation]]
+a = "paul_the_apostle"
+b = "simon_peter"
+kind = "rival"
+from = "49"
+to = "49"
+attested = ["paul"]
+note = "The Antioch dispute over eating with gentiles. Only Paul's side of the argument survives; how it ended is unknown."
+[[relation]]
+a = "paul_the_apostle"
+b = "simon_peter"
+kind = "ally"
+from = "37"
+to = "49"
+attested = ["paul"]
+[[relation]]
+a = "paul_the_apostle"
+b = "james_brother_of_jesus"
+kind = "ally"
+from = "37"
+to = "57"
+attested = ["paul", "acts"]
+note = "Agreement at the Jerusalem meeting; tension over the law after it."
+[[relation]]
+a = "herod_agrippa_i"
+b = "james_son_of_zebedee"
+kind = "enemy"
+from = "44"
+to = "44"
+attested = ["acts"]
+
+# ---------------------------------------------------------------- scenarios
+[[scenario]]
+id = "james_survives"
+title = "James son of Zebedee is not executed in 44"
+changes = [ { kind = "survive", target = "james_son_of_zebedee", note = "Agrippa's purge passes him by." } ]
+[[scenario]]
+id = "no_paul"
+title = "Paul never joins the movement"
+changes = [ { kind = "block", target = "conversion_of_paul", note = "Paul remains a persecutor." } ]

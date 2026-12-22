@@ -1,0 +1,215 @@
+# Sources cited by the People & Journeys records.
+#
+# These are the ancient and early texts the records rest on, not datasets we
+# downloaded. Every citation in the records was written by the curator from
+# memory of the standard accounts and has NOT been checked against the texts,
+# so every record keeps status "inferred" whatever its attestation says.
+#
+# kind:  historical_narrative | inscription | archaeology | letter |
+#        religious_text | tradition | curator
+# root:  what the text itself depends on. Two texts with one root do not
+#        count as independent (Arrian and Plutarch both used Ptolemy;
+#        Matthew and Luke both used Mark).
+# written: approximate date of composition, for "how long after the events".
+
+[[source]]
+id = "arrian"
+name = "Arrian, Anabasis of Alexander"
+kind = "historical_narrative"
+root = "ptolemy_aristobulus"
+written = "150"
+licence = "public domain text"
+note = "Built mainly on Ptolemy I's and Aristobulus' lost memoirs; both were eyewitnesses."
+
+[[source]]
+id = "plutarch"
+name = "Plutarch, Life of Alexander (and Lives of Eumenes, Demetrius)"
+kind = "historical_narrative"
+root = "mixed_alexander"
+written = "100"
+licence = "public domain text"
+note = "Uses many lost authors, including letters it presents as Alexander's own."
+
+[[source]]
+id = "diodorus"
+name = "Diodorus Siculus, Library of History, books 17-20"
+kind = "historical_narrative"
+root = "cleitarchus_hieronymus"
+written = "-30"
+licence = "public domain text"
+note = "Book 17 follows the Cleitarchus tradition; books 18-20 follow Hieronymus of Cardia."
+
+[[source]]
+id = "curtius"
+name = "Quintus Curtius Rufus, Histories of Alexander"
+kind = "historical_narrative"
+root = "cleitarchus"
+written = "50"
+licence = "public domain text"
+note = "Vulgate tradition (Cleitarchus); dramatic, but preserves material Arrian omits."
+
+[[source]]
+id = "justin"
+name = "Justin, Epitome of Pompeius Trogus"
+kind = "historical_narrative"
+root = "trogus"
+written = "200"
+licence = "public domain text"
+
+[[source]]
+id = "babylonian_diaries"
+name = "Babylonian Astronomical Diaries (e.g. BM 36761, BM 45962)"
+kind = "inscription"
+root = "babylonian_diaries"
+written = "-323"
+licence = "museum objects; published editions vary"
+note = "Contemporary cuneiform records; date Gaugamela and Alexander's death to the day."
+
+[[source]]
+id = "babylonian_chronicles"
+name = "Babylonian chronicles (Alexander Chronicle ABC 8, Chronicle of the Diadochi ABC 10)"
+kind = "inscription"
+root = "babylonian_chronicles"
+written = "-300"
+licence = "museum objects; published editions vary"
+
+[[source]]
+id = "marmor_parium"
+name = "Parian Marble (chronicle inscription, 264/263 BCE)"
+kind = "inscription"
+root = "marmor_parium"
+written = "-264"
+licence = "museum object"
+
+[[source]]
+id = "curator"
+name = "Curator reconstruction (Claude), from general knowledge of the scholarship"
+kind = "curator"
+root = "curator"
+written = "2026"
+licence = "this repository"
+note = "Used where no ancient text says it directly: an inference, never evidence."
+
+# --- Jesus, the disciples and the early church ---
+
+[[source]]
+id = "mark"
+name = "Gospel of Mark"
+kind = "religious_text"
+root = "mark"
+written = "70"
+licence = "public domain text"
+note = "Earliest gospel, c. 66-75; anonymous, attributed to Mark by later tradition (Papias)."
+
+[[source]]
+id = "matthew"
+name = "Gospel of Matthew"
+kind = "religious_text"
+root = "mark"
+written = "85"
+licence = "public domain text"
+note = "Uses Mark for most narrative, so not independent of it for those episodes."
+
+[[source]]
+id = "luke"
+name = "Gospel of Luke"
+kind = "religious_text"
+root = "mark"
+written = "85"
+licence = "public domain text"
+note = "Uses Mark for most narrative; same author as Acts."
+
+[[source]]
+id = "john"
+name = "Gospel of John"
+kind = "religious_text"
+root = "john"
+written = "95"
+licence = "public domain text"
+note = "Largely independent of the synoptic gospels."
+
+[[source]]
+id = "acts"
+name = "Acts of the Apostles"
+kind = "religious_text"
+root = "luke_acts"
+written = "85"
+licence = "public domain text"
+note = "Same author as Luke; for Paul, it can be checked against Paul's own letters and sometimes disagrees."
+
+[[source]]
+id = "paul"
+name = "Paul's undisputed letters (Galatians, 1 Corinthians)"
+kind = "religious_text"
+root = "paul"
+written = "52"
+licence = "public domain text"
+note = "Earliest Christian texts, written by a participant within about 20-25 years; still scripture, so labelled religious text."
+
+[[source]]
+id = "josephus"
+name = "Josephus, Jewish Antiquities (18.63-64, 20.200)"
+kind = "historical_narrative"
+root = "josephus"
+written = "94"
+licence = "public domain text"
+note = "20.200 (James's execution) is widely accepted; 18.63-64 (the Testimonium) is partly a later Christian interpolation."
+
+[[source]]
+id = "tacitus"
+name = "Tacitus, Annals 15.44"
+kind = "historical_narrative"
+root = "tacitus"
+written = "116"
+licence = "public domain text"
+note = "Christus executed by Pontius Pilate under Tiberius; Nero's persecution after the fire of 64."
+
+[[source]]
+id = "pilate_stone"
+name = "Pilate Stone, Caesarea Maritima (inscription naming Pontius Pilate, prefect of Judaea)"
+kind = "inscription"
+root = "pilate_stone"
+written = "30"
+licence = "museum object"
+
+[[source]]
+id = "clement"
+name = "1 Clement 5"
+kind = "religious_text"
+root = "clement"
+written = "96"
+licence = "public domain text"
+note = "Early Roman church letter; says Peter and Paul suffered and died as witnesses, without naming the place or manner."
+
+[[source]]
+id = "irenaeus"
+name = "Irenaeus, Against Heresies"
+kind = "tradition"
+root = "irenaeus"
+written = "180"
+licence = "public domain text"
+
+[[source]]
+id = "eusebius"
+name = "Eusebius, Church History (quoting Origen, Papias, Dionysius of Corinth, Polycrates and others)"
+kind = "tradition"
+root = "eusebius"
+written = "325"
+licence = "public domain text"
+
+[[source]]
+id = "acts_of_thomas"
+name = "Acts of Thomas"
+kind = "tradition"
+root = "acts_of_thomas"
+written = "220"
+licence = "public domain text"
+note = "Syriac apocryphal narrative; the basis of the India tradition."
+
+[[source]]
+id = "acts_of_andrew"
+name = "Acts of Andrew"
+kind = "tradition"
+root = "acts_of_andrew"
+written = "200"
+licence = "public domain text"

@@ -1,0 +1,1960 @@
+# Alexander the Great, his generals and the Successors (356-281 BCE).
+#
+# Curated by Claude from general knowledge of the ancient accounts. Every
+# record's status is "inferred": the citations in `attested` name the texts
+# the standard accounts rest on and have not been checked against them.
+# Years are historical (negative = BCE, no year 0). Dates are "Y", "Y-MM" or
+# "Y-MM-DD"; `circa = true` and `span = N` mark approximate dates.
+# Place coordinates are the curator's approximations; `km` is their
+# uncertainty radius. `python -m history_engine.people check-wikidata`
+# compares them (and birth and death years) with Wikidata.
+
+id = "alexander"
+title = "Alexander the Great and his generals"
+atlas_events = true     # events with an `atlas` key are the World Events Atlas records of the same name
+
+# Where a ruler of a region sits, for the agent layer in alternate timelines.
+capitals = { macedon = "pella", greece = "corinth", thrace = "lysimachia", asia_minor = "sardis", phrygia = "celaenae", cappadocia = "mazaca", cilicia = "tarsus", levant = "tyre", egypt = "memphis", babylonia = "babylon", assyria = "babylon", elam = "susa", persis = "persepolis", media = "ecbatana", parthia = "hecatompylos", bactria = "bactra", sogdiana = "maracanda", punjab = "taxila", gandhara = "taxila", arabia = "arabia", west = "carthage" }
+
+# ---------------------------------------------------------------- places
+[[place]]
+id = "pella"
+name = "Pella"
+lon = 22.52
+lat = 40.76
+km = 3
+region = "macedon"
+enwiki = "Pella"
+[[place]]
+id = "mieza"
+name = "Mieza (Aristotle's school)"
+lon = 22.07
+lat = 40.63
+km = 10
+region = "macedon"
+enwiki = "Mieza_(Macedonia)"
+[[place]]
+id = "aegae"
+name = "Aegae (Vergina)"
+lon = 22.32
+lat = 40.48
+km = 3
+region = "macedon"
+enwiki = "Aegae_(Macedonia)"
+[[place]]
+id = "europos"
+name = "Europos (Macedonia)"
+lon = 22.55
+lat = 40.95
+km = 25
+region = "macedon"
+[[place]]
+id = "pydna"
+name = "Pydna"
+lon = 22.60
+lat = 40.37
+km = 5
+region = "macedon"
+enwiki = "Pydna"
+[[place]]
+id = "amphipolis"
+name = "Amphipolis"
+lon = 23.85
+lat = 40.82
+km = 3
+region = "macedon"
+enwiki = "Amphipolis"
+[[place]]
+id = "chaeronea"
+name = "Chaeronea"
+lon = 22.84
+lat = 38.49
+km = 3
+region = "greece"
+enwiki = "Chaeronea"
+[[place]]
+id = "thebes"
+name = "Thebes"
+lon = 23.32
+lat = 38.32
+km = 3
+region = "greece"
+enwiki = "Thebes,_Greece"
+[[place]]
+id = "corinth"
+name = "Corinth"
+lon = 22.88
+lat = 37.91
+km = 3
+region = "greece"
+enwiki = "Ancient_Corinth"
+[[place]]
+id = "chalcis"
+name = "Chalcis"
+lon = 23.60
+lat = 38.46
+km = 3
+region = "greece"
+enwiki = "Chalcis"
+[[place]]
+id = "sestos"
+name = "Sestos, on the Hellespont"
+lon = 26.41
+lat = 40.23
+km = 5
+region = "thrace"
+enwiki = "Sestos"
+[[place]]
+id = "lysimachia"
+name = "Lysimachia"
+lon = 26.75
+lat = 40.53
+km = 10
+region = "thrace"
+enwiki = "Lysimachia_(Thrace)"
+[[place]]
+id = "troy"
+name = "Troy (Ilion)"
+lon = 26.24
+lat = 39.96
+km = 2
+region = "asia_minor"
+enwiki = "Troy"
+[[place]]
+id = "granicus"
+name = "River Granicus"
+lon = 27.25
+lat = 40.23
+km = 20
+region = "asia_minor"
+enwiki = "Battle_of_the_Granicus"
+[[place]]
+id = "hellespont_asia"
+name = "North-west Asia Minor (near the Hellespont)"
+lon = 27.5
+lat = 40.2
+km = 200
+region = "asia_minor"
+[[place]]
+id = "sardis"
+name = "Sardis"
+lon = 28.04
+lat = 38.49
+km = 3
+region = "asia_minor"
+enwiki = "Sardis"
+[[place]]
+id = "corupedium"
+name = "Corupedium (plain of Cyrus, Lydia)"
+lon = 27.7
+lat = 38.6
+km = 40
+region = "asia_minor"
+enwiki = "Battle_of_Corupedium"
+[[place]]
+id = "miletus"
+name = "Miletus"
+lon = 27.28
+lat = 37.53
+km = 2
+region = "asia_minor"
+enwiki = "Miletus"
+[[place]]
+id = "halicarnassus"
+name = "Halicarnassus"
+lon = 27.43
+lat = 37.04
+km = 3
+region = "asia_minor"
+enwiki = "Halicarnassus"
+[[place]]
+id = "phaselis"
+name = "Phaselis"
+lon = 30.55
+lat = 36.52
+km = 3
+region = "asia_minor"
+enwiki = "Phaselis"
+[[place]]
+id = "celaenae"
+name = "Celaenae"
+lon = 30.17
+lat = 38.07
+km = 5
+region = "phrygia"
+enwiki = "Celaenae"
+[[place]]
+id = "gordium"
+name = "Gordium"
+lon = 31.99
+lat = 39.65
+km = 3
+region = "phrygia"
+enwiki = "Gordion"
+[[place]]
+id = "ipsus"
+name = "Ipsus"
+lon = 30.95
+lat = 38.6
+km = 30
+region = "phrygia"
+enwiki = "Battle_of_Ipsus"
+[[place]]
+id = "mazaca"
+name = "Mazaca (Caesarea)"
+lon = 35.48
+lat = 38.72
+km = 5
+region = "cappadocia"
+enwiki = "Kayseri"
+[[place]]
+id = "tarsus"
+name = "Tarsus"
+lon = 34.90
+lat = 36.92
+km = 3
+region = "cilicia"
+enwiki = "Tarsus,_Mersin"
+[[place]]
+id = "issus"
+name = "Issus"
+lon = 36.20
+lat = 36.85
+km = 15
+region = "cilicia"
+enwiki = "Battle_of_Issus"
+[[place]]
+id = "tyre"
+name = "Tyre"
+lon = 35.20
+lat = 33.27
+km = 2
+region = "levant"
+enwiki = "Tyre,_Lebanon"
+[[place]]
+id = "triparadisus"
+name = "Triparadisus (northern Syria or Lebanon, site uncertain)"
+lon = 36.3
+lat = 34.4
+km = 120
+region = "levant"
+enwiki = "Partition_of_Triparadisus"
+[[place]]
+id = "gaza"
+name = "Gaza"
+lon = 34.46
+lat = 31.50
+km = 3
+region = "levant"
+enwiki = "Gaza_City"
+[[place]]
+id = "memphis"
+name = "Memphis"
+lon = 31.25
+lat = 29.85
+km = 5
+region = "egypt"
+enwiki = "Memphis,_Egypt"
+[[place]]
+id = "siwa"
+name = "Siwa oasis (oracle of Ammon)"
+lon = 25.52
+lat = 29.20
+km = 5
+region = "egypt"
+enwiki = "Siwa_Oasis"
+[[place]]
+id = "alexandria"
+name = "Alexandria"
+lon = 29.92
+lat = 31.20
+km = 3
+region = "egypt"
+enwiki = "Alexandria"
+[[place]]
+id = "gaugamela"
+name = "Gaugamela"
+lon = 43.45
+lat = 36.57
+km = 25
+region = "assyria"
+enwiki = "Battle_of_Gaugamela"
+[[place]]
+id = "babylon"
+name = "Babylon"
+lon = 44.42
+lat = 32.54
+km = 2
+region = "babylonia"
+enwiki = "Babylon"
+[[place]]
+id = "opis"
+name = "Opis"
+lon = 44.5
+lat = 33.1
+km = 40
+region = "babylonia"
+enwiki = "Opis"
+[[place]]
+id = "susa"
+name = "Susa"
+lon = 48.26
+lat = 32.19
+km = 2
+region = "elam"
+enwiki = "Susa"
+[[place]]
+id = "gabiene"
+name = "Gabiene (south-west Iran, site uncertain)"
+lon = 51.0
+lat = 32.5
+km = 200
+region = "elam"
+enwiki = "Battle_of_Gabiene"
+[[place]]
+id = "persian_gates"
+name = "Persian Gates"
+lon = 51.5
+lat = 30.6
+km = 40
+region = "persis"
+enwiki = "Battle_of_the_Persian_Gate"
+[[place]]
+id = "persepolis"
+name = "Persepolis"
+lon = 52.89
+lat = 29.93
+km = 2
+region = "persis"
+enwiki = "Persepolis"
+[[place]]
+id = "pasargadae"
+name = "Pasargadae"
+lon = 53.17
+lat = 30.20
+km = 2
+region = "persis"
+enwiki = "Pasargadae"
+[[place]]
+id = "ecbatana"
+name = "Ecbatana (Hamadan)"
+lon = 48.52
+lat = 34.80
+km = 3
+region = "media"
+enwiki = "Ecbatana"
+[[place]]
+id = "hecatompylos"
+name = "Hecatompylos, Parthia"
+lon = 54.07
+lat = 36.13
+km = 40
+region = "parthia"
+enwiki = "Hecatompylos"
+[[place]]
+id = "zadracarta"
+name = "Zadracarta, Hyrcania"
+lon = 54.4
+lat = 36.8
+km = 60
+region = "parthia"
+enwiki = "Zadracarta"
+[[place]]
+id = "artacoana"
+name = "Artacoana (near Herat)"
+lon = 62.2
+lat = 34.35
+km = 40
+region = "aria"
+enwiki = "Artacoana"
+[[place]]
+id = "phrada"
+name = "Phrada (Farah)"
+lon = 62.12
+lat = 32.38
+km = 30
+region = "drangiana"
+enwiki = "Farah,_Afghanistan"
+[[place]]
+id = "kandahar"
+name = "Alexandria in Arachosia (Kandahar)"
+lon = 65.71
+lat = 31.62
+km = 20
+region = "arachosia"
+enwiki = "Kandahar"
+[[place]]
+id = "alexandria_caucasum"
+name = "Alexandria in the Caucasus (Bagram)"
+lon = 69.28
+lat = 35.00
+km = 15
+region = "paropamisadae"
+enwiki = "Alexandria_on_the_Caucasus"
+[[place]]
+id = "bactra"
+name = "Bactra (Balkh)"
+lon = 66.90
+lat = 36.76
+km = 3
+region = "bactria"
+enwiki = "Balkh"
+[[place]]
+id = "maracanda"
+name = "Maracanda (Samarkand)"
+lon = 66.98
+lat = 39.65
+km = 3
+region = "sogdiana"
+enwiki = "Samarkand"
+[[place]]
+id = "alexandria_eschate"
+name = "Alexandria Eschate (Khujand)"
+lon = 69.62
+lat = 40.28
+km = 5
+region = "sogdiana"
+enwiki = "Alexandria_Eschate"
+[[place]]
+id = "sogdian_rock"
+name = "Sogdian Rock (site unknown)"
+lon = 67.5
+lat = 38.5
+km = 150
+region = "sogdiana"
+enwiki = "Sogdian_Rock"
+[[place]]
+id = "peucelaotis"
+name = "Peucelaotis (Charsadda)"
+lon = 71.74
+lat = 34.15
+km = 20
+region = "gandhara"
+enwiki = "Pushkalavati"
+[[place]]
+id = "swat"
+name = "Swat valley and the rock of Aornos"
+lon = 72.5
+lat = 34.8
+km = 60
+region = "gandhara"
+enwiki = "Aornos"
+[[place]]
+id = "taxila"
+name = "Taxila"
+lon = 72.83
+lat = 33.75
+km = 3
+region = "gandhara"
+enwiki = "Taxila"
+[[place]]
+id = "hydaspes"
+name = "River Hydaspes (Jhelum), battle site disputed"
+lon = 73.5
+lat = 32.75
+km = 40
+region = "punjab"
+enwiki = "Battle_of_the_Hydaspes"
+[[place]]
+id = "hyphasis"
+name = "River Hyphasis (Beas)"
+lon = 75.3
+lat = 31.5
+km = 80
+region = "punjab"
+enwiki = "Beas_River"
+[[place]]
+id = "malli_town"
+name = "Town of the Malli (identification debated, perhaps near Multan)"
+lon = 71.47
+lat = 30.20
+km = 80
+region = "punjab"
+enwiki = "Mallian_campaign"
+[[place]]
+id = "patala"
+name = "Patala, Indus delta (site uncertain)"
+lon = 68.4
+lat = 25.4
+km = 100
+region = "sindh"
+enwiki = "Patala"
+[[place]]
+id = "gedrosia"
+name = "Gedrosian desert"
+lon = 63.0
+lat = 25.8
+km = 200
+region = "gedrosia"
+enwiki = "Gedrosia"
+[[place]]
+id = "pura"
+name = "Pura, capital of Gedrosia (site uncertain)"
+lon = 60.7
+lat = 27.2
+km = 100
+region = "gedrosia"
+[[place]]
+id = "carmania"
+name = "Carmania (royal residence, site uncertain)"
+lon = 57.7
+lat = 28.0
+km = 150
+region = "carmania"
+enwiki = "Carmania_(satrapy)"
+
+# Not visited in the record: goals of the alternate-timeline agents point here.
+[[place]]
+id = "arabia"
+name = "Arabia (Gerrha and the Gulf coast)"
+lon = 49.6
+lat = 25.6
+km = 300
+region = "arabia"
+[[place]]
+id = "carthage"
+name = "Carthage"
+lon = 10.32
+lat = 36.85
+km = 5
+region = "west"
+enwiki = "Carthage"
+
+# ---------------------------------------------------------------- people
+# traits: the curator's reading of the ancient portraits, 0..1, status inferred.
+# They drive the agent layer in alternate timelines only; the recorded life
+# never depends on them.
+
+[[person]]
+id = "alexander_the_great"
+name = "Alexander III of Macedon (Alexander the Great)"
+atlas = "c:alexander_the_great"
+enwiki = "Alexander_the_Great"
+sex = "m"
+born = { date = "-356-07-20", place = "pella", attested = ["plutarch", "arrian"], note = "Plutarch: 6 Hecatombaeon; the day in July is a modern conversion" }
+died = { date = "-323-06-11", place = "babylon", attested = ["babylonian_diaries", "arrian", "plutarch", "diodorus"], event = "death_of_alexander" }
+traits = { ambition = 0.98, courage = 0.95, loyalty = 0.5, temperament = 0.8, compassion = 0.5, intellect = 0.85, charisma = 0.95 }
+goals = [
+  { id = "arabian_expedition", text = "Conquer or circumnavigate Arabia", from = "-323", region = "arabia", months = 18, attested = ["arrian"], note = "Fleet and army were being prepared at Babylon when he died" },
+  { id = "western_plans", text = "Western conquests (Carthage, the western Mediterranean)", from = "-321", region = "west", months = 30, attested = ["diodorus"], note = "The 'last plans' (hypomnemata) in Diodorus 18.4; authenticity disputed" },
+]
+
+[[person]]
+id = "philip_ii_of_macedon"
+name = "Philip II of Macedon"
+atlas = "c:philip_ii_of_macedon"
+enwiki = "Philip_II_of_Macedon"
+sex = "m"
+born = { date = "-382", circa = true, place = "pella", attested = ["diodorus", "justin"] }
+died = { date = "-336-10", circa = true, place = "aegae", attested = ["diodorus", "justin", "arrian"], event = "accession_of_alexander", note = "Assassinated by Pausanias at Aegae; month debated (summer or October 336)" }
+
+[[person]]
+id = "olympias"
+name = "Olympias"
+enwiki = "Olympias"
+sex = "f"
+born = { date = "-375", circa = true, attested = ["plutarch"] }
+died = { date = "-316", place = "pydna", attested = ["diodorus", "justin"], event = "death_of_olympias" }
+
+[[person]]
+id = "aristotle"
+name = "Aristotle"
+enwiki = "Aristotle"
+sex = "m"
+born = { date = "-384", place = "chalcis", attested = ["curator"], note = "Born at Stagira (place not mapped here); Chalcis used only as a stand-in region" }
+died = { date = "-322", place = "chalcis", attested = ["diodorus", "plutarch"] }
+
+[[person]]
+id = "hephaestion"
+name = "Hephaestion"
+enwiki = "Hephaestion"
+sex = "m"
+born = { date = "-356", circa = true, span = 2, place = "pella", attested = ["curator"], note = "Age inferred from his being Alexander's contemporary; no ancient birth date" }
+died = { date = "-324-10", circa = true, place = "ecbatana", attested = ["arrian", "plutarch", "diodorus"], event = "death_of_hephaestion" }
+traits = { ambition = 0.5, courage = 0.7, loyalty = 0.98, temperament = 0.6, compassion = 0.4, intellect = 0.6, charisma = 0.5 }
+
+[[person]]
+id = "ptolemy_i"
+name = "Ptolemy I Soter"
+atlas = "c:ptolemy_i"
+enwiki = "Ptolemy_I_Soter"
+sex = "m"
+born = { date = "-367", circa = true, span = 2, place = "pella", attested = ["curator"], note = "Born in Eordaea or Macedon; year from Lucian's claim he lived to 84" }
+died = { date = "-282", circa = true, place = "alexandria", attested = ["marmor_parium", "curator"], note = "Dies 283 or 282" }
+traits = { ambition = 0.7, courage = 0.6, loyalty = 0.75, temperament = 0.3, compassion = 0.5, intellect = 0.85, charisma = 0.6 }
+
+[[person]]
+id = "seleucus_i"
+name = "Seleucus I Nicator"
+atlas = "c:seleucus_i"
+enwiki = "Seleucus_I_Nicator"
+sex = "m"
+born = { date = "-358", circa = true, span = 3, place = "europos", attested = ["curator"] }
+died = { date = "-281-09", circa = true, place = "lysimachia", attested = ["babylonian_chronicles", "justin"], event = "murder_of_seleucus" }
+traits = { ambition = 0.85, courage = 0.85, loyalty = 0.6, temperament = 0.4, compassion = 0.5, intellect = 0.7, charisma = 0.7 }
+
+[[person]]
+id = "perdiccas"
+name = "Perdiccas"
+enwiki = "Perdiccas"
+sex = "m"
+born = { date = "-355", circa = true, span = 5, attested = ["curator"] }
+died = { date = "-320", circa = true, place = "memphis", attested = ["diodorus", "arrian"], event = "perdiccas_invades_egypt", note = "320 in the low chronology, 321 in the high" }
+traits = { ambition = 0.9, courage = 0.8, loyalty = 0.7, temperament = 0.75, compassion = 0.3, intellect = 0.6, charisma = 0.3 }
+
+[[person]]
+id = "antigonus_i"
+name = "Antigonus I Monophthalmus"
+atlas = "c:antigonus_i"
+enwiki = "Antigonus_I_Monophthalmus"
+sex = "m"
+born = { date = "-382", circa = true, attested = ["curator"] }
+died = { date = "-301", place = "ipsus", attested = ["diodorus", "plutarch"], event = "ipsus" }
+traits = { ambition = 0.95, courage = 0.8, loyalty = 0.5, temperament = 0.6, compassion = 0.3, intellect = 0.75, charisma = 0.6 }
+
+[[person]]
+id = "lysimachus"
+name = "Lysimachus"
+atlas = "c:lysimachus"
+enwiki = "Lysimachus"
+sex = "m"
+born = { date = "-360", circa = true, span = 2, attested = ["curator"] }
+died = { date = "-281", place = "corupedium", attested = ["justin", "babylonian_chronicles"], event = "corupedium" }
+traits = { ambition = 0.75, courage = 0.8, loyalty = 0.65, temperament = 0.6, compassion = 0.3, intellect = 0.6, charisma = 0.4 }
+
+[[person]]
+id = "cassander"
+name = "Cassander"
+atlas = "c:cassander"
+enwiki = "Cassander"
+sex = "m"
+born = { date = "-355", circa = true, span = 5, attested = ["curator"] }
+died = { date = "-297", place = "pella", attested = ["diodorus", "justin"], note = "Died of illness; place assumed" }
+traits = { ambition = 0.85, courage = 0.5, loyalty = 0.3, temperament = 0.5, compassion = 0.15, intellect = 0.7, charisma = 0.3 }
+
+[[person]]
+id = "antipater"
+name = "Antipater"
+enwiki = "Antipater"
+sex = "m"
+born = { date = "-399", circa = true, attested = ["curator"] }
+died = { date = "-319", place = "pella", attested = ["diodorus"] }
+traits = { ambition = 0.5, courage = 0.6, loyalty = 0.85, temperament = 0.2, compassion = 0.4, intellect = 0.8, charisma = 0.5 }
+
+[[person]]
+id = "craterus"
+name = "Craterus"
+enwiki = "Craterus"
+sex = "m"
+born = { date = "-370", circa = true, span = 3, attested = ["curator"] }
+died = { date = "-321", place = "hellespont_asia", attested = ["diodorus", "plutarch"], event = "death_of_craterus" }
+traits = { ambition = 0.5, courage = 0.85, loyalty = 0.8, temperament = 0.4, compassion = 0.5, intellect = 0.6, charisma = 0.85 }
+
+[[person]]
+id = "parmenion"
+name = "Parmenion"
+atlas = "c:parmenion"
+enwiki = "Parmenion"
+sex = "m"
+born = { date = "-400", circa = true, attested = ["curator"] }
+died = { date = "-330-11", circa = true, place = "ecbatana", attested = ["arrian", "curtius", "plutarch"], event = "philotas_affair" }
+traits = { ambition = 0.4, courage = 0.7, loyalty = 0.7, temperament = 0.2, compassion = 0.4, intellect = 0.7, charisma = 0.6 }
+
+[[person]]
+id = "philotas"
+name = "Philotas, son of Parmenion"
+enwiki = "Philotas"
+sex = "m"
+born = { date = "-360", circa = true, span = 5, attested = ["curator"] }
+died = { date = "-330-10", circa = true, place = "phrada", attested = ["arrian", "curtius", "plutarch"], event = "philotas_affair" }
+
+[[person]]
+id = "cleitus_the_black"
+name = "Cleitus the Black"
+enwiki = "Cleitus_the_Black"
+sex = "m"
+born = { date = "-375", circa = true, span = 5, attested = ["curator"] }
+died = { date = "-328-10", circa = true, place = "maracanda", attested = ["arrian", "plutarch", "curtius"], event = "death_of_cleitus" }
+
+[[person]]
+id = "eumenes"
+name = "Eumenes of Cardia"
+enwiki = "Eumenes"
+sex = "m"
+born = { date = "-361", circa = true, attested = ["curator"] }
+died = { date = "-316", place = "gabiene", attested = ["diodorus", "plutarch"], event = "death_of_eumenes" }
+traits = { ambition = 0.6, courage = 0.7, loyalty = 0.95, temperament = 0.3, compassion = 0.5, intellect = 0.95, charisma = 0.6 }
+
+[[person]]
+id = "roxana"
+name = "Roxana"
+enwiki = "Roxana"
+sex = "f"
+born = { date = "-340", circa = true, span = 5, attested = ["curator"] }
+died = { date = "-310", circa = true, place = "amphipolis", attested = ["diodorus", "justin"], event = "murder_of_alexander_iv" }
+
+[[person]]
+id = "alexander_iv"
+name = "Alexander IV of Macedon"
+enwiki = "Alexander_IV_of_Macedon"
+sex = "m"
+born = { date = "-323-08", circa = true, place = "babylon", attested = ["arrian", "justin"], note = "Born after his father's death", requires = ["marriage_roxana:necessary"] }
+died = { date = "-310", circa = true, place = "amphipolis", attested = ["diodorus", "justin"], event = "murder_of_alexander_iv" }
+
+[[person]]
+id = "philip_iii_arrhidaeus"
+name = "Philip III Arrhidaeus"
+enwiki = "Philip_III_of_Macedon"
+sex = "m"
+born = { date = "-359", circa = true, attested = ["curator"] }
+died = { date = "-317", attested = ["diodorus"], event = "olympias_returns" }
+
+[[person]]
+id = "darius_iii"
+name = "Darius III"
+atlas = "c:darius_iii"
+enwiki = "Darius_III"
+sex = "m"
+born = { date = "-380", circa = true, span = 5, attested = ["curator"] }
+died = { date = "-330-07", place = "hecatompylos", attested = ["arrian", "curtius", "diodorus"], event = "death_of_darius" }
+
+[[person]]
+id = "bessus"
+name = "Bessus (Artaxerxes V)"
+atlas = "c:bessus"
+enwiki = "Bessus"
+sex = "m"
+born = { date = "-370", circa = true, span = 10, attested = ["curator"] }
+died = { date = "-329", attested = ["arrian", "curtius"], note = "Executed at Ecbatana or Bactra: the accounts differ" }
+
+[[person]]
+id = "porus"
+name = "Porus"
+atlas = "c:porus"
+enwiki = "Porus"
+sex = "m"
+born = { date = "-370", circa = true, span = 10, attested = ["curator"] }
+died = { date = "-317", circa = true, span = 4, place = "hydaspes", attested = ["diodorus"], note = "Murdered by Eudemus (Diodorus 19.14)" }
+
+# ---------------------------------------------------------------- events
+# roles: took_part | commanded | ordered | carried_out | witnessed |
+#        heard_later | victim | named_absent
+# needs: people who must be alive for the event to happen at all (default:
+#        those who commanded or ordered it). `requires` links work as in the
+#        engine: necessary/triggering release the event when the cause does
+#        not happen; contributing/enabling only weaken it.
+
+[[event]]
+id = "tutored_by_aristotle"
+name = "Aristotle teaches Alexander at Mieza"
+date = "-343"
+end = "-340"
+place = "mieza"
+roles = { alexander_the_great = "took_part", aristotle = "took_part", philip_ii_of_macedon = "ordered" }
+needs = ["alexander_the_great", "aristotle"]
+attested = ["plutarch"]
+
+[[event]]
+id = "chaeronea"
+atlas = "chaeronea"
+name = "Battle of Chaeronea"
+date = "-338-08"
+place = "chaeronea"
+kind = "battle"
+roles = { philip_ii_of_macedon = "commanded", alexander_the_great = "commanded", antipater = "took_part" }
+needs = ["philip_ii_of_macedon"]
+attested = ["diodorus", "plutarch"]
+text = "Philip defeats Athens and Thebes; Alexander, eighteen, leads the left wing."
+
+[[event]]
+id = "accession_of_alexander"
+atlas = "accession_of_alexander"
+name = "Philip II is assassinated; Alexander becomes king"
+date = "-336-10"
+circa = true
+place = "aegae"
+requires = ["chaeronea:enabling"]
+roles = { philip_ii_of_macedon = "victim", alexander_the_great = "witnessed", antipater = "took_part", olympias = "heard_later" }
+needs = ["alexander_the_great", "philip_ii_of_macedon"]
+attested = ["diodorus", "justin", "arrian", "plutarch"]
+text = "Philip is murdered at his daughter's wedding at Aegae; Antipater backs Alexander as king."
+versions = [ { field = "roles.olympias", value = "ordered", attested = ["justin", "plutarch"], note = "Justin and Plutarch report suspicion of Olympias (and Plutarch of Alexander); unproven" } ]
+
+[[event]]
+id = "destruction_of_thebes"
+name = "Alexander destroys Thebes"
+date = "-335-09"
+place = "thebes"
+kind = "battle"
+requires = ["accession_of_alexander:necessary"]
+roles = { alexander_the_great = "commanded", perdiccas = "took_part" }
+attested = ["arrian", "diodorus", "plutarch"]
+text = "Thebes revolts on a false report of Alexander's death; the city is taken and razed."
+versions = [ { field = "text", value = "Perdiccas attacked without orders and so began the assault", attested = ["arrian"], note = "Arrian, from Ptolemy, who disliked Perdiccas; Diodorus does not say so" } ]
+
+[[event]]
+id = "crossing_hellespont"
+name = "The army crosses into Asia"
+date = "-334-04"
+circa = true
+place = "sestos"
+requires = ["accession_of_alexander:necessary"]
+roles = { alexander_the_great = "commanded", parmenion = "commanded", antipater = "heard_later" }
+attested = ["arrian", "diodorus", "plutarch"]
+text = "About 30,000 foot and 5,000 horse cross the Hellespont; Antipater stays behind as regent of Macedon."
+
+[[event]]
+id = "granicus"
+atlas = "granicus"
+name = "Battle of the Granicus"
+date = "-334-05"
+place = "granicus"
+kind = "battle"
+requires = ["crossing_hellespont:necessary"]
+roles = { alexander_the_great = "commanded", parmenion = "commanded", cleitus_the_black = "took_part", philotas = "took_part", ptolemy_i = "took_part", hephaestion = "took_part", seleucus_i = "took_part", perdiccas = "took_part", craterus = "took_part", antigonus_i = "took_part" }
+attested = ["arrian", "diodorus", "plutarch"]
+text = "Alexander charges across the river; Cleitus cuts off the arm of a Persian about to strike him down."
+note = "Presence of most generals is inferred from their commands in the army, not from named mentions at this battle."
+
+[[event]]
+id = "siege_of_halicarnassus"
+name = "Siege of Halicarnassus"
+date = "-334-09"
+end = "-334-11"
+place = "halicarnassus"
+kind = "battle"
+requires = ["granicus:necessary"]
+roles = { alexander_the_great = "commanded" }
+attested = ["arrian", "diodorus"]
+
+[[event]]
+id = "antigonus_satrap_phrygia"
+name = "Antigonus made satrap of Phrygia"
+date = "-333-04"
+place = "celaenae"
+requires = ["granicus:necessary"]
+roles = { alexander_the_great = "ordered", antigonus_i = "took_part" }
+attested = ["arrian"]
+text = "Antigonus stays behind at Celaenae to hold Phrygia; he never rejoins the field army."
+
+[[event]]
+id = "gordian_knot"
+name = "Alexander and the Gordian knot"
+date = "-333-04"
+place = "gordium"
+requires = ["granicus:necessary"]
+roles = { alexander_the_great = "took_part" }
+attested = ["arrian", "plutarch", "curtius"]
+versions = [ { field = "text", value = "He cuts the knot with his sword", attested = ["curtius", "plutarch"], note = "Aristobulus (in Arrian) says he pulled out the pole pin instead" } ]
+
+[[event]]
+id = "issus"
+atlas = "issus"
+name = "Battle of Issus"
+date = "-333-11"
+place = "issus"
+kind = "battle"
+requires = ["granicus:enabling"]
+roles = { alexander_the_great = "commanded", darius_iii = "commanded", parmenion = "commanded", ptolemy_i = "took_part", perdiccas = "took_part", craterus = "commanded", hephaestion = "took_part", seleucus_i = "took_part", cleitus_the_black = "took_part", philotas = "took_part" }
+needs = ["alexander_the_great", "darius_iii"]
+attested = ["arrian", "diodorus", "curtius", "plutarch"]
+text = "Darius flees the field; his mother, wife and children are captured."
+
+[[event]]
+id = "siege_of_tyre"
+atlas = "siege_of_tyre"
+name = "Siege of Tyre"
+date = "-332-01"
+end = "-332-07"
+place = "tyre"
+kind = "battle"
+requires = ["issus:necessary"]
+roles = { alexander_the_great = "commanded", perdiccas = "took_part", craterus = "commanded", hephaestion = "took_part" }
+attested = ["arrian", "diodorus", "curtius"]
+
+[[event]]
+id = "siege_of_gaza"
+name = "Siege of Gaza"
+date = "-332-10"
+place = "gaza"
+kind = "battle"
+requires = ["siege_of_tyre:necessary"]
+roles = { alexander_the_great = "commanded", hephaestion = "took_part" }
+attested = ["arrian", "curtius"]
+text = "Alexander is wounded in the shoulder by a catapult bolt."
+
+[[event]]
+id = "conquest_of_egypt_alexander"
+atlas = "conquest_of_egypt_alexander"
+name = "Egypt surrenders; Alexander visits Siwa and founds Alexandria"
+date = "-332-11"
+end = "-331-04"
+place = "memphis"
+requires = ["siege_of_gaza:necessary"]
+roles = { alexander_the_great = "commanded", ptolemy_i = "took_part", hephaestion = "took_part" }
+attested = ["arrian", "plutarch", "curtius", "diodorus"]
+text = "Egypt opens its gates; the oracle of Ammon at Siwa; Alexandria laid out."
+versions = [ { field = "text", value = "Crowned pharaoh at Memphis", attested = ["curator"], note = "A coronation is told only in the Alexander Romance; temple reliefs do give him a pharaoh's titles" } ]
+
+[[event]]
+id = "gaugamela"
+atlas = "gaugamela"
+name = "Battle of Gaugamela"
+date = "-331-10-01"
+place = "gaugamela"
+kind = "battle"
+requires = ["issus:enabling", "conquest_of_egypt_alexander:enabling"]
+roles = { alexander_the_great = "commanded", darius_iii = "commanded", bessus = "commanded", parmenion = "commanded", hephaestion = "took_part", ptolemy_i = "took_part", perdiccas = "took_part", craterus = "commanded", seleucus_i = "took_part", cleitus_the_black = "took_part", philotas = "took_part" }
+needs = ["alexander_the_great", "darius_iii"]
+attested = ["arrian", "diodorus", "curtius", "plutarch", "babylonian_diaries"]
+text = "Darius' rebuilt army is routed; Hephaestion is wounded; Darius flees to Media."
+
+[[event]]
+id = "babylon_surrenders"
+name = "Babylon and Susa surrender"
+date = "-331-10"
+end = "-331-12"
+place = "babylon"
+requires = ["gaugamela:necessary"]
+roles = { alexander_the_great = "took_part" }
+attested = ["arrian", "babylonian_diaries", "curtius"]
+
+[[event]]
+id = "persian_gates"
+name = "Battle of the Persian Gates"
+date = "-330-01"
+place = "persian_gates"
+kind = "battle"
+requires = ["babylon_surrenders:necessary"]
+roles = { alexander_the_great = "commanded", craterus = "commanded", parmenion = "heard_later" }
+attested = ["arrian", "curtius", "diodorus"]
+text = "Ariobarzanes holds the pass until a shepherd guides Alexander round it; Parmenion leads the baggage by the road."
+
+[[event]]
+id = "burning_of_persepolis"
+name = "The palace at Persepolis burns"
+date = "-330-05"
+circa = true
+place = "persepolis"
+requires = ["persian_gates:necessary"]
+roles = { alexander_the_great = "ordered" }
+attested = ["arrian", "diodorus", "plutarch", "curtius"]
+versions = [ { field = "text", value = "A drunken party, urged on by the courtesan Thais", attested = ["diodorus", "plutarch", "curtius"], note = "Arrian presents it as deliberate revenge for Xerxes' burning of Athens" } ]
+
+[[event]]
+id = "death_of_darius"
+name = "Darius III is murdered by his own officers"
+date = "-330-07"
+place = "hecatompylos"
+requires = ["gaugamela:necessary"]
+roles = { darius_iii = "victim", bessus = "ordered", alexander_the_great = "heard_later" }
+needs = ["darius_iii", "bessus"]
+attested = ["arrian", "curtius", "diodorus", "plutarch"]
+text = "Bessus and the satraps stab Darius and leave him; Alexander's pursuers find him dead or dying."
+
+[[event]]
+id = "philotas_affair"
+name = "The Philotas affair: Philotas executed, Parmenion killed"
+date = "-330-10"
+end = "-330-11"
+place = "phrada"
+requires = ["death_of_darius:enabling"]
+roles = { alexander_the_great = "ordered", philotas = "victim", parmenion = "victim", craterus = "took_part", hephaestion = "took_part", ptolemy_i = "took_part" }
+role_places = { parmenion = "ecbatana" }
+needs = ["alexander_the_great"]
+attested = ["arrian", "curtius", "plutarch", "diodorus"]
+text = "Philotas fails to report a plot, is tried before the army and executed; riders sent to Ecbatana kill his father Parmenion before he hears of it. Ptolemy becomes a royal bodyguard."
+note = "Parmenion's role is victim at Ecbatana, far from the trial: he never heard of his son's death."
+
+[[event]]
+id = "death_of_cleitus"
+name = "Alexander kills Cleitus at a banquet"
+date = "-328-10"
+circa = true
+place = "maracanda"
+requires = ["granicus:enabling"]
+roles = { alexander_the_great = "carried_out", cleitus_the_black = "victim", ptolemy_i = "witnessed" }
+needs = ["alexander_the_great", "cleitus_the_black"]
+attested = ["arrian", "plutarch", "curtius"]
+text = "In a drunken quarrel Alexander runs Cleitus through with a spear; Ptolemy had tried to hustle Cleitus out of the hall."
+
+[[event]]
+id = "marriage_roxana"
+name = "Alexander marries Roxana"
+date = "-327-03"
+circa = true
+place = "sogdian_rock"
+requires = ["death_of_darius:enabling"]
+roles = { alexander_the_great = "took_part", roxana = "took_part" }
+needs = ["alexander_the_great", "roxana"]
+attested = ["arrian", "plutarch", "curtius"]
+
+[[event]]
+id = "bridging_the_indus"
+name = "Hephaestion and Perdiccas march ahead to bridge the Indus"
+date = "-327-08"
+end = "-326-03"
+place = "peucelaotis"
+requires = ["marriage_roxana:enabling"]
+roles = { alexander_the_great = "ordered", hephaestion = "commanded", perdiccas = "commanded" }
+needs = ["hephaestion", "perdiccas"]
+attested = ["arrian"]
+
+[[event]]
+id = "hydaspes"
+atlas = "alexander_central_asia_india"
+name = "Battle of the Hydaspes"
+date = "-326-05"
+place = "hydaspes"
+kind = "battle"
+requires = ["bridging_the_indus:enabling"]
+roles = { alexander_the_great = "commanded", porus = "commanded", seleucus_i = "commanded", craterus = "commanded", perdiccas = "took_part", hephaestion = "took_part", ptolemy_i = "took_part", lysimachus = "took_part" }
+needs = ["alexander_the_great", "porus"]
+attested = ["arrian", "plutarch", "curtius", "diodorus"]
+text = "Alexander crosses the river by night; Porus' elephants are defeated; Porus keeps his kingdom as an ally. Craterus holds the main camp across the river."
+
+[[event]]
+id = "hyphasis_mutiny"
+name = "The army refuses to go beyond the Hyphasis"
+date = "-326-08"
+place = "hyphasis"
+requires = ["hydaspes:necessary"]
+roles = { alexander_the_great = "took_part" }
+attested = ["arrian", "curtius", "diodorus", "plutarch"]
+
+[[event]]
+id = "malli_wound"
+name = "Alexander is nearly killed storming a town of the Malli"
+date = "-325-01"
+circa = true
+place = "malli_town"
+kind = "battle"
+requires = ["hyphasis_mutiny:necessary"]
+roles = { alexander_the_great = "commanded", ptolemy_i = "named_absent", perdiccas = "took_part" }
+needs = ["alexander_the_great"]
+attested = ["arrian", "curtius", "plutarch", "diodorus"]
+text = "Alexander leaps into the town almost alone and is shot through the chest."
+versions = [ { field = "roles.ptolemy_i", value = "took_part", attested = ["curtius"], note = "Cleitarchus (via Curtius) puts Ptolemy beside Alexander; Ptolemy himself (via Arrian) wrote that he was away on another mission. Both are kept." } ]
+
+[[event]]
+id = "gedrosian_march"
+name = "March through the Gedrosian desert"
+date = "-325-09"
+end = "-325-11"
+place = "gedrosia"
+requires = ["hyphasis_mutiny:necessary"]
+roles = { alexander_the_great = "commanded", hephaestion = "took_part", ptolemy_i = "took_part", perdiccas = "took_part", seleucus_i = "took_part", craterus = "named_absent" }
+attested = ["arrian", "plutarch", "curtius"]
+text = "Heavy losses to heat and thirst. Craterus has taken the elephants and the heavy units by the northern route and rejoins in Carmania."
+
+[[event]]
+id = "susa_weddings"
+name = "The mass wedding at Susa"
+date = "-324-03"
+circa = true
+place = "susa"
+requires = ["gedrosian_march:necessary"]
+roles = { alexander_the_great = "took_part", hephaestion = "took_part", ptolemy_i = "took_part", seleucus_i = "took_part", craterus = "took_part", perdiccas = "took_part", eumenes = "took_part" }
+attested = ["arrian", "plutarch", "diodorus"]
+text = "Alexander and about ninety companions marry Persian and Median noblewomen; Seleucus marries Apama, the only one of these marriages known to have lasted."
+
+[[event]]
+id = "opis_mutiny"
+name = "Mutiny at Opis; Craterus leads the veterans home"
+date = "-324-07"
+circa = true
+place = "opis"
+requires = ["susa_weddings:enabling"]
+roles = { alexander_the_great = "took_part", craterus = "commanded" }
+attested = ["arrian", "diodorus", "curtius"]
+text = "The Macedonians protest at the Iranian units; reconciled, about 10,000 veterans are sent home under Craterus, who is to replace Antipater."
+
+[[event]]
+id = "death_of_hephaestion"
+name = "Hephaestion dies at Ecbatana"
+date = "-324-10"
+circa = true
+place = "ecbatana"
+roles = { hephaestion = "victim", alexander_the_great = "witnessed" }
+needs = ["hephaestion"]
+attested = ["arrian", "plutarch", "diodorus"]
+text = "Hephaestion dies of a fever; Alexander's grief is extreme."
+kind = "death"
+subject = "hephaestion"
+
+[[event]]
+id = "death_of_alexander"
+atlas = "death_of_alexander"
+name = "Alexander dies at Babylon"
+date = "-323-06-11"
+place = "babylon"
+roles = { alexander_the_great = "victim", perdiccas = "witnessed", ptolemy_i = "witnessed", seleucus_i = "witnessed", lysimachus = "witnessed", eumenes = "witnessed", cassander = "witnessed", roxana = "witnessed", antipater = "heard_later", craterus = "heard_later", antigonus_i = "heard_later", olympias = "heard_later" }
+attested = ["babylonian_diaries", "arrian", "plutarch", "diodorus", "curtius"]
+text = "Alexander dies after a short illness, aged 32, without an adult heir; Roxana is pregnant."
+kind = "death"
+subject = "alexander_the_great"
+versions = [ { field = "cause", value = "poisoned on Antipater's orders, administered by Cassander's brother Iollas", attested = ["arrian", "plutarch", "diodorus", "curtius", "justin"], note = "All report the rumour; Arrian and Plutarch reject it. Fever, alcohol or illness are also proposed." } ]
+
+[[event]]
+id = "partition_of_babylon"
+name = "Partition of Babylon"
+date = "-323-06"
+place = "babylon"
+requires = ["death_of_alexander:necessary"]
+roles = { perdiccas = "commanded", ptolemy_i = "took_part", seleucus_i = "took_part", lysimachus = "took_part", eumenes = "took_part", philip_iii_arrhidaeus = "took_part", antipater = "heard_later", craterus = "heard_later", antigonus_i = "heard_later" }
+needs = ["perdiccas"]
+attested = ["arrian", "diodorus", "curtius", "justin"]
+text = "Perdiccas becomes regent for Philip III and the unborn Alexander IV; Ptolemy takes Egypt, Lysimachus Thrace, Eumenes Cappadocia; Antigonus keeps Phrygia, Antipater Macedon; Seleucus commands the Companion cavalry."
+
+[[event]]
+id = "ptolemy_takes_the_body"
+name = "Ptolemy diverts Alexander's funeral cortege to Egypt"
+date = "-321"
+circa = true
+place = "memphis"
+requires = ["partition_of_babylon:necessary"]
+roles = { ptolemy_i = "ordered", perdiccas = "heard_later" }
+needs = ["ptolemy_i"]
+attested = ["diodorus", "curator"]
+
+[[event]]
+id = "perdiccas_invades_egypt"
+name = "Perdiccas invades Egypt and is murdered by his officers"
+date = "-320"
+circa = true
+place = "memphis"
+kind = "battle"
+requires = ["ptolemy_takes_the_body:triggering"]
+roles = { perdiccas = "commanded", ptolemy_i = "commanded", seleucus_i = "carried_out" }
+needs = ["perdiccas", "ptolemy_i"]
+attested = ["diodorus", "arrian"]
+text = "The army is mauled crossing the Nile; Seleucus and other officers kill Perdiccas in his tent."
+note = "320 in the low chronology, 321 in the high; the two systems differ by a year until about 316."
+
+[[event]]
+id = "death_of_craterus"
+name = "Craterus falls in battle against Eumenes"
+date = "-321"
+circa = true
+place = "hellespont_asia"
+kind = "battle"
+requires = ["partition_of_babylon:necessary"]
+roles = { craterus = "commanded", eumenes = "commanded" }
+needs = ["craterus", "eumenes"]
+attested = ["diodorus", "plutarch"]
+text = "Eumenes, loyal to the regent and the royal house, defeats Craterus, who is thrown from his horse and dies."
+
+[[event]]
+id = "partition_of_triparadisus"
+name = "Partition of Triparadisus"
+date = "-320"
+circa = true
+place = "triparadisus"
+requires = ["perdiccas_invades_egypt:necessary"]
+roles = { antipater = "commanded", antigonus_i = "took_part", seleucus_i = "took_part", ptolemy_i = "heard_later" }
+needs = ["antipater"]
+attested = ["diodorus", "arrian"]
+text = "Antipater becomes regent; Seleucus receives Babylonia; Antigonus is given command against Eumenes."
+
+[[event]]
+id = "olympias_returns"
+name = "Olympias returns to Macedon and has Philip III killed"
+date = "-317"
+place = "pella"
+requires = ["partition_of_babylon:enabling"]
+roles = { olympias = "ordered", philip_iii_arrhidaeus = "victim", cassander = "heard_later" }
+needs = ["olympias", "philip_iii_arrhidaeus"]
+attested = ["diodorus", "justin"]
+
+[[event]]
+id = "death_of_olympias"
+name = "Cassander takes Pydna and has Olympias killed"
+date = "-316"
+place = "pydna"
+kind = "battle"
+requires = ["olympias_returns:triggering"]
+roles = { cassander = "ordered", olympias = "victim", roxana = "witnessed", alexander_iv = "witnessed" }
+needs = ["cassander", "olympias"]
+attested = ["diodorus", "justin"]
+kind_of_death = "execution"
+
+[[event]]
+id = "death_of_eumenes"
+name = "Eumenes is betrayed by his own troops and executed by Antigonus"
+date = "-316"
+place = "gabiene"
+kind = "battle"
+requires = ["partition_of_triparadisus:enabling"]
+roles = { antigonus_i = "ordered", eumenes = "victim" }
+needs = ["antigonus_i", "eumenes"]
+attested = ["diodorus", "plutarch"]
+
+[[event]]
+id = "seleucus_flees_to_egypt"
+name = "Seleucus flees Babylon to Ptolemy"
+date = "-316"
+place = "babylon"
+requires = ["death_of_eumenes:enabling", "partition_of_triparadisus:necessary"]
+roles = { seleucus_i = "took_part", antigonus_i = "heard_later", ptolemy_i = "heard_later" }
+needs = ["seleucus_i", "antigonus_i"]
+attested = ["diodorus"]
+text = "Antigonus demands an account of Babylonia's revenues; Seleucus rides for Egypt with fifty horsemen."
+
+[[event]]
+id = "battle_of_gaza"
+name = "Battle of Gaza"
+date = "-312"
+place = "gaza"
+kind = "battle"
+requires = ["seleucus_flees_to_egypt:enabling"]
+roles = { ptolemy_i = "commanded", seleucus_i = "commanded", antigonus_i = "heard_later" }
+needs = ["ptolemy_i"]
+attested = ["diodorus", "plutarch"]
+text = "Ptolemy and Seleucus defeat Antigonus' son Demetrius."
+
+[[event]]
+id = "seleucus_returns_to_babylon"
+name = "Seleucus retakes Babylon (start of the Seleucid era)"
+date = "-311"
+place = "babylon"
+requires = ["battle_of_gaza:necessary"]
+roles = { seleucus_i = "commanded", ptolemy_i = "heard_later", antigonus_i = "heard_later" }
+needs = ["seleucus_i"]
+attested = ["diodorus", "babylonian_chronicles"]
+note = "The Seleucid era is counted from autumn 312 (Macedonian) or spring 311 (Babylonian)."
+
+[[event]]
+id = "murder_of_alexander_iv"
+name = "Cassander has Alexander IV and Roxana killed"
+date = "-310"
+circa = true
+place = "amphipolis"
+requires = ["death_of_olympias:enabling"]
+roles = { cassander = "ordered", alexander_iv = "victim", roxana = "victim", ptolemy_i = "heard_later", seleucus_i = "heard_later", antigonus_i = "heard_later", lysimachus = "heard_later" }
+needs = ["cassander"]
+attested = ["diodorus", "justin"]
+text = "The Argead line ends; the dynasty's death is kept quiet for years."
+
+[[event]]
+id = "year_of_the_kings"
+name = "The Successors take the title of king"
+date = "-306"
+end = "-305"
+place = "alexandria"
+requires = ["murder_of_alexander_iv:necessary"]
+roles = { antigonus_i = "took_part", ptolemy_i = "took_part", seleucus_i = "took_part", lysimachus = "took_part", cassander = "took_part" }
+attested = ["diodorus", "plutarch", "marmor_parium"]
+text = "Antigonus and Demetrius take the royal title after Salamis (306); Ptolemy, Seleucus, Lysimachus and Cassander follow."
+
+[[event]]
+id = "ipsus"
+atlas = "wars_of_the_diadochi"
+name = "Battle of Ipsus"
+date = "-301"
+place = "ipsus"
+kind = "battle"
+requires = ["year_of_the_kings:enabling"]
+roles = { antigonus_i = "commanded", seleucus_i = "commanded", lysimachus = "commanded", ptolemy_i = "named_absent", cassander = "ordered" }
+needs = ["antigonus_i"]
+attested = ["diodorus", "plutarch"]
+text = "Seleucus' elephants decide the battle; Antigonus, aged about 81, is killed. Ptolemy was occupying Coele-Syria and was not there, which later embitters Seleucus."
+
+[[event]]
+id = "corupedium"
+atlas = "wars_of_the_diadochi"
+name = "Battle of Corupedium"
+date = "-281-02"
+circa = true
+place = "corupedium"
+kind = "battle"
+requires = ["ipsus:enabling"]
+roles = { seleucus_i = "commanded", lysimachus = "commanded" }
+needs = ["seleucus_i", "lysimachus"]
+attested = ["justin", "babylonian_chronicles"]
+text = "Lysimachus is killed; Seleucus, the last of Alexander's companions, holds Asia."
+
+[[event]]
+id = "murder_of_seleucus"
+name = "Seleucus is murdered by Ptolemy Keraunos"
+date = "-281-09"
+circa = true
+place = "lysimachia"
+requires = ["corupedium:necessary"]
+roles = { seleucus_i = "victim" }
+needs = ["seleucus_i"]
+attested = ["justin", "babylonian_chronicles"]
+text = "Crossing into Europe to claim Macedon, Seleucus is stabbed by Ptolemy Keraunos, a disinherited son of Ptolemy I."
+
+# ---------------------------------------------------------------- journeys
+# A stay puts a person at a place for a date range. `with` makes a person
+# follow another's recorded journey for a period (they marched with the
+# army); their own stays and events override it.
+
+[[stay]]
+person = "alexander_the_great"
+legs = [
+  ["pella", "-356-07", "-343"],
+  ["mieza", "-343", "-340"],
+  ["pella", "-340", "-338-07"],
+  ["chaeronea", "-338-08", "-338-08"],
+  ["pella", "-338-09", "-336-09"],
+  ["aegae", "-336-10", "-336-10"],
+  ["corinth", "-336-11", "-336-12"],
+  ["pella", "-335-01", "-335-08"],
+  ["thebes", "-335-09", "-335-09"],
+  ["pella", "-335-10", "-334-03"],
+  ["sestos", "-334-04", "-334-04"],
+  ["troy", "-334-04", "-334-04"],
+  ["granicus", "-334-05", "-334-05"],
+  ["sardis", "-334-06", "-334-06"],
+  ["miletus", "-334-07", "-334-08"],
+  ["halicarnassus", "-334-09", "-334-11"],
+  ["phaselis", "-334-12", "-333-01"],
+  ["gordium", "-333-04", "-333-05"],
+  ["tarsus", "-333-08", "-333-09"],
+  ["issus", "-333-11", "-333-11"],
+  ["tyre", "-332-01", "-332-07"],
+  ["gaza", "-332-09", "-332-10"],
+  ["memphis", "-332-11", "-332-12"],
+  ["alexandria", "-331-01", "-331-01"],
+  ["siwa", "-331-02", "-331-02"],
+  ["memphis", "-331-03", "-331-04"],
+  ["tyre", "-331-05", "-331-06"],
+  ["gaugamela", "-331-10-01", "-331-10-01"],
+  ["babylon", "-331-10", "-331-11"],
+  ["susa", "-331-12", "-331-12"],
+  ["persian_gates", "-330-01", "-330-01"],
+  ["persepolis", "-330-01", "-330-05"],
+  ["ecbatana", "-330-06", "-330-06"],
+  ["hecatompylos", "-330-07", "-330-07"],
+  ["zadracarta", "-330-08", "-330-08"],
+  ["artacoana", "-330-09", "-330-09"],
+  ["phrada", "-330-10", "-330-11"],
+  ["kandahar", "-330-12", "-329-02"],
+  ["alexandria_caucasum", "-329-03", "-329-04"],
+  ["bactra", "-329-05", "-329-06"],
+  ["maracanda", "-329-07", "-329-07"],
+  ["alexandria_eschate", "-329-08", "-329-09"],
+  ["bactra", "-329-12", "-328-03"],
+  ["maracanda", "-328-09", "-328-10"],
+  ["sogdian_rock", "-327-03", "-327-03"],
+  ["bactra", "-327-05", "-327-06"],
+  ["alexandria_caucasum", "-327-07", "-327-07"],
+  ["swat", "-327-09", "-326-02"],
+  ["taxila", "-326-03", "-326-04"],
+  ["hydaspes", "-326-05", "-326-06"],
+  ["hyphasis", "-326-08", "-326-08"],
+  ["hydaspes", "-326-10", "-326-11"],
+  ["malli_town", "-325-01", "-325-02"],
+  ["patala", "-325-07", "-325-08"],
+  ["gedrosia", "-325-09", "-325-10"],
+  ["pura", "-325-11", "-325-11"],
+  ["carmania", "-325-12", "-325-12"],
+  ["pasargadae", "-324-01", "-324-01"],
+  ["persepolis", "-324-01", "-324-01"],
+  ["susa", "-324-02", "-324-04"],
+  ["opis", "-324-07", "-324-07"],
+  ["ecbatana", "-324-09", "-324-10"],
+  ["babylon", "-323-03", "-323-06-11"],
+]
+attested = ["arrian", "curtius", "plutarch", "diodorus"]
+note = "Months are the curator's reading of the narrative sequence; many are uncertain by one or two months."
+uncertainty_days = 45
+
+[[stay]]
+person = "hephaestion"
+legs = [["pella", "-356", "-336-09"], ["peucelaotis", "-327-08", "-326-02"]]
+attested = ["arrian"]
+note = "Childhood at court is inferred from his friendship with Alexander."
+uncertainty_days = 90
+[[with]]
+person = "hephaestion"
+leader = "alexander_the_great"
+from = "-336"
+to = "-324-10"
+attested = ["arrian", "plutarch"]
+
+[[stay]]
+person = "ptolemy_i"
+legs = [["pella", "-367", "-337"], ["memphis", "-323-11", "-321"], ["alexandria", "-320", "-312-01"], ["gaza", "-312", "-312"], ["alexandria", "-311", "-282"]]
+attested = ["arrian", "diodorus", "curator"]
+uncertainty_days = 120
+note = "Exiled by Philip in the Pixodarus affair (337/336), recalled by Alexander."
+[[with]]
+person = "ptolemy_i"
+leader = "alexander_the_great"
+from = "-336"
+to = "-323-06"
+attested = ["arrian"]
+
+[[stay]]
+person = "seleucus_i"
+legs = [["europos", "-358", "-336"], ["babylon", "-320", "-316"], ["alexandria", "-316", "-312"], ["babylon", "-311", "-306"], ["bactra", "-305", "-303"], ["ipsus", "-301", "-301"], ["babylon", "-300", "-282"], ["corupedium", "-281-02", "-281-02"], ["lysimachia", "-281-08", "-281-09"]]
+attested = ["diodorus", "babylonian_chronicles", "curator"]
+uncertainty_days = 180
+note = "305-303 eastern campaign to the Indus and the treaty with Chandragupta; Bactra stands in for the whole campaign."
+[[with]]
+person = "seleucus_i"
+leader = "alexander_the_great"
+from = "-334"
+to = "-323-06"
+attested = ["arrian"]
+
+[[stay]]
+person = "perdiccas"
+legs = [["peucelaotis", "-327-08", "-326-02"], ["babylon", "-323-06", "-322"], ["mazaca", "-322", "-321"], ["memphis", "-320", "-320"]]
+attested = ["arrian", "diodorus"]
+uncertainty_days = 120
+[[with]]
+person = "perdiccas"
+leader = "alexander_the_great"
+from = "-335"
+to = "-323-06"
+attested = ["arrian"]
+
+[[stay]]
+person = "antigonus_i"
+legs = [["celaenae", "-333-04", "-321"], ["triparadisus", "-320", "-320"], ["gabiene", "-316", "-316"], ["celaenae", "-315", "-302"], ["ipsus", "-301", "-301"]]
+attested = ["arrian", "diodorus"]
+uncertainty_days = 180
+[[with]]
+person = "antigonus_i"
+leader = "alexander_the_great"
+from = "-334-04"
+to = "-333-04"
+attested = ["arrian"]
+
+[[stay]]
+person = "lysimachus"
+legs = [["pella", "-360", "-335"], ["lysimachia", "-323-09", "-282"], ["corupedium", "-281-02", "-281-02"]]
+attested = ["diodorus", "justin", "curator"]
+uncertainty_days = 180
+note = "Lysimachia was founded only in 309; it stands in for his Thracian base before that."
+[[with]]
+person = "lysimachus"
+leader = "alexander_the_great"
+from = "-334"
+to = "-323-06"
+attested = ["arrian"]
+
+[[stay]]
+person = "cassander"
+legs = [["pella", "-355", "-324"], ["babylon", "-324", "-323-06"], ["pella", "-322", "-317"], ["pydna", "-316", "-316"], ["pella", "-315", "-297"]]
+attested = ["plutarch", "diodorus", "curator"]
+uncertainty_days = 180
+
+[[stay]]
+person = "antipater"
+legs = [["pella", "-399", "-321"], ["triparadisus", "-320", "-320"], ["pella", "-320", "-319"]]
+attested = ["arrian", "diodorus", "curator"]
+uncertainty_days = 180
+
+[[stay]]
+person = "craterus"
+legs = [["kandahar", "-325-07", "-325-10"], ["carmania", "-325-12", "-325-12"], ["opis", "-324-07", "-324-07"], ["tarsus", "-324-09", "-322-05"], ["pella", "-322-06", "-321-12"], ["hellespont_asia", "-321", "-321"]]
+attested = ["arrian", "diodorus"]
+uncertainty_days = 120
+note = "Southern route with the elephants via Arachosia and Drangiana (325); waits in Cilicia with the veterans (324-322) before crossing to help Antipater."
+[[with]]
+person = "craterus"
+leader = "alexander_the_great"
+from = "-334"
+to = "-324-07"
+attested = ["arrian"]
+
+[[stay]]
+person = "parmenion"
+legs = [["ecbatana", "-330-06", "-330-11"]]
+attested = ["arrian", "curtius"]
+uncertainty_days = 60
+[[with]]
+person = "parmenion"
+leader = "alexander_the_great"
+from = "-334-04"
+to = "-330-06"
+attested = ["arrian"]
+
+[[with]]
+person = "philotas"
+leader = "alexander_the_great"
+from = "-334-04"
+to = "-330-10"
+attested = ["arrian"]
+
+[[with]]
+person = "cleitus_the_black"
+leader = "alexander_the_great"
+from = "-334-04"
+to = "-328-10"
+attested = ["arrian"]
+
+[[stay]]
+person = "eumenes"
+legs = [["mazaca", "-322", "-320"], ["gabiene", "-316", "-316"]]
+attested = ["plutarch", "diodorus"]
+uncertainty_days = 180
+[[with]]
+person = "eumenes"
+leader = "alexander_the_great"
+from = "-334"
+to = "-323-06"
+attested = ["plutarch", "arrian"]
+
+[[stay]]
+person = "roxana"
+legs = [["sogdian_rock", "-340", "-327-03"], ["babylon", "-323-06", "-322"], ["pella", "-320", "-317"], ["pydna", "-316", "-316"], ["amphipolis", "-316", "-310"]]
+attested = ["diodorus", "curator"]
+uncertainty_days = 180
+[[with]]
+person = "roxana"
+leader = "alexander_the_great"
+from = "-327-03"
+to = "-323-06"
+attested = ["curator"]
+
+[[stay]]
+person = "darius_iii"
+legs = [["susa", "-336", "-334"], ["babylon", "-334", "-333-09"], ["issus", "-333-11", "-333-11"], ["babylon", "-333-12", "-331-08"], ["gaugamela", "-331-10-01", "-331-10-01"], ["ecbatana", "-331-11", "-330-06"], ["hecatompylos", "-330-07", "-330-07"]]
+attested = ["arrian", "curtius"]
+uncertainty_days = 90
+
+[[stay]]
+person = "olympias"
+legs = [["pella", "-357", "-331"], ["pella", "-317", "-317"], ["pydna", "-316", "-316"]]
+attested = ["plutarch", "diodorus"]
+uncertainty_days = 365
+note = "In Epirus for much of 331-317 (not mapped)."
+
+[[stay]]
+person = "aristotle"
+legs = [["mieza", "-343", "-340"], ["chalcis", "-323", "-322"]]
+attested = ["plutarch", "diodorus"]
+uncertainty_days = 365
+
+[[stay]]
+person = "porus"
+legs = [["hydaspes", "-330", "-317"]]
+attested = ["arrian"]
+uncertainty_days = 365
+
+[[stay]]
+person = "philip_ii_of_macedon"
+legs = [["pella", "-359", "-338-07"], ["chaeronea", "-338-08", "-338-08"], ["pella", "-338-09", "-336-09"], ["aegae", "-336-10", "-336-10"]]
+attested = ["diodorus"]
+uncertainty_days = 120
+
+[[stay]]
+person = "alexander_iv"
+legs = [["babylon", "-323-08", "-322"], ["pella", "-320", "-317"], ["pydna", "-316", "-316"], ["amphipolis", "-316", "-310"]]
+attested = ["diodorus"]
+uncertainty_days = 180
+
+# ---------------------------------------------------------------- posts
+[[post]]
+person = "alexander_the_great"
+title = "King of Macedon"
+region = "macedon"
+from = "-336"
+to = "-323-06"
+attested = ["arrian", "diodorus"]
+[[post]]
+person = "alexander_the_great"
+title = "Pharaoh of Egypt"
+region = "egypt"
+from = "-332-11"
+to = "-323-06"
+attested = ["curator"]
+note = "Pharaonic titles on temple reliefs (Luxor, Bahariya)"
+[[post]]
+person = "alexander_the_great"
+title = "King of Asia"
+region = "babylonia"
+from = "-331-10"
+to = "-323-06"
+attested = ["plutarch"]
+[[post]]
+person = "antipater"
+title = "Regent of Macedon"
+region = "macedon"
+from = "-334"
+to = "-319"
+attested = ["arrian", "diodorus"]
+[[post]]
+person = "antigonus_i"
+title = "Satrap of Phrygia"
+region = "phrygia"
+from = "-333"
+to = "-306"
+attested = ["arrian", "diodorus"]
+[[post]]
+person = "antigonus_i"
+title = "King"
+region = "phrygia"
+from = "-306"
+to = "-301"
+attested = ["diodorus", "plutarch"]
+[[post]]
+person = "ptolemy_i"
+title = "Royal bodyguard"
+region = "army"
+from = "-330"
+to = "-323-06"
+attested = ["arrian"]
+[[post]]
+person = "ptolemy_i"
+title = "Satrap of Egypt"
+region = "egypt"
+from = "-323-06"
+to = "-305"
+attested = ["arrian", "diodorus"]
+[[post]]
+person = "ptolemy_i"
+title = "King of Egypt"
+region = "egypt"
+from = "-305"
+to = "-282"
+attested = ["marmor_parium", "diodorus"]
+[[post]]
+person = "seleucus_i"
+title = "Commander of the Companion cavalry"
+region = "army"
+from = "-323-06"
+to = "-320"
+attested = ["diodorus"]
+[[post]]
+person = "seleucus_i"
+title = "Satrap of Babylonia"
+region = "babylonia"
+from = "-320"
+to = "-316"
+attested = ["diodorus"]
+[[post]]
+person = "seleucus_i"
+title = "Satrap, then king, in Babylon"
+region = "babylonia"
+from = "-311"
+to = "-281-09"
+attested = ["diodorus", "babylonian_chronicles"]
+[[post]]
+person = "perdiccas"
+title = "Regent of the empire"
+region = "army"
+from = "-323-06"
+to = "-320"
+attested = ["arrian", "diodorus"]
+[[post]]
+person = "lysimachus"
+title = "Governor, then king, of Thrace"
+region = "thrace"
+from = "-323-06"
+to = "-281"
+attested = ["arrian", "diodorus"]
+[[post]]
+person = "cassander"
+title = "Ruler, then king, of Macedon"
+region = "macedon"
+from = "-317"
+to = "-297"
+attested = ["diodorus"]
+[[post]]
+person = "eumenes"
+title = "Royal secretary"
+region = "army"
+from = "-336"
+to = "-323-06"
+attested = ["plutarch", "arrian"]
+[[post]]
+person = "eumenes"
+title = "Satrap of Cappadocia"
+region = "cappadocia"
+from = "-323-06"
+to = "-316"
+attested = ["diodorus", "plutarch"]
+[[post]]
+person = "parmenion"
+title = "Second in command"
+region = "army"
+from = "-336"
+to = "-330-06"
+attested = ["arrian"]
+[[post]]
+person = "hephaestion"
+title = "Chiliarch (first officer of the empire)"
+region = "army"
+from = "-324"
+to = "-324-10"
+attested = ["arrian"]
+[[post]]
+person = "darius_iii"
+title = "King of Persia"
+region = "persis"
+from = "-336"
+to = "-330-07"
+attested = ["arrian", "diodorus"]
+[[post]]
+person = "darius_iii"
+title = "King of Persia (Babylonia)"
+region = "babylonia"
+from = "-336"
+to = "-331-10"
+attested = ["arrian", "babylonian_diaries"]
+[[post]]
+person = "darius_iii"
+title = "King of Persia (Media and the east)"
+region = "media"
+from = "-336"
+to = "-330-07"
+attested = ["arrian"]
+
+# ---------------------------------------------------------------- groups
+[[group]]
+id = "companions"
+name = "Alexander's companions and generals"
+kind = "inner circle"
+leader = "alexander_the_great"
+note = "The officers and friends around Alexander on campaign. Membership changes as men are posted away, killed or sent home."
+members = [
+  { person = "alexander_the_great", from = "-336", to = "-323-06-11", role = "king", left_how = "died" },
+  { person = "hephaestion", from = "-336", to = "-324-10", role = "friend, cavalry commander", left_how = "died" },
+  { person = "ptolemy_i", from = "-336", to = "-323-06", role = "officer, bodyguard from 330", left_how = "group dissolved" },
+  { person = "seleucus_i", from = "-334", to = "-323-06", role = "officer", left_how = "group dissolved" },
+  { person = "perdiccas", from = "-335", to = "-323-06", role = "phalanx commander, bodyguard", left_how = "group dissolved" },
+  { person = "craterus", from = "-334", to = "-324-07", role = "phalanx commander", left_how = "sent home with the veterans" },
+  { person = "parmenion", from = "-336", to = "-330-06", role = "second in command", left_how = "left at Ecbatana, then killed on Alexander's orders" },
+  { person = "philotas", from = "-334", to = "-330-10", role = "commander of the Companion cavalry", left_how = "executed" },
+  { person = "cleitus_the_black", from = "-334", to = "-328-10", role = "cavalry commander", left_how = "killed by Alexander" },
+  { person = "antigonus_i", from = "-334", to = "-333-04", role = "commander of the allied infantry", left_how = "left as satrap of Phrygia" },
+  { person = "lysimachus", from = "-334", to = "-323-06", role = "bodyguard", left_how = "group dissolved" },
+  { person = "eumenes", from = "-336", to = "-323-06", role = "royal secretary", left_how = "group dissolved" },
+]
+attested = ["arrian"]
+
+[[group]]
+id = "successors"
+name = "The Successors (Diadochi)"
+kind = "rival faction"
+note = "Alexander's former officers who divided his empire. A group of rivals: membership is shared history, not alliance."
+members = [
+  { person = "perdiccas", from = "-323-06", to = "-320", role = "regent", left_how = "murdered" },
+  { person = "antipater", from = "-323-06", to = "-319", role = "regent of Macedon", left_how = "died" },
+  { person = "craterus", from = "-323-06", to = "-321", role = "guardian of the king", left_how = "killed in battle" },
+  { person = "ptolemy_i", from = "-323-06", to = "-282", role = "Egypt", left_how = "died" },
+  { person = "antigonus_i", from = "-323-06", to = "-301", role = "Asia Minor", left_how = "killed in battle" },
+  { person = "seleucus_i", from = "-323-06", to = "-281-09", role = "Babylonia, then Asia", left_how = "murdered" },
+  { person = "lysimachus", from = "-323-06", to = "-281", role = "Thrace", left_how = "killed in battle" },
+  { person = "cassander", from = "-319", to = "-297", role = "Macedon", left_how = "died" },
+  { person = "eumenes", from = "-323-06", to = "-316", role = "loyalist of the royal house", left_how = "executed" },
+]
+attested = ["diodorus"]
+
+[[group]]
+id = "argead_house"
+name = "The Argead royal house"
+kind = "dynasty"
+members = [
+  { person = "philip_ii_of_macedon", from = "-382", to = "-336-10", role = "king" },
+  { person = "olympias", from = "-357", to = "-316", role = "queen" },
+  { person = "alexander_the_great", from = "-356-07", to = "-323-06-11", role = "king" },
+  { person = "philip_iii_arrhidaeus", from = "-359", to = "-317", role = "king" },
+  { person = "roxana", from = "-327-03", to = "-310", role = "queen" },
+  { person = "alexander_iv", from = "-323-08", to = "-310", role = "king" },
+]
+attested = ["diodorus", "arrian"]
+
+# ---------------------------------------------------------------- relationships
+# kind: parent | spouse | sibling | friend | rival | ally | enemy | tutor | serves
+[[relation]]
+a = "philip_ii_of_macedon"
+b = "alexander_the_great"
+kind = "parent"
+attested = ["arrian", "plutarch"]
+[[relation]]
+a = "olympias"
+b = "alexander_the_great"
+kind = "parent"
+attested = ["arrian", "plutarch"]
+[[relation]]
+a = "philip_ii_of_macedon"
+b = "philip_iii_arrhidaeus"
+kind = "parent"
+attested = ["diodorus"]
+[[relation]]
+a = "alexander_the_great"
+b = "alexander_iv"
+kind = "parent"
+attested = ["arrian", "diodorus"]
+[[relation]]
+a = "roxana"
+b = "alexander_iv"
+kind = "parent"
+attested = ["arrian", "diodorus"]
+[[relation]]
+a = "alexander_the_great"
+b = "roxana"
+kind = "spouse"
+from = "-327"
+attested = ["arrian", "plutarch"]
+[[relation]]
+a = "aristotle"
+b = "alexander_the_great"
+kind = "tutor"
+from = "-343"
+to = "-340"
+attested = ["plutarch"]
+[[relation]]
+a = "alexander_the_great"
+b = "hephaestion"
+kind = "friend"
+from = "-350"
+to = "-324-10"
+attested = ["arrian", "plutarch", "diodorus", "curtius"]
+note = "Closest friend from boyhood. Whether they were also lovers is not stated by the main sources and is debated."
+[[relation]]
+a = "parmenion"
+b = "philotas"
+kind = "parent"
+attested = ["arrian"]
+[[relation]]
+a = "antipater"
+b = "cassander"
+kind = "parent"
+attested = ["diodorus", "plutarch"]
+[[relation]]
+a = "alexander_the_great"
+b = "cleitus_the_black"
+kind = "friend"
+from = "-356"
+to = "-328-10"
+attested = ["arrian", "plutarch"]
+note = "Cleitus' sister Lanice nursed Alexander; Cleitus saved his life at the Granicus; Alexander killed him in 328."
+[[relation]]
+a = "alexander_the_great"
+b = "cassander"
+kind = "rival"
+from = "-324"
+to = "-323-06"
+attested = ["plutarch"]
+note = "Plutarch says Alexander humiliated Cassander at Babylon and that Cassander feared him for the rest of his life."
+[[relation]]
+a = "ptolemy_i"
+b = "perdiccas"
+kind = "enemy"
+from = "-321"
+to = "-320"
+attested = ["diodorus"]
+[[relation]]
+a = "ptolemy_i"
+b = "seleucus_i"
+kind = "ally"
+from = "-316"
+to = "-301"
+attested = ["diodorus"]
+note = "Ptolemy shelters Seleucus and they fight together at Gaza; after Ipsus, Coele-Syria divides them."
+[[relation]]
+a = "ptolemy_i"
+b = "seleucus_i"
+kind = "rival"
+from = "-301"
+to = "-282"
+attested = ["diodorus", "curator"]
+[[relation]]
+a = "antigonus_i"
+b = "seleucus_i"
+kind = "enemy"
+from = "-316"
+to = "-301"
+attested = ["diodorus"]
+[[relation]]
+a = "antigonus_i"
+b = "ptolemy_i"
+kind = "enemy"
+from = "-315"
+to = "-301"
+attested = ["diodorus"]
+[[relation]]
+a = "antigonus_i"
+b = "eumenes"
+kind = "enemy"
+from = "-320"
+to = "-316"
+attested = ["diodorus", "plutarch"]
+[[relation]]
+a = "craterus"
+b = "eumenes"
+kind = "enemy"
+from = "-321"
+to = "-321"
+attested = ["diodorus", "plutarch"]
+note = "Old friends turned enemies; Plutarch says Eumenes wept over Craterus' body."
+[[relation]]
+a = "cassander"
+b = "olympias"
+kind = "enemy"
+from = "-319"
+to = "-316"
+attested = ["diodorus"]
+[[relation]]
+a = "lysimachus"
+b = "seleucus_i"
+kind = "ally"
+from = "-302"
+to = "-282"
+attested = ["diodorus"]
+[[relation]]
+a = "lysimachus"
+b = "seleucus_i"
+kind = "enemy"
+from = "-282"
+to = "-281"
+attested = ["justin"]
+[[relation]]
+a = "perdiccas"
+b = "eumenes"
+kind = "ally"
+from = "-323"
+to = "-320"
+attested = ["diodorus", "plutarch"]
+[[relation]]
+a = "hephaestion"
+b = "craterus"
+kind = "rival"
+from = "-327"
+to = "-324-10"
+attested = ["plutarch"]
+note = "Plutarch: they once drew swords on each other in India and Alexander separated them."
+[[relation]]
+a = "antipater"
+b = "alexander_the_great"
+kind = "serves"
+from = "-336"
+to = "-323-06"
+attested = ["arrian", "diodorus"]
+note = "Governs Macedon and Greece for the king while the army is in Asia."
+[[relation]]
+a = "ptolemy_i"
+b = "alexander_the_great"
+kind = "friend"
+from = "-340"
+to = "-323-06"
+attested = ["arrian", "plutarch"]
+note = "Exiled with Nearchus and others for siding with Alexander in the Pixodarus affair."
+
+# ---------------------------------------------------------------- scenarios
+# Named alternate timelines. Each is the record plus one change.
+[[scenario]]
+id = "granicus"
+title = "Cleitus is too late at the Granicus"
+note = "The record says Cleitus cut down the Persian about to strike Alexander. Here the blow lands and Alexander dies of the wound a month later."
+changes = [ { kind = "kill", target = "alexander_the_great", date = "-334-06", note = "Alexander dies of the wound he took at the Granicus." } ]
+[[scenario]]
+id = "gaugamela"
+title = "Defeat at Gaugamela"
+changes = [ { kind = "defeat", target = "gaugamela", note = "Darius' army holds and the Macedonian line breaks." } ]
+[[scenario]]
+id = "babylon"
+title = "Alexander recovers at Babylon"
+changes = [ { kind = "survive", target = "alexander_the_great", note = "The fever of June 323 passes." } ]
+[[scenario]]
+id = "hephaestion"
+title = "Hephaestion recovers at Ecbatana"
+changes = [ { kind = "survive", target = "hephaestion", note = "Hephaestion's fever of 324 passes." } ]

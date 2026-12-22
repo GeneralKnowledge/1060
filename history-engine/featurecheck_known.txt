@@ -1,0 +1,38 @@
+# Known FAILs of python -m history_engine.people.featurecheck (full run on PR 67 0e46e20, 2026-12-20,
+# ladder/tier/chain version). One feature id per line; remove a line when its feature is fixed (the check
+# prints any line that no longer fails). Baseline numbers: baseline/featurecheck-0e46e20.json.
+# 2026-12-20 12:00Z at 1241fd5+: 16 fixed lines removed (beliefs/claims, feast, inheritance, love, theft/revenge secrets, intellect, labour, graph, news, soldier-death and theft chains).
+belief:battle
+belief:foreign_king
+belief:foreign_news
+belief:levy
+belief:new_king
+belief:war
+chain:apprenticeship_wealth
+chain:marriage_inheritance_dispute
+claim:king
+claim:levy
+claim:overseas
+flag:freed
+flag:talked_about
+flag:veteran_of
+goal:grow up
+goal:quiet life
+goal:revenge
+goal:safety
+memory:dismissed
+memory:told
+memory:witnessed
+situation:mill_queue
+path:month
+secret:revenge_done
+secret:theft
+situation:feast
+situation:inheritance
+trait-change:intellect
+wiring:graph
+wiring:labour
+wiring:news
+# 2026-12-20: situations find affairs by reading t.secret:affair (truth, not knowledge); a rule violation known on the baseline
+# 2026-12-21: when and how sure a conformer was; metadata, not a decision input (village thread)
+flag:conforms_at

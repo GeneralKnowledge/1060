@@ -188,3 +188,24 @@ A timeline is the baseline record plus an ordered list of interventions.
 Unaffected anchors stay pinned; released anchors hand their region and
 entities to the Simulation Core. Not implemented: the hand-over. Today a
 released region simply stops.
+
+## People & Journeys (agreed with the People & Journeys thread, 2026-12-19)
+
+Additive; nothing above changes. Implemented in `history_engine/people/`.
+
+| Addition | Shape |
+|---|---|
+| Entity type `group` | A set of people with changing membership. Membership is `member_of` (person -> group), dated, `data` {role, joined_how, left_how}. A group may name a `leader`. |
+| Entity type `location` | lon, lat, `precision_km`, region |
+| Participation | `participated_in` (person -> event), `data.role` in took_part, commanded, ordered, carried_out, witnessed, heard_later, victim, named_absent. Events may carry an optional `roles: {entity: role}` beside `participants`; consumers that do not know it ignore it. Participation never implies causation: `cause` stays the causal chain. |
+| Journeys | `located_at` (person -> location), dated, with `resolution`, `spatial_resolution` and `data.uncertainty_days`. A `with` span makes a person follow another's recorded journey (marching with the army); their own stays override it. |
+| Relationships | dated `kin` (data.kind parent, spouse, sibling), `friend`, `rival`, `ally`, `enemy`, `follower_of`, `serves`, `tutor` |
+| Evidence types | `Source.evidence_type` adds historical_narrative, inscription, archaeology, letter, curator, religious_text, tradition (`kb.EVIDENCE_TYPES`). A statement resting only on religious_text or tradition can never be verified or corroborated (`KB.say` enforces it, like the game-data rule). |
+| Attestation label | Derived on demand from the cited sources' kinds and roots: independent historical sources (two or more roots), a single historical tradition, recorded in religious texts (with the number of independent strands), later tradition, curator's inference, unknown, generated. It is a view beside `status`, never stored as a status. |
+| Persons | `origin` historical or generated. Ids persist across timelines; a person can be born in one timeline and not another (`born.requires`). |
+| Knowledge | `knows` (person learned event at date, how: took part, witnessed, messenger). Alternate timelines act on it: people act only on what has reached them. |
+
+Engine use: life events are an overlay (`people.timeline.overlay`) run by
+`engine.run` unchanged, in month units (unit = astronomical year * 12 +
+month - 1), so BCE dates and month order work. The agent layer plugs in
+through the sim interface (attach, vacancy, released, supersedes, step).

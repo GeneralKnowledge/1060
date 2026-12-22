@@ -8,7 +8,8 @@
 #   how = "block"     one person's one choice loses the cause action (the instance is a record of the factual run);
 #                     the run goes on from there.
 #   how = "injure"    one healthy adult is badly hurt at one moment (the cause is added, not removed).
-#   how = "unflag"    right after the cause record is written, the flag it sets on its target is taken away.
+#   how = "unflag"    right after the cause record is written, the flag it sets on its target is taken away
+#                     (also_block: and the choice it leads to is kept from them for the window).
 #   how = "forget"    one memory is never written (one person, one kind, one moment).
 #
 # effect: what should change, counted in a window after the intervention, among `who`:
@@ -155,6 +156,7 @@ scenarios = ["vcp_new_life", "wrongly_accused"]
 how = "unflag"
 cause = { text = "recognises .*who left the village" }
 flag = "recognised"
+also_block = { situation = "^news_of_home$", action = "^go_home$" }   # 7006e92: the news is now a decision
 effect = [{ text = "comes home after" }]
 who = "target"
 window = 36

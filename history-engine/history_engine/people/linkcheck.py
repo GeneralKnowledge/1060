@@ -201,6 +201,9 @@ def factual(args):
             elif link["how"] == "unflag":
                 u, pid = c.unit, c.target
                 spec = {"unflag": (c.target, u, link["flag"])}
+                if link.get("also_block"):            # and the choice the flag leads to is kept from them too
+                    ab = link["also_block"]
+                    spec["block_for"] = (ab.get("situation", "."), c.target, u, u + link.get("window", 120), ab["action"])
             elif link["how"] == "injure":
                 u, pid = c
                 spec = {"injure": (u, pid)}

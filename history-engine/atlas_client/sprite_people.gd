@@ -32,7 +32,9 @@ var shadows: MultiMeshInstance3D       # one soft disc per person on the ground 
 
 
 static func available() -> bool:
-	if not (FileAccess.file_exists("res://kit/bodies/bodies.json") and FileAccess.file_exists("res://kit/bodies/atlas.png")):
+	# an exported build has the imported atlas, not the .png file itself
+	var atlas_there := ResourceLoader.exists("res://kit/bodies/atlas.png") or FileAccess.file_exists("res://kit/bodies/atlas.png")
+	if not (FileAccess.file_exists("res://kit/bodies/bodies.json") and atlas_there):
 		return false
 	var meta = JSON.parse_string(FileAccess.get_file_as_string("res://kit/bodies/bodies.json"))
 	if not (meta is Dictionary) or not meta.has("fixed"):

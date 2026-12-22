@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install pytest
+      - run: pip install pytest numpy pillow   # numpy + pillow: the atlas body packer (atlas_client/tools) and its test
       - run: python -m pytest -q
 
   with-world:
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install pytest
+      - run: pip install pytest numpy pillow   # numpy + pillow: the atlas body packer (atlas_client/tools) and its test
       - name: Build the world (network)
         run: python -m history_engine build
       - name: Frozen baseline (informational)

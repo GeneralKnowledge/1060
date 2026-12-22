@@ -129,6 +129,11 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv: PackedStringArray = a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	if OS.has_feature("web"):     # the page's query string takes the same args: index.html?people=sprites&week=3
+		var q := String(JavaScriptBridge.eval("window.location.search || ''")).trim_prefix("?")
+		for a in q.split("&", false):
+			var kv: PackedStringArray = a.uri_decode().split("=", true, 1)
+			args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	var dd: String = "res://" + String(args.get("data", "data")) + "/"   # data = the village slice, data_region = the realm region
 	world = JSON.parse_string(FileAccess.get_file_as_string(dd + "world.json"))
 	months = JSON.parse_string(FileAccess.get_file_as_string(dd + "months.json"))["months"]
@@ -2386,7 +2391,9 @@ func _bench(extra: int) -> void:
 		"texture_mem_mb": snappedf(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, 0.1),
 		"buffer_mem_mb": snappedf(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0, 0.1),
 		"static_mem_mb": snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1),
-		"nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT), "cam_size": cam_size}
+		"nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT), "cam_size": cam_size,
+		"gpu": RenderingServer.get_video_adapter_name(), "gpu_vendor": RenderingServer.get_video_adapter_vendor(),
+		"viewport": [int(vp.size.x), int(vp.size.y)]}
 	print("BENCH " + JSON.stringify(out))
 	if args.has("shot"):
 		get_viewport().get_texture().get_image().save_png(args["shot"])

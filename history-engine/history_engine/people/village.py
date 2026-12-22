@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import abroad, activity, carrier, craft, econ, generator, knowhow, land, lore, market, mind, reeve, resolver, work
+from . import abroad, activity, carrier, craft, econ, generator, knowhow, land, lore, market, mind, places, reeve, resolver, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -269,6 +269,9 @@ class Village:
         land.found(self)
         craft.found(self)
         lore.found(self)
+        # the village as objects in the world (houses, strips, mill, church, roads, stream, common, wood): its own
+        # random source, read by no decision (Living Atlas Phase 1 step 2)
+        self.places = places.Places(self) if self.p.get("places", True) else None
 
     # ---- identity and founding
 
@@ -331,6 +334,8 @@ class Village:
             if ob.kind == "render":
                 ob.to = self.state.get("lord_house", ob.to)
         self.houses[hh.id] = econ.House(self, hh, occupation)
+        if getattr(self, "places", None) is not None:
+            self.places.house_for(hh.id, self.now, rid)
         if hh.land_acres:
             self.econ.log.append({"kind": "village", "what": "land", "household": hh.id, "acres": hh.land_acres,
                                   "from": "demesne", "record": rid})
@@ -1803,6 +1808,8 @@ class Village:
                 knowhow.month(self, u)
             if self.pack.get("chain"):
                 craft.month(self, u)
+            if self.places is not None:
+                self.places.month(u)                 # strips follow the acres, the mill and forge their workers
             if self.work is not None:
                 self.work.month(u)                   # the weeks' work, before Michaelmas reckons the year
             self.economy(u)

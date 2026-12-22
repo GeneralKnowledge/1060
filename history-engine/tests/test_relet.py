@@ -11,7 +11,13 @@ PACK = load_pack("england_1066")
 
 @pytest.fixture(scope="module")
 def run():
-    return Village(PACK, 1, 1066, [], end="1095-12", domesday=None).run()
+    """The first of seeds 1-3 in which a villager took up a vacant holding (whether anyone does in a given run
+    depends on who is landless when land falls vacant)."""
+    for seed in (1, 2, 3):
+        v = Village(PACK, seed, 1066, [], end="1095-12", domesday=None).run()
+        if any(r.kind == "decision" and r.action == "take_up_holding" for r in v.records):
+            return v
+    return v
 
 
 def test_a_taken_holding_cites_the_offer_and_the_vacancy(run):

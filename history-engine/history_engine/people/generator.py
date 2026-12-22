@@ -87,6 +87,9 @@ def provenance(v, path: str, a, t) -> tuple[str | None, str]:
         return (v.houses[p.household]["cause"].get(rest) if p else None), ""
     if head == "credit" and a:                        # the refusal the household remembers
         from .credit import MANOR
+        if rest == "spare":
+            e = v.credit.seen.get((a.household, t.household)) if t else None
+            return (e[2] if e else None), ""
         key = (a.household, MANOR if rest == "manor" else (t.household if t else None))
         e = v.credit.closed.get(key)
         return (e["record"] if e else None), ""

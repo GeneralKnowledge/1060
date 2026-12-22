@@ -5,6 +5,8 @@
   choices are made from what is left, citing the refusal where it weighed;
 - the door opens again only on a change the household can see: a harvest with nothing overdue to that lender, a
   kindness from them, a new reeve; the next loan cites what opened it;
+- whom to ask is chosen from what the household has seen of a barn, not the barn: a neighbour never seen is
+  not asked, and one whose barn has emptied since says he has nothing to spare;
 - all of it repeats exactly from the seed."""
 import copy
 
@@ -35,6 +37,7 @@ def _ask(v, a, t, action, response, i=0):
     for r in v.pack["action"][action]["response"]:
         r["base"] = 50.0 if r["id"] == response else -50.0
     v.houses[t.household].hh.store_kg += 5000.0
+    v.credit.seen[(a.household, t.household)] = (v.end, 12, "start")      # and a saw his full barn
     sit = v.work._situation("hunger", a, t, ["h.food"])
     rec = resolver.resolve(v, sit, v.end + i)
     assert rec.action == action and rec.response == response
@@ -125,3 +128,38 @@ def test_the_same_seed_shuts_and_opens_the_same_doors():
     b = Village(pk, 3, 1066, [], end="1072-12", domesday=None).run()
     assert a.credit.log == b.credit.log and a.credit.log
     assert [(r.id, r.text) for r in a.records] == [(r.id, r.text) for r in b.records]
+
+
+def test_whom_to_ask_is_what_the_household_has_seen_not_the_barn(base):
+    v = copy.deepcopy(base)
+    a, t = _pair(v)
+    v.houses[t.household].hh.store_kg += 5000.0                  # his barn is full...
+    v.credit.seen.pop((a.household, t.household), None)          # ...but no one of a's household has seen it
+    ctx = Ctx(v, v.end + 1, a, t)
+    assert ctx.get("credit.spare") == 0
+    sit = v.work._situation("hunger", a, t, ["h.food"])
+    assert not {o["id"] for o in sit.options} & {"borrow", "ask_help"}
+    v.credit.seen[(a.household, t.household)] = (v.end, 9, "start")   # once seen, he can be asked
+    sit = v.work._situation("hunger", a, t, ["h.food"])
+    assert {"borrow", "ask_help"} <= {o["id"] for o in sit.options}
+
+
+def test_a_stale_view_meets_an_empty_barn(base):
+    """a believes t has grain to spare; t's barn has emptied since. t says so (he knows his own barn), a's view
+    falls to nothing, no grain or debt passes, no grudge is formed, and the door stays shut until a harvest."""
+    v = copy.deepcopy(base)
+    a, t = _pair(v)
+    v.houses[t.household].hh.store_kg = 0.0
+    v.credit.seen[(a.household, t.household)] = (v.end, 8, "start")
+    v.pack = copy.deepcopy(v.pack)
+    v.pack["action"]["borrow"]["base"] = 50.0
+    store, debts = v.houses[a.household].hh.store_kg, _debts(v, a.household)
+    grudges = len([m for m in a.memories if m.kind == "grievance"])
+    sit = v.work._situation("hunger", a, t, ["h.food"])
+    rec = resolver.resolve(v, sit, v.end)
+    assert rec.action == "borrow" and rec.response == "nothing_to_spare"
+    assert v.houses[a.household].hh.store_kg == store and _debts(v, a.household) == debts
+    assert len([m for m in a.memories if m.kind == "grievance"]) == grudges
+    assert v.credit.seen[(a.household, t.household)][1:] == (0, rec.id)
+    assert v.credit.closed[(a.household, t.household)]["record"] == rec.id
+    assert v.credit.log[-1]["why"] == "nothing to spare"

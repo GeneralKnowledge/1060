@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import abroad, activity, carrier, craft, econ, generator, knowhow, land, lore, market, mind, places, reeve, resolver, work
+from . import abroad, activity, carrier, craft, days, econ, generator, knowhow, land, lore, market, mind, places, reeve, resolver, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -272,6 +272,8 @@ class Village:
         # the village as objects in the world (houses, strips, mill, church, roads, stream, common, wood): its own
         # random source, read by no decision (Living Atlas Phase 1 step 2)
         self.places = places.Places(self) if self.p.get("places", True) else None
+        # day plans (Living Atlas Phase 1 step 4): built only when asked for (the feed, the coherence check)
+        self.days = days.Days(self) if self.p.get("days", False) and self.places is not None else None
 
     # ---- identity and founding
 
@@ -1826,6 +1828,8 @@ class Village:
             self.births(u)
             self.mortality(u)
             self.upkeep(u)
+            if self.days is not None:
+                self.days.month(u)                   # everyone's days this month, from what the month settled
             gap = self.grain() - g0 - self._step_delta - self._logged(n0)
             if abs(gap) > 1.0:
                 self.audit.append({"unit": u, "unexplained_kg": round(gap, 1)})

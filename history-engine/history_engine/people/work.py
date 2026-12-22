@@ -61,6 +61,7 @@ class Work:
         self.hired: dict = defaultdict(lambda: defaultdict(float))   # (worker hh, employer hh) -> person -> days
         self.hire_rec: dict = {}                        # (worker hh, employer hh, year) -> record of the hiring
         self._chose: dict = {}                          # (week, person) -> (activity, place key) this month
+        self.unable: dict = {}                          # person -> (why, record) this month
         self.located: list = []                         # this month: [week, person, activity, world object id]
 
     # ---- demands
@@ -116,6 +117,7 @@ class Work:
         done: dict = defaultdict(float)
         live = [p for p in v.living(u) if p.age(u) >= c.get("work_age", 10)]
         able, why_not = [], {}
+        self.unable = why_not                          # who could not work this month, and why (read by days.py)
         for p in live:
             r = self._unable(p, u)
             if r:

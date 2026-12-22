@@ -1,0 +1,71 @@
+{
+  "world": {
+    "schema": "atlas-feed/2",
+    "seed": 1,
+    "labels": {
+      "provenance": ["simulated", "world-generated", "real-world evidence", "renderer-only"],
+      "coverage": ["fully causal", "partially causal", "visual-only", "not yet implemented"]
+    },
+    "objects": [
+      {"id": "village", "kind": "place", "name": "Ashford", "pos": [1530.2, 1047.1], "provenance": "simulated",
+       "coverage": "partially causal", "coverage_note": "households, people and work simulated", "placed_by": "simulation"},
+      {"id": "bld:ashford:h004", "kind": "house", "household": "ashford:h004", "pos": [1490.0, 1012.5], "size": [9.0, 5.5],
+       "provenance": "simulated", "coverage": "partially causal", "coverage_note": "stands, lived in or empty; condition from repairs",
+       "placed_by": "simulation", "state": {"condition": 0.72, "occupancy": "lived in"}},
+      {"id": "bld:mill", "kind": "mill", "pos": [1612.0, 1101.0], "provenance": "simulated", "coverage": "fully causal",
+       "coverage_note": "grinding and repairs are simulated", "placed_by": "simulation", "state": {"working": true}},
+      {"id": "strip:0042", "kind": "parcel", "polygon": [[1010.2, 1051.4], [1072.6, 1058.7], [1050.5, 1248.2]],
+       "acres": 1.0, "possessor": "ashford:h004", "field": "west field", "provenance": "simulated",
+       "coverage": "fully causal", "coverage_note": "held, worked and harvested in the simulation", "placed_by": "simulation",
+       "state": {"crop": "wheat", "stage": "sown"}},
+      {"id": "road:street", "kind": "road", "points": [[1400.0, 1030.0], [1650.0, 1060.0]], "provenance": "simulated",
+       "coverage": "partially causal", "coverage_note": "people walk it; wear is not simulated", "placed_by": "simulation"}
+    ],
+    "households": [
+      {"id": "ashford:h004", "kind": "virgate", "class": "villein", "building": "bld:ashford:h004",
+       "holdings": ["strip:0042"]}
+    ],
+    "people": [
+      {"id": "gen:ashford:17", "name": "Leofwine", "sex": "m", "born": 12600, "household": "ashford:h004",
+       "occupation": "ploughman",
+       "appearance": {"identity_seed": "gen:ashford:17", "age_band": "adult", "sex": "m", "wealth_band": "middling",
+                      "occupation": "ploughman"}}
+    ],
+    "meta": {"time_step": "month for records and state; week for work; day plans in hours"}
+  },
+  "months": {
+    "schema": "atlas-feed/2",
+    "months": {
+      "12804": {
+        "records": [
+          {"id": "v:1344", "kind": "economy", "category": "work", "text": "Leofwine ploughs his strip in the west field.",
+           "causes": ["fact:season", "v:1201"], "actor": "gen:ashford:17", "target": null, "week": 1}
+        ],
+        "state": {"people": {"gen:ashford:17": {"dead": false, "away": false, "household": "ashford:h004", "health": 0.96}},
+                  "buildings": {"bld:ashford:h004": {"occupancy": "lived in", "at_home": 4}},
+                  "parcels": {}, "beliefs": {}, "watches": []}
+      }
+    }
+  },
+  "weeks": {
+    "schema": "atlas-feed/2",
+    "weeks": [{"index": 0, "year": 1067, "week": 1, "unit": 12804}],
+    "activity": {"0": [["gen:ashford:17", "wk:12804:1:plough", "plough", "strip:0042", "working his own strip"]]},
+    "gone": {},
+    "residence": {"gen:ashford:17": [[0, "village"]]},
+    "day_plans": {
+      "0:0": {
+        "gen:ashford:17": [
+          {"start": 0.0, "end": 5.5, "verb": "sleeping", "place": "bld:ashford:h004"},
+          {"start": 5.5, "end": 6.0, "verb": "travelling", "place": "road:street", "from": "bld:ashford:h004", "to": "strip:0042"},
+          {"start": 6.0, "end": 11.25, "verb": "working", "place": "strip:0042", "activity": "plough"},
+          {"start": 11.25, "end": 12.0, "verb": "eating", "place": "strip:0042"},
+          {"start": 12.0, "end": 14.5, "verb": "working", "place": "strip:0042", "activity": "plough",
+           "interrupted_by": "v:1350"},
+          {"start": 14.5, "end": 16.0, "verb": "attending", "place": "bld:mill", "record": "v:1350"},
+          {"start": 16.0, "end": 24.0, "verb": "resting", "place": "bld:ashford:h004"}
+        ]
+      }
+    }
+  }
+}

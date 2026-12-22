@@ -6,6 +6,9 @@ Design doc with the reasoning and later phases: https://claude.ai/artifact/7D2Bz
 
 North star: **a world of lives, not a collection of locations.**
 
+> A person must have a life whether or not we render them. A house must exist whether or not the camera can see it.
+> And the world must continue to make sense whether or not we're watching.
+
 ## The rule that makes it simulation-first
 
 **Observation never changes outcomes.** Where the camera points, who is followed, which representation draws a
@@ -14,9 +17,15 @@ person and how fast time runs must not change a single event in the world.
 - Presentation detail may follow the camera (finer animation, interpolation, richer cards).
 - Simulation detail may differ between people, but only by world state (household, office, situation, a crisis
   in progress), never by the camera or the player's attention.
-- Test: `tests/test_atlas_independence.py`. Today it proves the exporter's hooks and the layout seed leave the
-  records and consequence ledger unchanged. In live mode the same digest is compared across camera paths and
-  follow targets.
+- Test: `tests/test_atlas_independence.py`.
+  - The village run under the exporter's read-only hooks and a plain run give the same digest of every record,
+    every consequence-ledger entry in full (nested effects included; a value that isn't plain data fails the test
+    rather than being skipped) and every person's end state.
+  - Two layout seeds must give different geometry (the test checks that they do) and identical simulation facts:
+    the whole feed is compared after removing only the fields classed as layout (`GEOMETRY`: position, points,
+    polygon, size, angle, seed, width; the terrain grid). Until step 2, the layout also cuts land into strips, so
+    parcels are compared as acres per possessor and a week's place as the kind of object and whose it is.
+  - In live mode the same digest is compared across camera paths, follow targets and render tiers.
 
 ## Five systems
 
@@ -40,39 +49,82 @@ A, B and C together are the simulation. D reads only the world feed. E labels ev
 | Experience to simulation | Commands from the player's own person (actor, intent, target, means), resolved by the simulation | Direct edits to world state |
 | Historical record to everything | Provenance and coverage per object and event | Overrides of the simulation's established reality |
 
-Checked by `python -m history_engine.atlas.boundaries` (also run in the test above):
+Checked by `python -m history_engine.atlas.boundaries` (also run in the test above). It is a **static boundary
+check, not a sandbox**:
 
-1. no simulation module imports `history_engine.atlas`;
-2. the atlas reads the simulation only through the listed entry points (`EXPORTER_READS`);
-3. the Godot client loads only the feed, its kit, shaders, fonts and scripts; starts no processes, opens no
-   network connections, and writes no file but the audit report.
+1. no simulation module imports `history_engine.atlas`. Imports are read with Python's `ast` (absolute,
+   relative, inside functions); a literal `__import__`/`import_module` name is checked like any import, and a
+   computed one is reported because the check can't see it;
+2. the atlas imports simulation code only through the listed entry points (`EXPORTER_READS`);
+3. the Godot client, scanned recursively, loads only the feed (`res://data/`, `res://data_<name>/`), `kit/`,
+   `shaders/`, `fonts/` and its own files (prefixes end at a folder, so `res://database/` is refused); uses no
+   process, network or file-moving API; writes no file but the audit report; and uses the JavaScript bridge only
+   to read its URL options and the screen's pixel ratio.
+
+What it can't see: resource paths assembled at run time (the data folder is `"res://" + <arg>`), and APIs not on
+its list. Outcomes are proved by the independence test, not by this check.
 
 ## The world feed
 
-Current format: `atlas-village/1` (village slice) and the realm region export, written as `world.json`,
-`months.json`, `weeks.json`. Target: `atlas-feed/2`, the same files plus the fields below. Replay and a later
-live mode produce the same feed, so the client never needs to know which it is watching.
+The feed is the contract between two systems that change independently. Its executable form is
+`history_engine/atlas/feed.py` (`python -m history_engine.atlas.feed <folder>`), standard library only; a full
+example that passes it is `docs/atlas-feed-example.json`. Both are checked in `tests/test_atlas_independence.py`,
+along with the village export itself.
 
-| Part | In `atlas-village/1` | Added in `atlas-feed/2` | Produced by |
-|---|---|---|---|
-| World objects | Ids, kind, polygon, provenance, coverage (layout made at export) | Objects created by the simulation at world creation; physical state (condition, stores, crop) changed only by records | Simulation (Phase 1 step 2, village thread) |
-| People | Id, name, sex, birth, household, occupation | `appearance`: the recipe inputs (age band, sex, wealth band, occupation, household palette seed), computed once | Feed writer, from simulated facts |
-| Households | Id, class, building | Holdings by world object id (toft, strips, animals) | Simulation |
-| Events | Month records with causes, actor, target | Unchanged; cause links stay the chronicle's source | Simulation |
-| Weekly activity | Person, activity, place object | Place object named by the simulation, not picked by the exporter | Simulation |
-| Day plans | None | Per person per day: slots dawn, morning, midday, afternoon, evening, night, each an activity state (verb, place id, optional target); events override | Simulation (Phase 1 step 4, village thread) |
-| Commands | None | Player commands and their resolution records | Simulation (later) |
+Files: `world.json` (what exists and who), `months.json` (events and the state after each month), `weeks.json`
+(weekly activity and, from `atlas-feed/2`, day plans). Every file carries the same `schema`: `atlas-village/1`
+today, `atlas-feed/2` once the additions below are written. Replay and a later live mode produce the same feed.
 
-**Activity state** = verb (working, visiting, travelling, resting, attending, sleeping, away), place id, optional
-target id. The simulation says what a person is doing; the renderer decides how to show it.
+| Part | Required | Optional | Added in `atlas-feed/2` | Produced by |
+|---|---|---|---|---|
+| World objects | `id`, `kind`, `provenance`, `coverage`, `coverage_note`, `placed_by`, plus per kind (house: `household`, `pos`, `size`; parcel: `polygon`, `acres`, `possessor`; ...) | `name`, `field`, `source`, `seed`, `angle` | Created by the simulation at world creation; `state` (condition, crop, working) changed only by records | Simulation (step 2, village thread) |
+| Households | `id`, `kind`, `class`, `building` | `head_at_start`, `settlement` | `holdings`: world object ids | Simulation |
+| People | `id`, `name`, `sex`, `born`, `household` | `occupation`, `origin`, `incomer`, `first_household` | `appearance` (below) | Feed writer, from simulated facts |
+| Events (`records`) | `id`, `kind`, `category`, `text`, `causes` | `actor`, `target`, `week` | none | Simulation |
+| State (`months[].state`) | `people`, `buildings` | `parcels`, `beliefs`, `watches` | per-object state | Simulation |
+| Weekly activity | `[person, activity id, activity, place object, note]` | none | Place named by the simulation, not picked by the exporter | Simulation |
+| Day plans | none | none | `day_plans["<week>:<day>"][person]` = ordered entries | Simulation (step 4, village thread) |
 
-**Coherence invariant** (Phase 1 step 4): a person has exactly one activity state per day slot, and every change of
-place either has a route on the road graph or is a recorded absence (travel, service, work away).
+**Ids and references.** An id is unique within its kind, made of letters, digits and `_ . : -`, and never reused
+or renumbered for the life of a world: persons `gen:<village>:<n>`, households `<village>:h<n>`, buildings
+`bld:<...>`, parcels `strip:<n>`, records `v:<n>`. Every reference must resolve inside the feed, except a record's
+`causes`, which may name a record outside the feed's window or a non-record cause (`fact:`, `start`, `roll:`,
+`news:`, `cmd:`); the client shows such a cause as "earlier, not in this feed".
+
+**Time and order.** `unit` = year x 12 + month (0 = January). Weeks are indexed from 0 in time order, four per
+month. Within a month, records appear in id order, which is the order they happened. Day-plan times are hours from
+midnight (0 to 24), entries ordered and non-overlapping.
+
+**State and events.** Records are events: something happened, with causes. `state` is what is true after a month,
+and `weeks` what each person was doing. A state entry never carries event fields and a record never carries state;
+the client derives a person's story from records and shows state as the background.
+
+**Missing, unknown and uncertain.** A field the simulation doesn't model is absent, never filled with a guess; the
+world's `meta.missing` lists each gap with its owner. Something modelled but unknown to the simulation at that time
+is `null`. Historical uncertainty is carried by provenance (`real-world evidence` vs `world-generated` vs
+`simulated`) plus `source` and `coverage_note`; a confidence value, when one exists, goes beside the evidence it
+describes, never into a simulated fact.
+
+**Activity state.** The simulation says what a person is doing; the renderer decides how to show it. A day-plan
+entry is `start`, `end` (hours), `verb` (sleeping, working, eating, travelling, visiting, meeting, attending,
+resting, away), `place` (object id), and optional `target` (person or object), `activity`, `from`/`to` for travel,
+`record` and `interrupted_by` (the record that ended it early). The six named periods (dawn, morning, midday,
+afternoon, evening, night) are the first schedule and a presentation grouping, not the simulation's resolution:
+activities start and end at any time, travel takes time, and events interrupt plans.
+
+**Coherence invariant** (step 4): a person's entries never overlap, and every change of place is a `travelling`
+entry along a road or path, or a recorded absence (`away` with its record).
+
+**Appearance.** `appearance.identity_seed` is always the person's id, so the colouring and build that make a
+person recognisable never change with marriage, a move or an inheritance. `age_band`, `sex`, `wealth_band` and
+`occupation` (clothing, wear, posture) are recomputed whenever the simulation changes them, so the feed carries the
+current recipe at each point in time.
 
 ## Representation tiers
 
-Every tier reads the same appearance recipe, keyed by person id, so a person keeps colouring, clothing palette and
-build across tiers; only fields the simulation changed (age, wealth, occupation) change the recipe.
+Every tier reads the same appearance recipe. Its identity seed is the person id, so a person keeps colouring and
+build across tiers and through life; clothing and wear follow the recipe fields the simulation changes (age,
+wealth, occupation).
 
 | Tier | Code | Chosen when |
 |---|---|---|
@@ -88,9 +140,9 @@ presentation score and never feeds back into the simulation.
 
 | Step | Owner | Test |
 |---|---|---|
-| 1. Freeze boundaries: this doc, feed spec, boundary check, independence test | this branch | `tests/test_atlas_independence.py` |
-| 2. World into the simulation (tofts, strips, mill, church, lanes as simulation objects) | village thread (PR 67) | Every adult's weekly place resolves to a world object id; layouts repeat from the seed |
+| 1. Freeze boundaries: this doc, feed contract, boundary check, independence test | this branch (PR 75) | `tests/test_atlas_independence.py` |
+| 2. World into the simulation: houses and holdings, tofts and strips, church and churchyard, mill and works, roads, paths and water, common, meadow and woodland, each with id, physical properties, ownership or use. Geometry is not a source of arbitrary gameplay effects | village thread (PR 67) | Every adult's weekly place resolves to a world object id; layouts repeat from the seed; feed validates |
 | 3. One identity everywhere (ids, appearance recipe in the feed) | this branch, after step 2 | Same id, palette, household across 10 years and all tiers |
-| 4. Day plans + coherence invariant | village thread | Zero conflicts over 30 years and 3 seeds; independence digest still matches |
+| 4. Day plans with durations, travel and interruptions + coherence invariant | village thread | Zero conflicts over 30 years and 3 seeds; routines differ by person and season; independence digest still matches |
 | 5. Population rendering tiers, `main.gd` split | this branch | Bench 150 villagers + 5,000 extras; tier changes keep position and palette |
 | 6. Recognisable over time: follow anyone, cards into their life, chronicle causes | this branch | Stranger test on a cottar, a villein and the smith |

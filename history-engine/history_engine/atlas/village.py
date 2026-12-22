@@ -398,6 +398,112 @@ def layout(exp: dict, seed: int) -> tuple[Layout, dict]:
     return L, place_of
 
 
+# ---- the simulation's own world objects (Living Atlas Phase 1 step 2: people/places.py) ----
+
+ROAD_WILD = {"road:street": 0.0, "road:west": 0.5, "road:east": 0.5}
+AREA_GROUND = {"green": "s", "churchyard": "s", "toft": "s", "common": "g", "meadow": "g", "furlong": None,
+               "woodland": "f"}
+STATE_FIELDS = ("holder", "acres", "household", "worked_by", "condition")   # what the simulation changes on an object
+SIM_NOTE = "kept by the simulation: its holder, users and condition change only by the simulation"
+
+
+def _poly_rect(cx, cy, w, d):
+    return [[round(cx - w / 2, 1), round(cy - d / 2, 1)], [round(cx + w / 2, 1), round(cy - d / 2, 1)],
+            [round(cx + w / 2, 1), round(cy + d / 2, 1)], [round(cx - w / 2, 1), round(cy + d / 2, 1)]]
+
+
+def sim_world(exp: dict, seed: int) -> tuple[Layout, list, dict]:
+    """The village's world objects as the simulation keeps them, in atlas form.
+
+    What comes from the simulation: every object, its id, position (metres from the street's middle), size, kind,
+    holder, users and state, and when each appeared. What the atlas adds (renderer-derived, labelled): the shift
+    of the simulation's metres onto the map, polygons drawn round positions and sizes, the ground (grass, height,
+    the stream's valley), which way a house faces the street, and the seeds that vary thatch and wall wash."""
+    wk_units = {w["unit"] for w in exp["weeks"]}
+    snaps = [m for m in exp["months"] if m.get("places") and m["unit"] in wk_units]
+    first: dict = {}
+    for m in snaps:                                           # every object that existed in the window, as first seen
+        for o in m["places"]:
+            first.setdefault(o["id"], (m["unit"], o))
+    u_first = snaps[0]["unit"]
+    lord = exp["months"][0].get("lord_house") or next(
+        (h["id"] for h in exp["months"][0]["houses"].values() if h["class"] == "lord"), None)
+    # the simulation's metres onto the map: centred, north up (the map's y grows southward)
+    xs, ys = [], []
+    for _, o in first.values():
+        if o["kind"] in ("road", "water"):
+            continue
+        w, d = (o.get("size") or [0, 0])
+        xs += [o["pos"][0] - w / 2, o["pos"][0] + w / 2]
+        ys += [o["pos"][1] - d / 2, o["pos"][1] + d / 2]
+    ox, oy = W / 2 - (min(xs) + max(xs)) / 2, H / 2 + (min(ys) + max(ys)) / 2
+
+    def P(x, y):
+        return [round(ox + x, 1), round(oy - y, 1)]
+
+    L = Layout(seed)
+    r = L.rng
+    stream = next((o for _, o in first.values() if o["kind"] == "water"), None)
+    if stream:
+        pts = sorted(P(*q) for q in stream["points"])
+        L.stream = lambda x, pts=pts: next((a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0] + 1e-9)
+                                            for a, b in zip(pts, pts[1:]) if a[0] <= x <= b[0]),
+                                           pts[0][1] if x < pts[0][0] else pts[-1][1])
+    hclass = {h["id"]: h["class"] for m in exp["months"] for h in m["houses"].values()}
+    out = []
+    for oid in sorted(first):
+        u_seen, o = first[oid]
+        kind = o["kind"]
+        base = {"id": oid, "provenance": o["provenance"],
+                "coverage": "partially causal" if o["provenance"] == "simulated" else "visual-only",
+                "coverage_note": o.get("coverage_note") or (SIM_NOTE if o["provenance"] == "simulated" else
+                                                            "placed by the village's plan at founding; nothing in the simulation uses it yet"),
+                "placed_by": "simulation plan", "source": "village simulation (people/places.py)",
+                "sim_kind": kind, "sim_pos": o["pos"]}
+        if u_seen > u_first:
+            base["appears"] = u_seen
+        for k in ("holder", "users", "household", "worked_by", "condition", "field", "furlong", "divided_from",
+                  "assart", "leads_to", "name", "toft", "house"):
+            if o.get(k) is not None:
+                base[k] = o[k]
+        x, y = o["pos"]
+        size = o.get("size")
+        if kind == "place":
+            out.append(dict(base, kind="place", pos=P(x, y), place_kind="village", name=exp["meta"]["settlement_name"]))
+        elif kind == "road":
+            out.append(dict(base, kind="road", points=[P(*q) for q in o["points"]], width=o.get("width", 4),
+                            wild=ROAD_WILD.get(oid, 0.3 if oid.startswith("lane:") else 0.7)))
+        elif kind == "water":
+            out.append(dict(base, kind="river", points=[P(*q) for q in o["points"]], width=o.get("width", 6)))
+            for q in o["points"]:
+                L.paint_disc(*P(*q), 5, "w")
+        elif kind in ("house", "hall"):
+            hid = o["household"]
+            hk = "lordship" if kind == "hall" else KIND.get(hclass.get(hid, ""), "cottage")   # the forge is its own object
+            ang = (0.0 if y >= 0 else math.pi) + r.uniform(-0.12, 0.12)
+            out.append(dict(base, kind=kind, household_kind=hk, place="village", pos=P(x, y), size=size,
+                            angle=round(ang, 3), seed=r.randrange(1 << 30)))
+            L.paint_disc(*P(x, y), 14 if kind == "hall" else 9, "s")
+        elif kind in ("church", "mill", "smithy"):
+            out.append(dict(base, kind=kind, place="village", pos=P(x, y), size=size, angle=0.0,
+                            seed=r.randrange(1 << 30)))
+            L.paint_disc(*P(x, y), 12, "s")
+        elif kind == "strip":
+            w = 5.0 if o.get("divided_from") else 10.5
+            poly = _poly_rect(*P(x, y), w, 38.0)
+            holder = o.get("holder")
+            out.append(dict(base, kind="parcel", polygon=poly, acres=o["acres"], place="village",
+                            possessor=lord if holder == "demesne" else holder, pos=P(x, y)))
+            L.paint_poly(poly, "a")
+        else:                                                   # areas: green, churchyard, toft, common, meadow, furlong, wood
+            poly = _poly_rect(*P(x, y), *(size or [20, 20]))
+            out.append(dict(base, kind=kind, polygon=poly, pos=P(x, y)))
+            code = AREA_GROUND.get(kind)
+            if code:
+                L.paint_poly(poly, code)
+    return L, out, {"lord": lord}
+
+
 def _terrain(L: Layout) -> dict:
     hs = [L.height((i + 0.5) * CELL, (j + 0.5) * CELL) for j in range(NY) for i in range(NX)]
     lo, hi = min(hs), max(hs)
@@ -410,7 +516,27 @@ def _terrain(L: Layout) -> dict:
 
 
 def build(exp: dict, seed: int) -> tuple[dict, dict, dict]:
-    L, place_of = layout(exp, seed)
+    sim = any(m.get("places") for m in exp["months"])
+    if sim:                                    # the simulation's own world objects (Phase 1 step 2)
+        L, objects, _ = sim_world(exp, seed)
+        place_of = {}
+    else:                                      # older runs: the atlas lays the village out itself
+        L, place_of = layout(exp, seed)
+        objects = L.objects
+    by_id = {o["id"]: o for o in objects}
+    house_at = {}                              # (unit, household) -> its house object, from the simulation
+    for m in exp["months"]:
+        for o in m.get("places", []):
+            if o["kind"] in ("house", "hall"):
+                house_at[(m["unit"], o["household"])] = o["id"]
+
+    def building(u, hid):
+        """The house a household lived in at month u: none once it has broken up and its house passed on."""
+        if not sim:
+            return f"bld:{hid}"
+        if (u, hid) in house_at:
+            return house_at[(u, hid)]
+        return None
     wk_units = {w["unit"] for w in exp["weeks"]}
     months_in = [m for m in exp["months"] if m["unit"] in wk_units]   # the snapshot before the window is dropped
     u0, u1 = months_in[0]["unit"], months_in[-1]["unit"]
@@ -426,8 +552,11 @@ def build(exp: dict, seed: int) -> tuple[dict, dict, dict]:
     hh = {}
     for mo in months_in:
         for hid, h in mo["houses"].items():
+            if hid in hh and hh[hid]["building"] is None:
+                hh[hid]["building"] = building(mo["unit"], hid)
             hh.setdefault(hid, {"id": hid, "kind": KIND.get(h["class"], "cottage"), "class": h["class"],
-                                "settlement": "village", "building": f"bld:{hid}", "head_at_start": h.get("head")})
+                                "settlement": "village", "building": building(mo["unit"], hid),
+                                "head_at_start": h.get("head")})
     # records by month, shown in the month's first week (the village keeps its records by month)
     recs = defaultdict(list)
     for r in exp["records"]:
@@ -435,6 +564,7 @@ def build(exp: dict, seed: int) -> tuple[dict, dict, dict]:
             recs[r["unit"]].append({"id": r["id"], "kind": r["kind"], "text": r["text"], "causes": r["cause"], "week": 1,
                                     "actor": r["actor"], "target": r["target"], "category": r["category"]})
     months, prev = {}, {}
+    prev_obj = {o["id"]: o for o in (months_in[0].get("places") or [])}
     for mo in months_in:
         st_people = {}
         for pid, p in mo["people"].items():
@@ -445,14 +575,31 @@ def build(exp: dict, seed: int) -> tuple[dict, dict, dict]:
             prev[pid] = cur
         bld = {}
         for hid, h in mo["houses"].items():
-            bld[f"bld:{hid}"] = {"occupancy": "lived in" if h["members"] else "empty", "at_home": len(h["members"]),
+            if building(mo["unit"], hid) is None:
+                continue
+            bld[building(mo["unit"], hid)] = {"occupancy": "lived in" if h["members"] else "empty", "at_home": len(h["members"]),
                                  "land": h["land"], "animals": h["animals"], "food_pm": h["food_pm"]}
+        changes = defaultdict(dict)            # the month's changes to world objects, each with its cause record
+        cause = {(e["object"], e["what"]): e["record"] for e in mo.get("places_log", [])}
+        now = {o["id"]: o for o in mo.get("places", [])}
+        for oid, o in now.items():
+            was = prev_obj.get(oid)
+            if was is None or oid not in by_id:
+                continue
+            for f in STATE_FIELDS:
+                if was.get(f) != o.get(f):
+                    changes[oid][f] = {"from": was.get(f), "to": o.get(f), "record": cause.get((oid, f))}
+        prev_obj.update(now)
         months[str(mo["unit"])] = {"records": recs.get(mo["unit"], []), "located": [],
                                    "state": {"people": st_people, "buildings": bld, "parcels": {}, "beliefs": {},
-                                             "watches": []}}
+                                             "watches": [], "objects": dict(changes)}}
     # weeks: every adult's place each week, from the work loop
     weeks, activity, gone = [], {}, {}
-    strips, dem = place_of["_strips"], place_of["_demesne"]
+    strips, dem = place_of.get("_strips", {}), place_of.get("_demesne", [])
+    located = {}                                # (unit, week 1-4, person) -> (activity, object), from the simulation
+    for m in exp["months"]:
+        for wk, pid, act, oid in m.get("located", []):
+            located[(m["unit"], wk + 1, pid)] = (act, oid)
     for k, w in enumerate(exp["weeks"]):
         weeks.append({"index": k, "year": w["unit"] // 12, "week": w["week"], "unit": w["unit"]})
         acts = []
@@ -460,6 +607,13 @@ def build(exp: dict, seed: int) -> tuple[dict, dict, dict]:
             pl = pls[0]
             kind, _, owner = pl.partition(":")
             act = w["activity"].get(pid, kind)
+            if sim:
+                act2, obj = located.get((w["unit"], w["week"], pid), (act, None))
+                if obj is None or by_id.get(obj, {}).get("kind") in ("house", "hall", "toft", None):
+                    continue                                # at home (drawn at their house), or not located
+                acts.append([pid, f"wk:{w['unit']}:{w['week']}:{act2}", act2, obj,
+                             "the week's work and its place are simulated; where inside the place is the renderer's"])
+                continue
             if kind == "house":
                 continue                                    # at home: drawn at their house
             if kind == "holding":
@@ -483,12 +637,14 @@ def build(exp: dict, seed: int) -> tuple[dict, dict, dict]:
     labels = {"provenance": ["simulated", "world-generated", "real-world evidence", "renderer-only"],
               "coverage": ["fully causal", "partially causal", "visual-only", "not yet implemented"]}
     world = {"schema": SCHEMA, "seed": exp["meta"]["seed"], "realm_seed": exp["meta"]["seed"], "pack": exp["meta"]["pack"],
-             "size": [W, H], "labels": labels, "terrain": _terrain(L), "objects": L.objects, "people": people,
+             "size": [W, H], "labels": labels, "terrain": _terrain(L), "objects": objects, "people": people,
              "households": list(hh.values()), "start_records": [],
              "meta": {"village_seed": exp["meta"]["seed"], "layout_seed": seed, "pack": exp["meta"]["pack"],
                       "units": [u0, u1], "weeks": True, "source": "village simulation",
                       "time_step": "month for records and state; week for each adult's place and work",
-                      "missing": MISSING, "renderer_derived": RENDERER}}
+                      "missing": MISSING_SIM if sim else MISSING,
+                      "renderer_derived": RENDERER_SIM if sim else RENDERER,
+                      "world_objects": "simulation (people/places.py)" if sim else "atlas layout"}}
     weeks_doc = {"schema": SCHEMA, "realm_seed": exp["meta"]["seed"], "weeks": weeks, "residence": residence,
                  "gone": gone, "activity": activity,
                  "coverage": {"residence": "everyone lives in the one village", "activity":
@@ -508,6 +664,16 @@ MISSING = [
     ["records within the month", "the village keeps records by month; they show in the month's first week", "by design"],
 ]
 MISSING = [{"what": w, "now": n, "owner": o} for w, n, o in MISSING]
+MISSING_SIM = [{"what": w, "now": n, "owner": o} for w, n, o in [
+    ["positions, routes and hours within a week", "each adult's weekly place is a simulated world object; where inside it, on which day and which way they walked are not simulated yet", "village thread (Phase 1 step 4, day plans)"],
+    ["what each strip grows", "a strip's holder and acres are simulated; its crop is not", "village thread"],
+    ["records within the month", "the village keeps records by month; they show in the month's first week", "by design"],
+    ["objects that appear mid-window", "a strip divided or a forge built during the window is drawn from the start (its 'appears' month is in the feed)", "atlas client"],
+]]
+RENDERER_SIM = ["the shift of the simulation's metres onto the map", "polygons drawn round each object's position and size",
+                "the ground: grass, height, the stream's valley", "which way each house faces and its thatch, wall wash and exact look (seeded)",
+                "positions inside a field, the woods, the common or the yard", "trees, crop rows, water ripples, light, season colour",
+                "chimney smoke (shown only for a house with people in it)", "people drawn about twice life size so they can be seen beside the houses"]
 RENDERER = ["the church's shape (a plain stone nave, chancel and tower: the kit has no church yet)", "positions inside a field, the woods, the common or the yard", "which of a household's strips a person is drawn on",
             "trees, crop rows, water ripples, light, season colour",
             "hedges, trodden yards, kitchen gardens, river banks (the simulation has none of these)",

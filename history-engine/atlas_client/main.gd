@@ -557,7 +557,7 @@ func _kit_name(o: Dictionary) -> String:
 		return "kit_granary"      # stand-in until the kit has its watermill
 	if o["kind"] == "store":
 		return "kit_barn" if String(o["place"]) == "cheaping" else "kit_granary"
-	if k == "trade":
+	if o["kind"] == "smithy" or k == "trade":
 		return "kit_smithy"
 	if k == "virgate":
 		return "kit_longhouse"
@@ -621,7 +621,7 @@ func _buildings() -> void:
 			add_child(c)
 			nodes[o["id"]] = c
 			continue
-		if not o["kind"] in ["house", "hall", "store", "mill"]:
+		if not o["kind"] in ["house", "hall", "store", "mill", "smithy"]:
 			continue
 		var src := kit.get_node_or_null(_kit_name(o))
 		if src == null:

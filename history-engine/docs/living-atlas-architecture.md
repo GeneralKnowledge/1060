@@ -78,10 +78,10 @@ today, `atlas-feed/2` once the additions below are written. Replay and a later l
 | Part | Required | Optional | Added in `atlas-feed/2` | Produced by |
 |---|---|---|---|---|
 | World objects | `id`, `kind`, `provenance`, `coverage`, `coverage_note`, `placed_by`, plus per kind (house: `household`, `pos`, `size`; parcel: `polygon`, `acres`, `possessor`; ...) | `name`, `field`, `source`, `seed`, `angle` | Created by the simulation at world creation; `state` (condition, crop, working) changed only by records | Simulation (step 2, village thread) |
-| Households | `id`, `kind`, `class`, `building` | `head_at_start`, `settlement` | `holdings`: world object ids | Simulation |
+| Households | `id`, `kind`, `class`, `building` (null once a household has broken up and its house passed on) | `head_at_start`, `settlement` | `holdings`: world object ids | Simulation |
 | People | `id`, `name`, `sex`, `born`, `household` | `occupation`, `origin`, `incomer`, `first_household` | `appearance` (below) | Feed writer, from simulated facts |
 | Events (`records`) | `id`, `kind`, `category`, `text`, `causes` | `actor`, `target`, `week` | none | Simulation |
-| State (`months[].state`) | `people`, `buildings` | `parcels`, `beliefs`, `watches` | per-object state | Simulation |
+| State (`months[].state`) | `people`, `buildings` | `parcels`, `beliefs`, `watches` | `objects`: each changed field of a world object that month as `{from, to, record}` | Simulation |
 | Weekly activity | `[person, activity id, activity, place object, note]` | none | Place named by the simulation, not picked by the exporter | Simulation |
 | Day plans | none | none | `day_plans["<week>:<day>"][person]` = ordered entries | Simulation (step 4, village thread) |
 
@@ -142,6 +142,7 @@ presentation score and never feeds back into the simulation.
 |---|---|---|
 | 1. Freeze boundaries: this doc, feed contract, boundary check, independence test | this branch (PR 75) | `tests/test_atlas_independence.py` |
 | 2. World into the simulation: houses and holdings, tofts and strips, church and churchyard, mill and works, roads, paths and water, common, meadow and woodland, each with id, physical properties, ownership or use. Geometry is not a source of arbitrary gameplay effects | village thread (PR 67) | Every adult's weekly place resolves to a world object id; layouts repeat from the seed; feed validates |
+| 2b. The atlas draws the simulation's objects: positions, sizes, holders and conditions from `Village.places`, weekly places from `Work.located`, monthly object changes with their cause records in `months[].state.objects`; the atlas only adds the map shift, polygons, ground, facing and look seeds | this branch | Every weekly place is a simulation object; the layout seed changes only the drawing; feed validates |
 | 3. One identity everywhere (ids, appearance recipe in the feed) | this branch, after step 2 | Same id, palette, household across 10 years and all tiers |
 | 4. Day plans with durations, travel and interruptions + coherence invariant | village thread | Zero conflicts over 30 years and 3 seeds; routines differ by person and season; independence digest still matches |
 | 5. Population rendering tiers, `main.gd` split | this branch | Bench 150 villagers + 5,000 extras; tier changes keep position and palette |

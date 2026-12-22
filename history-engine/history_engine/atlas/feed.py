@@ -45,9 +45,9 @@ OBJECT_FIELDS = {
     "parcel": {"polygon": list, "acres": NUM, "possessor": str},
 }
 PERSON_FIELDS = {"id": str, "name": str, "sex": str, "born": int, "household": str}
-HOUSEHOLD_FIELDS = {"id": str, "kind": str, "class": str, "building": str}
+HOUSEHOLD_FIELDS = {"id": str, "kind": str, "class": str, "building": (str, type(None))}   # null: no house
 RECORD_FIELDS = {"id": str, "kind": str, "text": str, "causes": list, "category": str}
-STATE_KEYS = {"people", "buildings", "parcels", "beliefs", "watches"}
+STATE_KEYS = {"people", "buildings", "parcels", "beliefs", "watches", "objects"}
 APPEARANCE = {"identity_seed": str, "age_band": str, "sex": str, "wealth_band": str, "occupation": (str, type(None))}
 
 
@@ -97,7 +97,7 @@ def validate(world: dict, months: dict, weeks: dict) -> list[str]:
         if h.get("id") in households:
             out.append(f"household {h.get('id')}: duplicate id")
         households[h.get("id")] = h
-        if h.get("building") not in objects:
+        if h.get("building") is not None and h.get("building") not in objects:
             out.append(f"household {h.get('id')}: building {h.get('building')} is not a world object")
     for o in objects.values():
         for ref in ("household", "possessor"):
@@ -131,6 +131,12 @@ def validate(world: dict, months: dict, weeks: dict) -> list[str]:
         for bid in mo.get("state", {}).get("buildings", {}):
             if bid not in objects:
                 out.append(f"{where}: state for unknown building {bid}")
+        for oid, ch in mo.get("state", {}).get("objects", {}).items():   # world-object changes, each with its cause
+            if oid not in objects:
+                out.append(f"{where}: change to unknown object {oid}")
+            for what, c in ch.items():
+                if not isinstance(c, dict) or not {"from", "to", "record"} <= set(c):
+                    out.append(f"{where}: change {oid}.{what} needs from, to and record")
         for s in mo.get("state", {}).get("people", {}).values():
             if "causes" in s or "text" in s:
                 out.append(f"{where}: a state entry carries event fields")

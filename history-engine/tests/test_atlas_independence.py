@@ -43,36 +43,20 @@ def _digest(v) -> str:
     return h.hexdigest()
 
 
-# Fields that belong to the layout (where things are drawn), not to the simulation. Everything else in the feed
-# must be identical whatever the layout seed.
-GEOMETRY = {"pos", "points", "polygon", "size", "angle", "seed", "width"}
+# Fields the atlas adds when drawing the world (renderer-derived): which way a house faces and the seed of its look.
+# Since Phase 1 step 2 the simulation owns every object, its position and size; the layout seed only varies these
+# and the ground.
+RENDERER = {"angle", "seed"}
 
 
 def _normalised(world, months, weeks):
-    """The feed with layout-dependent parts removed or reduced to what the simulation decided.
-
-    Until world objects move into the simulation (Phase 1 step 2) the layout also decides how a household's land
-    is cut into strips, so parcels are compared as acres per possessor, and a weekly activity's place as the kind
-    of object and whose it is, not the strip id."""
-    by_id = {o["id"]: o for o in world["objects"]}
-    objects, acres = [], {}
-    for o in world["objects"]:
-        if o["kind"] == "parcel":
-            key = (o["possessor"], o["provenance"])
-            acres[key] = round(acres.get(key, 0.0) + o["acres"], 1)
-        else:
-            objects.append({k: x for k, x in o.items() if k not in GEOMETRY})
-
-    def place(obj_id):
-        o = by_id[obj_id]
-        return [o["kind"], o.get("possessor") or o.get("household") or o["id"]] if o["kind"] == "parcel" else [o["id"]]
-
+    """The feed with only renderer-derived parts removed: the ground grid and each object's facing and look seed."""
     w = {k: x for k, x in world.items() if k not in ("terrain", "objects", "meta")}
     w["meta"] = {k: x for k, x in world["meta"].items() if k != "layout_seed"}
-    w["objects"], w["acres"] = sorted(objects, key=lambda o: o["id"]), sorted([list(k) + [a] for k, a in acres.items()], key=str)
+    w["objects"] = sorted(({k: x for k, x in o.items() if k not in RENDERER} for o in world["objects"]),
+                          key=lambda o: o["id"])
     m = {k: x for k, x in months.items() if k != "layout_seed"}
-    k = dict(weeks, activity={wk: [a[:3] + place(a[3]) + a[4:] for a in acts] for wk, acts in weeks["activity"].items()})
-    return w, m, k
+    return w, m, weeks
 
 
 def _plain_run():
@@ -111,17 +95,26 @@ def test_exporter_hooks_do_not_change_the_world(watched):
     assert _digest(v) == _digest(_plain_run())
 
 
-def test_layout_seed_changes_geometry_not_simulation_facts(watched):
+def test_layout_seed_changes_only_the_drawing(watched):
     _, exp = watched
     exp = dict(exp, _trade_households=set())
     a, b = atlas_village.build(exp, 1), atlas_village.build(exp, 2)
-    houses = [{o["id"]: o["pos"] for o in w["objects"] if o["kind"] == "house"} for w in (a[0], b[0])]
-    assert houses[0].keys() == houses[1].keys() and houses[0] != houses[1], "the two layouts must differ"
-    assert a[0]["terrain"] != b[0]["terrain"]
+    assert a[0]["meta"]["world_objects"].startswith("simulation"), "the feed must carry the simulation's objects"
+    assert a[0]["terrain"] != b[0]["terrain"], "the two layouts must differ"
+    looks = [{o["id"]: o.get("seed") for o in w["objects"] if "seed" in o} for w in (a[0], b[0])]
+    assert looks[0] != looks[1]
     na, nb = _normalised(*a), _normalised(*b)
     for part, x, y in zip(("world", "months", "weeks"), na, nb):
         assert x == y, f"{part}: a simulation fact changed with the layout seed"
     assert sum(len(v) for v in na[2]["activity"].values()) > 0 and na[1]["months"]
+
+
+def test_every_weekly_place_is_a_simulation_object(watched):
+    _, exp = watched
+    world, months, weeks = atlas_village.build(dict(exp, _trade_households=set()), 1)
+    sim = {o["id"] for o in world["objects"] if o["placed_by"] == "simulation plan"}
+    acts = [a for v in weeks["activity"].values() for a in v]
+    assert acts and all(a[3] in sim for a in acts)
 
 
 def test_boundaries_hold():

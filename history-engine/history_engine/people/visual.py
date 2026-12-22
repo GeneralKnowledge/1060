@@ -265,6 +265,10 @@ def export(pack_name="england_1066", scenario="record", seed=1, start="1066-08",
             months_out.append({"unit": u, "when": fmt(u), "people": people, "houses": _houses(v, u),
                                "debts": _debts(v), "rels": _rels(v), "world": dict(v.world),
                                "lord": v.state.get("lord"), "truth": _truth(v, u)})
+            if getattr(v, "places", None) is not None:      # the village as world objects (Phase 1 step 2)
+                months_out[-1]["places"] = json.loads(json.dumps(v.places.export()["objects"]))
+                months_out[-1]["places_log"] = [e for e in v.places.log if e["unit"] == u]
+                months_out[-1]["located"] = [list(x) for x in (v.work.located if v.work is not None else [])]
     v.upkeep = upkeep
     v.run()
 

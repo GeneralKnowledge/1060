@@ -30,7 +30,7 @@ def test_strip_acres_match_simulated_land(out):
     _, d = out
     held = {}
     for o in d["world"]["objects"]:
-        if o["kind"] == "parcel" and o["provenance"] == "simulated":
+        if o["kind"] == "parcel" and o["provenance"] == "simulated" and "appears" not in o:
             held[o["possessor"]] = held.get(o["possessor"], 0.0) + o["acres"]
     first = d["months"]["months"][min(d["months"]["months"], key=int)]["state"]["buildings"]
     for h in d["world"]["households"]:

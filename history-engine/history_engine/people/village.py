@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import abroad, activity, carrier, craft, credit, days, econ, generator, knowhow, land, lore, market, mind, places, reeve, resolver, work
+from . import abroad, activity, carrier, craft, credit, days, econ, generator, knowhow, land, lore, market, mind, places, reeve, resolver, rumour, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -142,7 +142,7 @@ class Record:
 
 OPS = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt, "==": operator.eq, "!=": operator.ne}
 COND = re.compile(r"^(not\s+)?([\w.:]+)(?:\s*(>=|<=|==|!=|>|<|in)\s*(.+))?$")
-PATHY = re.compile(r"^(a|t|rel|h|th|village|world|know|believe|owes|owed|mem|memany|rep|credit)\.")
+PATHY = re.compile(r"^(a|t|rel|h|th|village|world|know|believe|owes|owed|mem|memany|rep|hrep|news|credit)\.")
 
 
 class Ctx:
@@ -199,6 +199,11 @@ class Ctx:
             return lore.strength(self.a, rest)[0] if self.a else 0.0
         if head == "rep":                         # what the actor believes of the other: their own view, never the truth
             return mind.reputation(v.pack, self.a, self.t.id, rest)[0] if (self.a and self.t) else 0.0
+        if head == "hrep":                        # what the actor believes of anyone in the other's household
+            return rumour.household_view(v, self.a, self.t.household, rest)[0] if (self.a and self.t) else 0.0
+        if head == "news":                        # what the actor believes of the market: no grain, dear
+            mid = rumour.nearest_market(v)
+            return rumour.news(v, self.a, mid, rest)[0] if (self.a and mid) else 0.0
         try:
             return float(path)
         except ValueError:
@@ -282,6 +287,7 @@ class Village:
         # the village as objects in the world (houses, strips, mill, church, roads, stream, common, wood): its own
         # random source, read by no decision (Living Atlas Phase 1 step 2)
         self.credit = credit.Credit(self)
+        self.rumour = rumour.Rumours(self)
         self.places = places.Places(self) if self.p.get("places", True) else None
         # day plans (Living Atlas Phase 1 step 4): built only when asked for (the feed, the coherence check)
         self.days = days.Days(self) if self.p.get("days", False) and self.places is not None else None
@@ -843,17 +849,33 @@ class Village:
                 w = round(min(1.0, st * take * grow), 3)
                 if w < 0.1:
                     continue
-                had, _ = mind.reputation(self.pack, q, about, kind)
+                # how q takes it: as said, half heard (another kind), or of the wrong one of that household (rumour.py)
+                hkind, habout, change = self.rumour.distort(p, q, kind, about, u)
+                if change == "as heard" and grow > 1:
+                    change = "grown"
+                if hkind not in R:
+                    hkind = kind
+                had, _ = mind.reputation(self.pack, q, habout, hkind)
                 rid = src.record
-                if had < 0.1 and w >= k.get("record_from", 0.25):
+                if (had < 0.1 and w >= k.get("record_from", 0.25)) or change in ("half heard", "mixed up"):
                     subj = self.people[about].name if about in self.people else "someone"
-                    rec = self.add_record(Record("", u, "life", "relationships",
-                                                 f"{p.name} tells {q.name} that {subj} is {R[kind].get('word', kind)}"
-                                                 + (", and makes more of it than there was." if grow > 1 else "."),
+                    text = f"{p.name} tells {q.name} that {subj} is {R[kind].get('word', kind)}"
+                    if change == "grown":
+                        text += ", and makes more of it than there was."
+                    elif change == "half heard":
+                        text += f"; {q.name} half hears it, and takes {subj} for {R[hkind].get('word', hkind)}."
+                    elif change == "mixed up":
+                        text += f"; {q.name} mistakes who is meant, and takes it of {self.people[habout].name}."
+                    else:
+                        text += "."
+                    rec = self.add_record(Record("", u, "life", "relationships", text,
                                                  p.id, q.id, [src.record] if src.record else ["start"],
-                                                 involved=[p.id, q.id] + ([about] if about in self.people else [])))
+                                                 involved=[p.id, q.id] + [x for x in dict.fromkeys((about, habout))
+                                                                          if x in self.people]))
                     rid = rec.id
-                self.cons.memory(q, "heard_" + kind, about, rid, w, f"{p.name} says {kind}")
+                self.cons.memory(q, "heard_" + hkind, habout, rid, w, f"{p.name} says {hkind}",
+                                 true=change not in ("half heard", "mixed up"))
+                self.rumour.tell(u, p, q, kind, about, hkind, habout, change, src.record, rid)
 
     def notice(self, u: int):
         """What people see of each other when they meet: someone at prayer (they were at church this month), and
@@ -1843,6 +1865,7 @@ class Village:
             self.interactions(u)
             self.spread(u)
             self.talk(u)
+            self.rumour.month(u)                 # news of the market, passed on by those who met
             self.notice(u)
             self.names(u)
             lore.month(self, u)

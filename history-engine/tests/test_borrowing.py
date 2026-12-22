@@ -39,6 +39,7 @@ def _lends(v, asker, lender, n=8, overdue=0):
         w = copy.deepcopy(v)
         a, t = w.people[asker.id], w.people[lender.id]
         w.houses[t.household].hh.store_kg += 5000.0          # a lender with grain to spare
+        w.credit.seen[(a.household, t.household)] = (w.end, 12, "start")   # and the asker has seen his barn
         loan = _owe(w, a, t, overdue) if overdue else None
         w.pack = copy.deepcopy(w.pack)
         w.pack["action"]["borrow"]["base"] = 50.0
@@ -67,6 +68,7 @@ def test_the_asker_turns_elsewhere_from_a_man_he_owes(base):
         w = copy.deepcopy(base)
         a, t = w.people[asker.id], w.people[lender.id]
         w.houses[t.household].hh.store_kg += 5000.0
+        w.credit.seen[(a.household, t.household)] = (w.end, 12, "start")
         if overdue:
             _owe(w, a, t, overdue)
         sit = w.work._situation("hunger", a, t, ["h.food"])

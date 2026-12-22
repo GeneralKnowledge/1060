@@ -29,11 +29,14 @@ FADE = {"absences": 0.97, "saw_together": 0.98, "grievance": 0.996, "gratitude":
         # everyday impressions of others (reputation kinds): they fade unless renewed
         "saw_plenty": 0.96, "heard_well_off": 0.97, "saw_at_prayer": 0.97, "heard_devout": 0.97,
         "good_work": 0.99, "poor_work": 0.99, "heard_skilled": 0.98, "heard_poor_hand": 0.98,
-        "kept_word": 0.99, "heard_reliable": 0.98}
+        "kept_word": 0.99, "heard_reliable": 0.98,
+        # news of the market goes stale within a season (rumour.py)
+        "saw_no_grain": 0.85, "heard_no_grain": 0.8, "saw_dear": 0.85, "heard_dear": 0.8}
 CAP = 40
 # when memory is full, everyday impressions go before what happened to oneself (a battle, a loss, a wrong)
 LIGHT = {"saw_plenty", "heard_well_off", "saw_at_prayer", "heard_devout", "good_work", "poor_work", "heard_skilled",
-         "heard_poor_hand", "kept_word", "heard_reliable", "heard_bad_neighbour", "heard_generous"}   # idle talk too
+         "heard_poor_hand", "kept_word", "heard_reliable", "heard_bad_neighbour", "heard_generous",
+         "saw_no_grain", "heard_no_grain", "saw_dear", "heard_dear"}   # idle talk too
 
 
 @dataclass

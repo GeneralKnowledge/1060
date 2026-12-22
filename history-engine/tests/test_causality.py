@@ -156,6 +156,7 @@ def test_a_poacher_is_known_by_those_who_saw_or_were_told_and_treated_accordingl
     # the reeve will not lend from the lord's barn to a man the lord has marked; to the same man unmarked, he does
     for w in (v, before):
         w.settlement.lord_store_kg = 50000.0
+        w.state.pop("reeve", None)        # the manor's custom, not a sitting reeve's own grudges, is what is tested
     asked = v.add_record(Record("", u, "decision", "everyday", "asks the reeve (test)", poacher.id, cause=["start"]))
     resolver.manor_loan(v, poacher, u, asked)
     assert asked.outcome == "refused" and caught.id in asked.cause, asked.text

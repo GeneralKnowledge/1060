@@ -60,6 +60,8 @@ class Work:
         self._employer: dict = {}                       # worker household -> household hiring this week
         self.hired: dict = defaultdict(lambda: defaultdict(float))   # (worker hh, employer hh) -> person -> days
         self.hire_rec: dict = {}                        # (worker hh, employer hh, year) -> record of the hiring
+        self._chose: dict = {}                          # (week, person) -> (activity, place key) this month
+        self.located: list = []                         # this month: [week, person, activity, world object id]
 
     # ---- demands
 
@@ -170,6 +172,7 @@ class Work:
                     if best.get("demand") == "hired_fields":
                         self.hired[(p.household, key[0])][p.id] += days
                 place = self._place(best, p)
+                self._chose[(wk, p.id)] = (best["id"], place)
                 here[place].append(p.id)
                 self.at[p.id].add(place.split(":")[0])
                 self.stats[(p.occupation, season(month), best["id"])] += days
@@ -189,6 +192,7 @@ class Work:
             places_week.append(here)
         self._pay_hired(u, month)
         self._errands(u, month, places_week)
+        self._locate(u, places_week)
         n_enc = self._encounters(u, places_week)
         working = sum(1 for p in able if p.counters.get("worked"))
         self.month_stats.append({"unit": u, "adults": len(live), "able": len(able), "working": working,
@@ -256,6 +260,22 @@ class Work:
             emp = self._employer.get(p.household)
             return (emp, "fields") if emp else (p.household, "hired_none")
         return (p.household, a["demand"]) if a.get("demand") else (p.household, a["id"])
+
+    def _locate(self, u, places_week):
+        """Each adult's week as an object in the world (Places.at): the strip, building or ground they worked at,
+        with the activity chosen (an errand to the mill or forge is its own place that week)."""
+        pl = getattr(self.v, "places", None)
+        self.located = []
+        if pl is None:
+            self._chose = {}
+            return
+        for wk, here in enumerate(places_week):
+            for key in sorted(here):
+                for pid in here[key]:
+                    p = self.v.people[pid]
+                    act, chosen_at = self._chose.get((wk, pid), ("errand", None))
+                    self.located.append([wk, pid, act if chosen_at == key else "errand", pl.at(key, p, u, wk)])
+        self._chose = {}
 
     def _place(self, a, p) -> str:
         if a.get("demand") == "hired_fields" and self._employer.get(p.household):
@@ -693,11 +713,14 @@ class Work:
                 got = self.year_done.get((hid, "demesne"), 0.0)
                 miss = max(0.0, owed - got)
                 if miss > c.get("labour_slack_days", 10):
-                    r2 = v.add_record(Record("", u, "economy", "work", f"{head.name if head else hid}'s household owes "
-                                             f"{round(miss)} days of week-work it did not do; the reeve counts it as arrears.",
-                                             head.id if head else None, cause=causes or ["fact:labour"],
-                                             involved=[m.id for m in ms]))
-                    C.obligation(hid, lord, "arrears", miss * wage, r2.id, year + 1, "week-work not done")
+                    from . import reeve
+                    dec = reeve.arrears(v, head, miss, causes or ["fact:labour"], u)   # the reeve's own reckoning
+                    if dec is None or dec.action != "let_it_pass":
+                        r2 = v.add_record(Record("", u, "economy", "work", f"{head.name if head else hid}'s household owes "
+                                                 f"{round(miss)} days of week-work it did not do; the reeve counts it as arrears.",
+                                                 head.id if head else None, cause=[dec.id] if dec else (causes or ["fact:labour"]),
+                                                 involved=[m.id for m in ms]))
+                        C.obligation(hid, lord, "arrears", miss * wage, r2.id, year + 1, "week-work not done")
             hired = self.year_need.get((hid, "hired"), 0.0)
             if hired > 0:
                 got = max(0.0, self.year_done.get((hid, "demesne"), 0.0) - owed)

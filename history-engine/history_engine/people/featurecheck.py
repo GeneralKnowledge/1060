@@ -103,6 +103,10 @@ THRESHOLD_LOG = [
     ("2026-12-21", "log started; no threshold has been changed to turn a row green since the 12-20 'don't weaken "
                    "the tests' rule. New measures (evidence labels, per-run spread, scenario tiers, role ladder) run "
                    "beside the old scoring and change no existing status", ""),
+    ("2026-12-22", "capability:office expected band rare -> occasional (capabilities.toml)",
+     "Reuben's decision: at about 4 appointments per 1,000 person-years (roughly 2-year reeve terms with "
+     "reappointment, which he approved) the office no longer fits rare; the classification should describe what "
+     "the simulation produces, not dictate what it may produce"),
 ]
 # A capability's records should not come mostly from one run: the busiest run may hold at most this share
 # (used only by the 'even' label and the reliable scenario tier, not by the old reliable stage).

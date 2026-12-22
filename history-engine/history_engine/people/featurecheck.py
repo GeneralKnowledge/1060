@@ -2014,8 +2014,8 @@ def judge(runs, pack, probes, static, code=None, capcheck=None):
             f"median adult lifetime change {med:.3f} over all traits; {sum(1 for x in drift if x >= 0.1)}/{len(drift)} reach 0.1",
             rate=round(med, 4))
     vis, moved = agg("trait_visible"), agg("trait_moved")
-    for d in pack["personality"]["dimension"]:
-        k = d["id"]
+    from . import personality as P
+    for k in sorted(P.persona_keys(pack)):       # every trait people carry (retired dimensions are carried by nobody)
         row(f"trait-change:{k}", "trait", "persistence", "FAIL" if not moved.get(k) else "WARN" if not vis.get(k) else "PASS",
             f"moved for {moved.get(k, 0)} people, visibly (>= {T['drift_visible']}) for {vis.get(k, 0)}", freq=moved.get(k, 0))
     for p, n in sorted(unk.items()):

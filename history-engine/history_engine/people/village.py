@@ -156,6 +156,10 @@ class Ctx:
         v = self.v
         if head in ("a", "t"):
             p = self.a if head == "a" else self.t
+            if head == "t" and p is not None and (rest in p.persona or rest in p.skills):
+                # another person's nature is the simulation's truth: others know only what they saw or heard
+                # (rep.*, mem.*, rel.*), never the trait itself (Human Nature & Agency boundary)
+                raise ValueError(f"t.{rest}: a decision may not read another person's traits or skills")
             return 0 if p is None else v.attr(p, rest, self.u)
         if head == "rel":
             if not (self.a and self.t):
@@ -301,7 +305,7 @@ class Village:
     def add(self, pid, sex, born, occupation, household, parents=(), persona=None, role="", culture="english",
             name=None, incomer=False) -> Person:
         par = [self.people[q].persona for q in parents if q in self.people]
-        pers = P.draw(self.pack, pid, par or None, persona)
+        pers = P.person_nature(self.pack, pid, par or None, persona)
         if name is None:
             father = self.people.get(parents[0]) if parents else None
             taken = {self.people[c].name.split()[0] for c in (father.children if father else [])} | (

@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import abroad, activity, carrier, craft, days, econ, generator, knowhow, land, lore, market, mind, places, reeve, resolver, work
+from . import abroad, activity, carrier, craft, credit, days, econ, generator, knowhow, land, lore, market, mind, places, reeve, resolver, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -142,7 +142,7 @@ class Record:
 
 OPS = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt, "==": operator.eq, "!=": operator.ne}
 COND = re.compile(r"^(not\s+)?([\w.:]+)(?:\s*(>=|<=|==|!=|>|<|in)\s*(.+))?$")
-PATHY = re.compile(r"^(a|t|rel|h|th|village|world|know|believe|owes|owed|mem|memany|rep)\.")
+PATHY = re.compile(r"^(a|t|rel|h|th|village|world|know|believe|owes|owed|mem|memany|rep|credit)\.")
 
 
 class Ctx:
@@ -168,6 +168,14 @@ class Ctx:
         if head in ("h", "th"):
             p = self.a if head == "h" else self.t
             return 0 if p is None else v.hattr(p.household, rest)
+        if head == "credit":                     # doors the actor's household knows are closed to it (credit.py)
+            if self.a is None:
+                return 0
+            if rest == "manor":
+                return int(v.credit.is_closed(self.a.household, credit.MANOR, self.u))
+            if rest == "closed" and self.t is not None:
+                return int(v.credit.is_closed(self.a.household, self.t.household, self.u))
+            return 0
         if head == "month" and not rest:          # the calendar month, 1-12
             return ym(self.u)[1]
         if head == "village":
@@ -271,6 +279,7 @@ class Village:
         lore.found(self)
         # the village as objects in the world (houses, strips, mill, church, roads, stream, common, wood): its own
         # random source, read by no decision (Living Atlas Phase 1 step 2)
+        self.credit = credit.Credit(self)
         self.places = places.Places(self) if self.p.get("places", True) else None
         # day plans (Living Atlas Phase 1 step 4): built only when asked for (the feed, the coherence check)
         self.days = days.Days(self) if self.p.get("days", False) and self.places is not None else None
@@ -1597,6 +1606,7 @@ class Village:
         self._step_delta += self.grain() - g_before
         q = self.econ.harvest_quality(y, self.settlement.region)
         self.state["harvest"] = q["mult"]
+        self.state["harvest_at"], self.state["harvest#rec"] = u, q["id"]
         self.state["lord_short"] = 0
         hrec = None
         if not quiet:
@@ -1604,6 +1614,7 @@ class Village:
             hrec = self.add_record(Record("", u, "economy", "everyday", f"The harvest of {y} is {words.get(q['quality'], q['quality'])}"
                                           + (" (the fields were trampled by soldiers)" if dmg_rec else "") + ".",
                                           cause=[q["id"]] + ([dmg_rec] if dmg_rec else []), ref=q["id"]))
+            self.state["harvest#rec"] = hrec.id
             if q["mult"] < 0.6:
                 self.state["dearth"] = u
                 self.state["dearth_record"] = hrec.id

@@ -435,6 +435,8 @@ date = "1066-12"
 "owed.amount" = "the debt owed"
 "owed.overdue" = "years overdue"
 "owes.overdue" = "years overdue"
+"credit.closed" = "was turned away by them"
+"credit.manor" = "was turned away at the lord's barn"
 "a.young_children" = "small children at home"
 "a.stress" = "strain"
 "a.health" = "health"
@@ -781,7 +783,7 @@ text = "{a}'s household is running short of food."
 when = ["a.is_head", "h.food < 1.5"]
 find = "neighbour_head"
 find_if = ["th.surplus >= 2"]
-find_weight = { "rel.affection" = 1.5, "rel.kin" = 1.0, "rel.trust" = 0.5, "mem.friendship" = 2.0, "rep.well_off" = 1.5 }
+find_weight = { "rel.affection" = 1.5, "rel.kin" = 1.0, "rel.trust" = 0.5, "mem.friendship" = 2.0, "rep.well_off" = 1.5, "credit.closed" = -3.0 }
 because = ["h.food", "h.debt"]
 actions = ["ask_help", "borrow", "ask_the_reeve", "sell_animal", "steal", "migrate", "endure"]
 urgency = 3.0
@@ -1444,7 +1446,7 @@ effects = ["a.health -= 0.04", "h.food += 1"]
 [action.ask_help]
 text = "{a} goes to {t} for help."
 appeal = { social = 0.6, pride = -0.8, "rel.affection" = 1.0, "rel.kin" = 0.5, "mem.grievance" = -1.0, "mem.gratitude" = 0.6, "mem.friendship" = 0.8, "rep.generous" = 0.8, "rep.cheat" = -0.8, "rep.bad_neighbour" = -0.6, "owes.overdue" = -0.8 }
-requires = ["th.surplus >= 2"]
+requires = ["th.surplus >= 2", "not credit.closed"]
 [[action.ask_help.response]]
 id = "give"
 text = "{t} gives what {t.she} can spare."
@@ -1633,7 +1635,7 @@ effects = ["a.stress += 0.1"]
 [action.borrow]
 text = "{a} asks {t} for a loan of grain."
 appeal = { stewardship = 0.3, pride = 0.2, "rel.trust" = 0.8, "know.war" = -0.3, "mem.gratitude" = 0.6, "mem.friendship" = 0.6, "rep.generous" = 0.6, "rep.bad_neighbour" = -0.4, "owes.overdue" = -1.0 }
-requires = ["th.surplus >= 2"]
+requires = ["th.surplus >= 2", "not credit.closed"]
 [[action.borrow.response]]
 id = "lend"
 text = "{t} agrees to lend, to be repaid after the harvest."
@@ -1649,7 +1651,7 @@ effects = ["memory a grievance t 0.35", "rel.affection -= 0.15"]
 text = "{a} goes to the reeve to borrow grain from the lord's barn."
 appeal = { stewardship = 0.4, loyalty = 0.3, pride = -0.3, "h.debt" = -0.05, "a.flag:dismissed_reeve" = -1.2 }
 base = 0.4
-requires = ["not a.is_lord", "a.free"]
+requires = ["not a.is_lord", "a.free", "not credit.manor"]
 effects = ["manor_loan a"]
 
 [manor_loan]             # resolver.manor_loan: the reeve lends from the manor's reserve by custom

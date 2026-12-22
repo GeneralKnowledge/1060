@@ -14,7 +14,7 @@ import math
 import re
 
 from .. import settlements as S
-from . import generator, mind
+from . import credit, generator, mind
 from .personality import clamp, stable_rng
 
 
@@ -82,6 +82,11 @@ def resolve(v, sit, u: int):
                         rec.cause.append(rid)
                         rec.cause_types[rid] = generator.cause_kind(f)
             rec.response_why = f"{t.name} chose to {r['id'].replace('_', ' ')}: {rwhy}."
+            if rec.action in ("borrow", "ask_help"):      # the asker learns where the door is shut, or open again
+                if r["id"] == "refuse":
+                    v.credit.refuse(a.household, t.household, rec, u, "turned away")
+                elif r["id"] == "lend":
+                    v.credit.cite_reopening(a.household, t.household, rec)
             lines.append(say(v, r.get("text", ""), a, t))
             effects += r.get("effects", [])
             for k, d in r.get("drift", {}).items():
@@ -367,18 +372,22 @@ def manor_loan(v, p, u: int, rec):
         rec.cause_types[why.record] = "informational"
         rec.text += f" The reeve will lend nothing to {p.name}: the lord has {p.name} marked."
         rec.outcome = "refused"
+        v.credit.refuse(hid, credit.MANOR, rec, u, "marked by the lord")
         return
     if lh is None or owed >= cfg["owed_cap"] * need or amt < need * v.pm:
         rec.text += " " + ("The reeve will lend no more to a household so deep in the lord's debt." if lh and owed >= cfg["owed_cap"] * need
                            else "The reeve has nothing to spare.")
         rec.outcome = "refused"
+        v.credit.refuse(hid, credit.MANOR, rec, u, "deep in debt" if lh and owed >= cfg["owed_cap"] * need else "nothing to spare")
         return
     from . import reeve as office
     dec = office.lends(v, p, rec, u)                  # a sitting reeve answers this asker himself
     if dec is not None and dec.action == "refuse_the_asker":
         rec.outcome = "refused"
+        v.credit.refuse(hid, credit.MANOR, dec, u, "the reeve refused")
         return
     by = dec or rec
+    v.credit.cite_reopening(hid, credit.MANOR, by)
     y, m = divmod(u + cfg["due_months"], 12)
     r = v.act({"kind": "lend", "from": v.sid, "to": hid, "amount": amt, "due_year": y, "due_month": m + 1,
                "note": "grain from the lord's barn"}, by.id)

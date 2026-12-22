@@ -85,6 +85,11 @@ def provenance(v, path: str, a, t) -> tuple[str | None, str]:
                         key=lambda d: int(str(d["record"]).split(":")[-1]) if str(d["record"]).split(":")[-1].isdigit() else 0)
             return (ds[-1].get("record") if ds else None), ""
         return (v.houses[p.household]["cause"].get(rest) if p else None), ""
+    if head == "credit" and a:                        # the refusal the household remembers
+        from .credit import MANOR
+        key = (a.household, MANOR if rest == "manor" else (t.household if t else None))
+        e = v.credit.closed.get(key)
+        return (e["record"] if e else None), ""
     if head in ("owes", "owed") and a and t:
         d, c = (a, t) if head == "owes" else (t, a)
         x = v.debts.get((d.household, c.household))
@@ -166,7 +171,7 @@ def cause_kind(path: str) -> str:
 
 LIFE_STATE = {"married": "married#rec", "widowed": "widowed#rec", "children": "parent#rec",
               "young_children": "parent#rec"}
-PATH = re.compile(r"\b((?:a|t|h|th|world|village|know|believe|mem|memany|rel|owes|owed|rep|lore)\.[a-z_:]+)")
+PATH = re.compile(r"\b((?:a|t|h|th|world|village|know|believe|mem|memany|rel|owes|owed|rep|lore|credit)\.[a-z_:]+)")
 
 
 def circumstances(s: dict) -> list[str]:

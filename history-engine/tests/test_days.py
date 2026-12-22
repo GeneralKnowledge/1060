@@ -82,3 +82,20 @@ def test_six_slots_read_off_the_spans(run):
     assert [x["slot"] for x in sl] == ["night", "dawn", "morning", "midday", "afternoon", "evening"]
     assert all(x["verb"] in D.VERBS and x["place"] in v.places.objects for x in sl)
     assert sl[0]["verb"] in ("sleeping", "away", "resting")
+
+
+def test_feed_shape_for_the_atlas():
+    v = Village(PACK, 3, 1066, [], params={"days": True, "days_keep": (0, 10 ** 6)}, end="1060-03",
+                domesday=None).run()
+    kept, ids = v.days.kept, {r.id for r in v.records}
+    assert kept and all(k.count(":") == 1 for k in kept)
+    for day in kept.values():
+        for pid, es in day.items():
+            assert pid in v.people and es[0]["start"] == 0 and es[-1]["end"] == 24
+            for a, b in zip(es, es[1:]):
+                assert a["end"] == b["start"] and a["start"] < a["end"]
+            for e in es:
+                assert e["verb"] in D.VERBS and e["place"] in v.places.objects
+                assert e.get("record", next(iter(ids))) in ids
+                if e["verb"] == "travelling":
+                    assert e["to"] == e["place"] and all(x in v.places.objects for x in e["route"])

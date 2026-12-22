@@ -46,6 +46,7 @@ class Days:
         self.plans: dict[str, list] = {}         # this month: person -> [day 0..27] -> spans
         self.conflicts: list = []                # (unit, person, day, problem)
         self.days_checked = 0
+        self.kept: dict = {}                     # params days_keep=(from unit, to unit): feed entries kept per day
 
     def rng(self, *key):
         return stable_rng(self.v.pack["pack"]["id"], self.v.seed, "days", *key)
@@ -146,6 +147,9 @@ class Days:
                     self.conflicts.append((u, p.id, d, prob))
                 self.days_checked += 1
             self.plans[p.id] = days
+        keep = v.p.get("days_keep")
+        if keep and keep[0] <= u <= keep[1]:
+            self.kept.update(self.feed(u))
 
     def _stays(self, p, u, d, wk, sunday, home, rise, set_, noon, week_place, errands, events, church, unable, away):
         v = self.v
@@ -220,6 +224,30 @@ class Days:
                     if both >= min_minutes and p != q and not (place.startswith("bld:") and
                                                                self.v.people[p].household == self.v.people[q].household):
                         out.append([place, min(p, q), max(p, q), both])
+        return out
+
+    def feed(self, u: int) -> dict:
+        """This month's plans in the atlas feed's shape: {"<week>:<day>": {person: [entry, ...]}}, weeks counted
+        from the run's first month (four a month), times in hours. An entry has start, end, verb, place, and where
+        known target, record (the record behind it), from/to/route for a walk."""
+        v, ids, out = self.v, None, {}
+        for pid, days in sorted(self.plans.items()):
+            for d, spans in enumerate(days):
+                if not spans:
+                    continue
+                es = []
+                for s0, s1, verb, place, target, cause, route in spans:
+                    e = {"start": round(s0 / 60, 3), "end": round(s1 / 60, 3), "verb": verb, "place": place}
+                    if target:
+                        e["target"] = target
+                    if cause:
+                        if ids is None:
+                            ids = {r.id for r in v.records}
+                        e["record" if cause in ids else "note"] = cause
+                    if verb == "travelling" and route:
+                        e["from"], e["to"], e["route"] = route[0], route[-1], list(route)
+                    es.append(e)
+                out.setdefault(f"{(u - v.start) * 4 + d // WEEK_DAYS}:{d % WEEK_DAYS}", {})[pid] = es
         return out
 
     def slots(self, pid: str, d: int) -> list:

@@ -393,7 +393,8 @@ def set_up_house(v, p, u: int, rec, src_person=None, share: float = 0.0, cls: st
     """p moves out with spouse and children under 14 into a new household, with food to start from the old one
     and, if given, a share of src_person's land."""
     old = p.household
-    hid = v.new_house(p.occupation if p.occupation in ("ceorl", "cottar", "smith", "miller") else "cottar", cls=cls)
+    hid = v.new_house(p.occupation if p.occupation in ("ceorl", "cottar", "smith", "miller") else "cottar", cls=cls,
+                      rid=rec.id if rec is not None else None)
     if src_person is not None:
         src = v.houses[src_person.household]
         acres = round(src["land"] * share)
@@ -838,6 +839,8 @@ def come_home(v, p, u):
                               p.id, cause=[], involved=[p.id]))
     p.flags["returned"] = u
     p.flags["returned#rec"] = rec.id
+    if p.flags.get("home_new") and v.places is not None:
+        v.places.cite(p.household, u, rec.id)         # the house he takes is explained by his coming home
     if p.flags.pop("home_new", None):                  # a new household starts with a little food (inferred)
         v.adjust(home.id, 6.0 * v.pm, "food", rec.id)
     if gain > 0:                                       # silver brought home: goods, and grain bought with some of it

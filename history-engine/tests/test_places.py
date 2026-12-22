@@ -55,7 +55,15 @@ def test_every_weekly_place_is_an_object_and_strips_follow_the_land(run):
     assert pl._held("demesne") == pytest.approx(run.settlement.demesne_acres, abs=0.5)
     # land that changed hands moved strips, citing the record that moved the land where there is one
     moves = [e for e in pl.log if e["what"] == "holder"]
-    assert moves and any(e["record"] for e in moves)
+    assert moves
+    # every change after the founding month cites the record that explains it (house handovers, divided strips,
+    # the mill breaking, the forge's worker): the chronicle can explain each one
+    ids = {r.id for r in run.records}
+    later = [e for e in pl.log if e["unit"] > run.start]
+    assert later and all(e["record"] in ids for e in later), [e for e in later if e["record"] not in ids][:3]
+    # a divided strip logs both halves' acres
+    div = [e for e in later if e["what"] == "divided"]
+    assert all(any(f["what"] == "acres" and f["object"] == e["from"] and f["unit"] == e["unit"] for f in later) for e in div)
 
 
 def test_a_house_outlasts_its_household(run):

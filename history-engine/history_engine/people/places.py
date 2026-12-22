@@ -51,6 +51,9 @@ class Places:
         self.log: list[dict] = []                   # changes of holder or state: unit, object, what, from, to, record
         self.n_strip = 0
         self.n_toft = 0
+        self._land_rec: dict = {}                   # household -> record of its latest change of land
+        self._seen_log = 0
+        self._gone: dict = {}                       # mill|smithy -> a record to cite when its worker is gone
         self._plan()
 
     # ---- the plan, made once
@@ -192,10 +195,19 @@ class Places:
         o = self.objects[sid]
         self.n_strip += 1
         nid = f"strip:{self.n_strip:04d}"
+        self.log.append({"unit": u, "object": sid, "what": "acres", "from": o["acres"],
+                         "to": round(o["acres"] - part, 2), "record": rid})
         o["acres"] = round(o["acres"] - part, 2)
         self.add(dict(o, id=nid, acres=part, pos=[o["pos"][0] + 6, o["pos"][1]], divided_from=sid))
         self.log.append({"unit": u, "object": nid, "what": "divided", "from": sid, "to": o["holder"], "record": rid})
         return nid
+
+    def cite(self, hid: str, u: int, rid: str) -> None:
+        """Give this month's uncited changes to a household's house and toft the record that explains them."""
+        bid = self.house_of.get(hid)
+        for e in self.log:
+            if e["unit"] == u and e["record"] is None and bid and e["object"] in (bid, self.objects[bid].get("toft")):
+                e["record"] = rid
 
     def house_for(self, hid: str, u: int, rid: str | None = None) -> str:
         """A new household's house: an empty one in the village if there is one, else a new toft at the street's end."""
@@ -227,10 +239,17 @@ class Places:
             if hid not in self.house_of and v.members(hid):
                 self.house_for(hid, u, v.houses[hid]["cause"].get("land"))
         want = {h: v.houses[h].hh.land_acres for h in sorted(v.houses) if h != lh}
+        # the record behind each household's latest change of land, from the shared economy's log
+        for e in v.econ.log[self._seen_log:]:
+            if e.get("kind") == "seize_land" or (e.get("kind") == "village" and e.get("what") == "land"):
+                for h in (e.get("household"), e.get("to")):
+                    if h and e.get("record"):
+                        self._land_rec[h] = e["record"]
+        self._seen_log = len(v.econ.log)
         # give back: acres beyond what a household now holds go to the demesne (its newest strips first; a strip is
         # divided when only part of it goes)
         for h in sorted({o["holder"] for o in self.objects.values() if o["kind"] == "strip"} - {"demesne"}):
-            rid = v.houses[h]["cause"].get("land") if h in v.houses else None
+            rid = self._land_rec.get(h)
             for s in sorted(self.strips(h), reverse=True):
                 over = self._held(h) - want.get(h, 0.0)
                 if over < 0.1:
@@ -241,7 +260,7 @@ class Places:
         # take up: a household short of its acres takes demesne strips, a field at a time, dividing one if need be;
         # new ground is broken (assarted) only when the demesne has none left in that field
         for h, acres in want.items():
-            rid = v.houses[h]["cause"].get("land")
+            rid = self._land_rec.get(h)
             k = 0
             while acres - self._held(h) > 0.1 and k < 300:
                 short = acres - self._held(h)
@@ -261,8 +280,11 @@ class Places:
         if "bld:mill" in self.objects:
             miller = next((p for p in sorted(v.living(u), key=lambda q: q.id) if p.occupation == "miller"
                            and p.present(u) and not p.away), None)
-            self._set("bld:mill", "worked_by", miller.household if miller else None, u)
-            self._set("bld:mill", "condition", "broken" if v.cons.has("mill_broken", "mill") else "working", u)
+            self._set("bld:mill", "worked_by", miller.household if miller else None, u, self._why(miller, "milling"))
+            broke = v.cons.current("mill_broken", "mill") if v.cons.has("mill_broken", "mill") else None
+            self._set("bld:mill", "condition", "broken" if broke else "working", u,
+                      broke.record if broke else self.objects["bld:mill"].get("_broke"))
+            self.objects["bld:mill"]["_broke"] = broke.record if broke else None
         smith = next((p for p in sorted(v.living(u), key=lambda q: q.id) if p.occupation == "smith"
                       and p.present(u) and not p.away), None)
         if smith is not None and "bld:smithy" not in self.objects:
@@ -270,13 +292,27 @@ class Places:
             self.add(_obj("bld:smithy", "smithy", (hpos[0] + 10, hpos[1]), "simulated", size=[8, 6],
                           worked_by=smith.household, condition="working",
                           note="the forge's work, iron and charcoal are simulated; its place is generated"))
-            self.log.append({"unit": u, "object": "bld:smithy", "what": "built", "from": None, "to": smith.household, "record": None})
+            self.log.append({"unit": u, "object": "bld:smithy", "what": "built", "from": None, "to": smith.household,
+                             "record": self._why(smith, "smithing")})
         if "bld:smithy" in self.objects:
-            self._set("bld:smithy", "worked_by", smith.household if smith else None, u)
-            self._set("bld:smithy", "condition", "working" if smith else "cold", u)
+            why = self._why(smith, "smithing") if smith else self._gone.get("smithy")
+            self._set("bld:smithy", "worked_by", smith.household if smith else None, u, why)
+            self._set("bld:smithy", "condition", "working" if smith else "cold", u, why)
         for hid, bid in sorted(self.house_of.items()):
             if bid in self.objects and self.objects[bid]["kind"] == "house":
-                self._set(bid, "condition", "failing" if v.cons.has("house_failing", hid) else "sound", u)
+                fail = v.cons.current("house_failing", hid) if v.cons.has("house_failing", hid) else None
+                self._set(bid, "condition", "failing" if fail else "sound", u,
+                          fail.record if fail else self.objects[bid].get("_fail"))
+                self.objects[bid]["_fail"] = fail.record if fail else None
+
+    def _why(self, p, tech: str):
+        """The record behind someone working the mill or forge: their taking up the trade, else how they came."""
+        if p is None:
+            return None
+        rid = p.flags.get(f"took_up:{tech}#rec") or (p.techniques.get(tech) or {}).get("record") or p.flags.get("arrived#rec")
+        if rid and rid != "start":
+            self._gone["smithy" if tech == "smithing" else "mill"] = p.flags.get("left_record") or p.flags.get("died#rec") or rid
+        return rid if rid and rid != "start" else None
 
     # ---- where a week's work is
 
@@ -338,4 +374,5 @@ class Places:
         return path, round(d, 1)
 
     def export(self) -> dict:
-        return {"objects": [self.objects[k] for k in sorted(self.objects)], "log": list(self.log)}
+        return {"objects": [{k: x for k, x in self.objects[o].items() if not k.startswith("_")} for o in sorted(self.objects)],
+                "log": list(self.log)}

@@ -1464,7 +1464,8 @@ func _people() -> void:
 					sprites.place(pid, n.position, false, 1.0, 1.0)
 			continue
 		var look := _look_kind(pid, hid)
-		var stage := "%s|%d" % [look, int(_age(pid) / 6.0)]
+		var gear := Figures.gear_of(_look(pid))
+		var stage := "%s|%d|%s" % [look, int(_age(pid) / 6.0), gear]
 		if n != null and n.get_meta("stage", "") != stage:
 			n.queue_free()        # grew up or moved household: rebuild from the same seed
 			n = null
@@ -1474,6 +1475,7 @@ func _people() -> void:
 				sprites.set_person(pid, people[pid]["sex"], _age(pid), look)
 			else:
 				n = Figures.build(pid, people[pid]["sex"], _age(pid), look)
+				Figures.add_gear(n, gear)
 			n.set_meta("stage", stage)
 			n.rotation.y = float(hash(pid) % 628) / 100.0
 			_tag(n, pid, "clothes renderer-only; position simulated when located, else drawn at home (renderer-derived)")

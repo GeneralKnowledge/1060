@@ -540,6 +540,12 @@ def build(exp: dict, seed: int) -> tuple[dict, dict, dict]:
         if (u, hid) in house_at:
             return house_at[(u, hid)]
         return None
+    packed = exp.get("objs", [])
+
+    def _flags(p: dict) -> dict:                 # the export keeps repeated values once (visual.Intern)
+        f = p.get("flags", {})
+        return packed[f] if isinstance(f, int) and f < len(packed) else (f if isinstance(f, dict) else {})
+
     hclass_at = {(m["unit"], hid): h["class"] for m in exp["months"] for hid, h in m["houses"].items()}
 
     def appearance(pid: str, p: dict, u: int) -> dict:
@@ -553,6 +559,7 @@ def build(exp: dict, seed: int) -> tuple[dict, dict, dict]:
         else:
             wealth = WEALTH.get(cls, "poor")
         return {"identity_seed": pid, "sex": p["sex"], "occupation": occ, "wealth_band": wealth,
+                "office": "reeve" if "reeve" in _flags(p) else None,
                 "age_band": next(b for lim, b in AGE_BANDS if age < lim)}
 
     wk_units = {w["unit"] for w in exp["weeks"]}

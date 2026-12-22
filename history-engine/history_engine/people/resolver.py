@@ -169,6 +169,8 @@ def effect(v, e: str, c, rec):
     elif verb == "reeve" and R(args[0]):                       # reeve <who>: takes the office
         p = R(args[0])
         old = v.people.get(v.state.get("reeve") or "")
+        if old is not None and old.id != p.id:                 # the one before no longer holds the office
+            old.flags.pop("reeve", None)
         v.state["reeve"] = p.id
         p.flags["reeve"], p.flags["reeve#rec"] = c.u, rec.id
         v.cons.person(p, "standing", v.pack.get("reeve", {}).get("standing", 0.1), rec.id)

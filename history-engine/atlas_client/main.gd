@@ -2391,7 +2391,9 @@ func _bench(extra: int) -> void:
 		"texture_mem_mb": snappedf(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, 0.1),
 		"buffer_mem_mb": snappedf(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0, 0.1),
 		"static_mem_mb": snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1),
-		"nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT), "cam_size": cam_size}
+		"nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT), "cam_size": cam_size,
+		"gpu": RenderingServer.get_video_adapter_name(), "gpu_vendor": RenderingServer.get_video_adapter_vendor(),
+		"viewport": [int(vp.size.x), int(vp.size.y)]}
 	print("BENCH " + JSON.stringify(out))
 	if args.has("shot"):
 		get_viewport().get_texture().get_image().save_png(args["shot"])

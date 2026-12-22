@@ -86,8 +86,9 @@ def run(pack: dict, feed: list, seeds=(1, 2, 3, 4), end: str = "1096-12", domesd
         for p in adults:
             for k, x in P.profile(pack, p).items():
                 traits_all.setdefault(k, []).append(x)
-            for d in ("morality", "temperament", "intellect"):
-                traits_all.setdefault(d, []).append(p.persona[d])
+            for d in ("morality", "temperament", "intellect"):       # whichever of these people still carry
+                if d in p.persona:
+                    traits_all.setdefault(d, []).append(p.persona[d])
         for act, t in tally(v).items():
             T = total.setdefault(act, {"n": 0, "checked": 0, "succeeded": 0, "answered": 0, "doers": 0})
             for k in ("n", "checked", "succeeded", "answered"):
@@ -98,7 +99,8 @@ def run(pack: dict, feed: list, seeds=(1, 2, 3, 4), end: str = "1096-12", domesd
                 for k, x in P.profile(pack, p).items():
                     traits_doers.setdefault(act, {}).setdefault(k, []).append(x)
                 for d in ("morality", "temperament", "intellect"):
-                    traits_doers.setdefault(act, {}).setdefault(d, []).append(p.persona[d])
+                    if d in p.persona:
+                        traits_doers.setdefault(act, {}).setdefault(d, []).append(p.persona[d])
     mean_all = {k: round(statistics.mean(x), 3) for k, x in traits_all.items()}
     lean = {}
     for act, ts in traits_doers.items():
@@ -114,8 +116,8 @@ def report(r: dict) -> str:
     py = r["person_years"] or 1
     lines = ["# Before-picture: wrongdoing in the village", "",
              f"Seeds {', '.join(map(str, r['seeds']))}, 1066 to {r['end']}, {r['person_years']:,} person-years, "
-             "generic village (no Domesday entry). Leans are per act. No decision reads the new catalogue traits "
-             "yet, so their leans here are chance; Milestone 2 should change that.", "",
+             "generic village (no Domesday entry). Leans are per act: how far the doers' mean trait sits from "
+             "everyone's.", "",
              "| Wrong | Per 1,000 person-years | Distinct doers | Check went their way | Answered by someone else | "
              "Doers lean (difference from everyone's mean) |",
              "| --- | --- | --- | --- | --- | --- |"]

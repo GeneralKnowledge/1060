@@ -91,6 +91,7 @@ def test_a_short_account_found_puts_him_out(base):
     v.pack["reeve"]["find_short"] = 10.0
     lord = v.people[v.state["lord"]]
     store = v.houses[r.household].food()
+    r.standing = max(r.standing, 0.5)                  # some standing to lose (the generated man may have none)
     standing = r.standing
     reeve.michaelmas(v, v.end)
     assert v.state.get("reeve") is None and not r.flags.get("reeve") and r.flags.get("dismissed_reeve")

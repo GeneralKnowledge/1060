@@ -208,7 +208,10 @@ def test_a_theft_found_watched_for_and_taken_to_court(base):
     """Theft -> the store found short and someone suspected (what was seen, not the truth) -> watching -> caught
     with the goods -> accused -> heard -> sentenced. Each step is its own record resting on the one before."""
     v = copy.deepcopy(base)
-    v.pack = dict(v.pack, court=dict(v.pack["court"], trail_chance=10.0, watch_catch=10.0, guilty=0.95))
+    # the chain, not the odds: standing and oath-helpers are switched off (a well-liked thief can be cleared, and
+    # whether this one is depends on who the generated village made him)
+    v.pack = dict(v.pack, court=dict(v.pack["court"], trail_chance=10.0, watch_catch=10.0, guilty=0.95,
+                                     standing=0.0, oath=0.0))
     v.p["choice_noise"] = 0.0
     u = v.end
     victim, thief, *_ = _heads(v)

@@ -25,8 +25,8 @@ rate of virtue or vice. Wrongdoing must sometimes pay, and goodness must sometim
 
 | Milestone | What it adds | Gate |
 | --- | --- | --- |
-| 1 Personality | The trait catalogue, correlated generation, named layers, the boundary, the harness and the before-picture. No live choice changes | Live choices identical to the base on 4 seeds; quadrant, correlation and heritability tests; harness and report run |
-| 2 Motivated decisions | Each use of `morality`, `temperament` and `intellect` moves to the trait it means. Interaction terms tie traits to circumstances. Trait reads that are choices move into `decide` | Every trait moves some choice in the harness; the named pairs behave as both halves |
+| 1 Personality (done) | The trait catalogue, correlated generation, named layers, the boundary, the harness and the before-picture. No live choice changes | Live choices identical to the base on 4 seeds; quadrant, correlation and heritability tests; harness and report run |
+| 2 Motivated decisions (done) | Each use of `morality` and `temperament` moves to the trait it means; both are retired. New traits enter the decisions they belong to. Interaction terms tie traits to circumstances | Every trait moves some choice in the harness; no profile is deterministic; contradictory natures are not ordinary |
 | 3 Rule-breaking | Intentions that outlast a decision (a borrower's plan), what is disclosed, lying about holdings, holding on to office, intimidation, believed risk of being caught | Adversarial world tests (below). New content, so it waits for the Living Atlas Phase 1 gate |
 | 4 Social consequences | Reputation, retaliation, enforcement and resistance respond to behaviour. Legitimacy is kept apart from practical power | Corrupt office-holders both keep and lose power across seeds, for reasons a counterfactual can name |
 | 5 Personality development | More kinds of experience move traits; a yearly cap, with bigger steps only for big shocks | One bad event moves no trait past the cap; repeated betrayal shows |
@@ -45,12 +45,32 @@ one end of a slider: a person can be both honest and deceitful, or both greedy a
 | Power and conflict | dominance, vindictiveness, aggression, submissiveness |
 | Self-regard | pride |
 
-Six traits already exist as the older dimensions in `[[personality.dimension]]`: ambition, loyalty, sociability
-(`social`), courage, vindictiveness (`vengeance`) and pride. The catalogue links them with `legacy`, so they
-share a value and drift. The 15 new traits live in `Person.traits`. `morality`, `temperament` and `intellect`
-are kept as they are until Milestone 2. `morality` is an overall good/bad score, which the principles rule
-out, so Milestone 2 replaces each of its uses with the trait that use means. `intellect` is ability, not
-character, and will sit with skills.
+Six traits are stored under the older dimension names (`[[personality.dimension]]`): ambition, loyalty,
+sociability (`social`), courage, vindictiveness (`vengeance`) and pride. The catalogue links them with
+`legacy`. Everyone carries all 21 in `Person.persona`, plus `intellect`, which is ability rather than character.
+
+`morality` and `temperament` are **retired** (Milestone 2). `morality` was an overall good/bad score, which the
+principles rule out, and `temperament` mixed impulsiveness with aggression. Both are still drawn, so that every
+other dimension keeps the value it always had, but nobody carries them. Each of their uses in the pack
+was moved by hand to the trait it means:
+
+| Was | Now, depending on the decision |
+| --- | --- |
+| morality in stealing, false accounts, lying, slander | honesty (down), deceitfulness (up), plus greed and caution where the risk or the gain matters |
+| morality in giving, lending, forgiving, sharing land | generosity and compassion; greed against forgiving a debt |
+| morality in repaying, selling to pay, working off a debt, resisting an affair | conscientiousness (and honesty) |
+| morality in violence, revenge, refusing help | compassion (down), aggression |
+| morality in prayer and the church | sincerity |
+| temperament in challenges, quarrels, insults, brawls | aggression and impulsiveness |
+| temperament in waiting, watching, holding one's tongue | patience, or impulsiveness down |
+
+Other new uses: caution on theft and poaching, submissiveness on submitting to a new lord or withholding
+dues, dominance on demanding payment and taking office, greed on demanding, seizing and buying land, empathy
+on granting time, mediation and reconciliation, selfishness on going without and refusing help. Stealing food
+has one interaction term, `compassion*a.young_children`: a kind person with hungry children may steal.
+A successful theft moves the thief's honesty down and deceitfulness up (deception that works). The revenge goal
+reads vindictiveness + aggression - compassion. Curated profiles written with a retired name translate through
+`[personality.retired]`.
 
 A trait keeps its place only if some decision reads it in a way no other trait does. Sincerity, empathy and
 selfishness are the most likely to be merged, if the harness shows them redundant after Milestone 2.
@@ -102,12 +122,12 @@ error, and `tests/test_traits.py` pins this.
 
 `python -m history_engine.people.profiles --out <dir>` runs 50 profiles from `data/fixtures/profiles.toml` through the
 real `mind.decide`. The profiles are 20 named and often contradictory combinations, plus 30 generated ones.
-They meet 13 of the pack's own situations under 4 circumstances (comfortable or desperate, friendly or
+They meet 20 of the pack's own situations under 4 circumstances (comfortable or desperate, friendly or
 wronged), with 200 noise draws in each. The profiles are test fixtures and are never given to people.
 
 It measures whether different natures choose differently, whether every nature keeps some uncertainty, whether
-circumstances move choices, and which traits move any choice at all. In Milestone 1 the new traits move
-nothing, as expected: that is the baseline Milestone 2 must change.
+circumstances move choices, and which traits move any choice at all. In Milestone 1 only the 6 legacy traits
+moved anything; since Milestone 2 all 21 do (`tests/test_traits.py` pins this).
 
 ## The before-picture
 

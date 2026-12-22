@@ -1214,6 +1214,21 @@ func _obj_pos(id: String, pid: String) -> Vector3:
 	return Vector3(INF, 0, 0)
 
 
+func _look(pid: String) -> Dictionary:
+	## The person's current appearance recipe from the feed (identity seed = person id; wealth, age band and
+	## occupation as the simulation last set them), or {} for feeds without one.
+	return st_people.get(pid, {}).get("appearance", people.get(pid, {}).get("appearance", {}))
+
+
+func _look_kind(pid: String, hid: String) -> String:
+	## What the figure builders take as "household kind": dyed cloth comes from the simulated wealth band when the
+	## feed has one (a lord's servants are not dressed as the lord), else from the household, as before.
+	var a := _look(pid)
+	if a.is_empty():
+		return hh_kind.get(hid, "")
+	return "lordship" if a.get("wealth_band", "") == "lordly" else ("cottage" if hh_kind.get(hid, "") == "lordship" else hh_kind.get(hid, ""))
+
+
 func _today() -> Dictionary:
 	return day_plans.get("%d:%d" % [week, day], {})
 
@@ -1336,16 +1351,17 @@ func _people() -> void:
 				if sprites:
 					sprites.place(pid, n.position, false, 1.0, 1.0)
 			continue
-		var stage := "%s|%d" % [hh_kind.get(hid, ""), int(_age(pid) / 6.0)]
+		var look := _look_kind(pid, hid)
+		var stage := "%s|%d" % [look, int(_age(pid) / 6.0)]
 		if n != null and n.get_meta("stage", "") != stage:
 			n.queue_free()        # grew up or moved household: rebuild from the same seed
 			n = null
 		if n == null:
 			if sprites:
 				n = Node3D.new()     # the sprite layer draws the person; this marker keeps id, position and picking
-				sprites.set_person(pid, people[pid]["sex"], _age(pid), hh_kind.get(hid, ""))
+				sprites.set_person(pid, people[pid]["sex"], _age(pid), look)
 			else:
-				n = Figures.build(pid, people[pid]["sex"], _age(pid), hh_kind.get(hid, ""))
+				n = Figures.build(pid, people[pid]["sex"], _age(pid), look)
 			n.set_meta("stage", stage)
 			n.rotation.y = float(hash(pid) % 628) / 100.0
 			_tag(n, pid, "clothes renderer-only; position simulated when located, else drawn at home (renderer-derived)")
@@ -1637,7 +1653,7 @@ func select(id: String) -> void:
 		var p: Dictionary = people[id]
 		var s: Dictionary = st_people.get(id, {})
 		t = "[b]%s[/b] (person)\n[color=#888]id[/color] %s\nprovenance simulated, coverage partially causal\n" % [p["name"], id]
-		var hk: String = hh_kind.get(s.get("household", p["household"]), "")
+		var hk: String = _look_kind(id, s.get("household", p["household"]))
 		t += "%s, age %d [color=#888](simulated)[/color]\nlooks: %s\n" % ["woman" if p["sex"] == "f" else "man", int(_age(id)), Figures.describe(id, p["sex"], _age(id), hk)]
 		t += "household %s%s%s\n" % [s.get("household", p["household"]), ", dead" if s.get("dead", false) else "", ", away" if s.get("away", false) else ""]
 		if located.has(id):
@@ -2169,7 +2185,7 @@ func _person_card(id: String) -> void:
 		if m != id:
 			fam.append(_plink(m))
 	t += "Lives with: %s\n" % (", ".join(fam) if fam else "nobody")
-	t += "[color=#bba]Looks: %s[/color]\n" % Figures.describe(id, p["sex"], _age(id), hh_kind.get(hid, ""))
+	t += "[color=#bba]Looks: %s[/color]\n" % Figures.describe(id, p["sex"], _age(id), _look_kind(id, hid))
 	t += "\n[url=live:%s][color=#e9c98c]» Follow this life[/color][/url]\n" % id if you != id else "\n[i]This is the life you follow.[/i]\n"
 	t += "\n[b]Their life so far[/b]\n" + _life_lines(id, 8)
 	_card(p["name"], t)

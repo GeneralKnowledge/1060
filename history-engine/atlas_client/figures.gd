@@ -1,7 +1,7 @@
 class_name Figures
 ## Seeded figures for people. Renderer-only recipe: the seed is the person's id, so the same person always looks
 ## the same, in every view and every run. What a figure shows of the simulation: sex, age (from birth unit),
-## household kind (dyed cloth only in a lord's household), and nothing else. Clothes, faces and hair are invented
+## household kind (dyed cloth only for the simulation's lordly wealth band), and nothing else. Clothes, faces and hair are invented
 ## here and labelled so; they carry no simulated meaning.
 
 const UNDYED := [Color(0.56, 0.51, 0.42), Color(0.41, 0.33, 0.25), Color(0.46, 0.44, 0.40), Color(0.50, 0.38, 0.28),
@@ -118,5 +118,5 @@ static func build(pid: String, sex: String, age: float, household_kind: String) 
 
 static func describe(pid: String, sex: String, age: float, household_kind: String) -> String:
 	var rc := recipe(pid, sex, age, household_kind)
-	return "%s, %s cloth, %s [color=#888](renderer-only, seeded from the id; height and grey hair follow simulated age, dyed cloth only in a lord's household)[/color]" % [
+	return "%s, %s cloth, %s [color=#888](renderer-only, seeded from the id; height and grey hair follow simulated age, dyed cloth only for the simulation's lordly wealth band)[/color]" % [
 		"long gown" if rc["dress"] else "tunic and hose", "dyed" if rc["lord"] else "undyed", rc["head"]]

@@ -403,6 +403,9 @@ def layout(exp: dict, seed: int) -> tuple[Layout, dict]:
 ROAD_WILD = {"road:street": 0.0, "road:west": 0.5, "road:east": 0.5}
 AREA_GROUND = {"green": "s", "churchyard": "s", "toft": "s", "common": "g", "meadow": "g", "furlong": None,
                "woodland": "f"}
+WEALTH = {"free": "middling", "villein": "middling", "bordar": "poor", "cottar": "poor", "slave": "unfree"}
+SERVANTS = {"maid", "retainer", "slave"}
+AGE_BANDS = ((12, "child"), (18, "youth"), (50, "adult"), (62, "older"), (999, "elder"))
 STATE_FIELDS = ("holder", "acres", "household", "worked_by", "condition")   # what the simulation changes on an object
 SIM_NOTE = "kept by the simulation: its holder, users and condition change only by the simulation"
 
@@ -537,6 +540,21 @@ def build(exp: dict, seed: int) -> tuple[dict, dict, dict]:
         if (u, hid) in house_at:
             return house_at[(u, hid)]
         return None
+    hclass_at = {(m["unit"], hid): h["class"] for m in exp["months"] for hid, h in m["houses"].items()}
+
+    def appearance(pid: str, p: dict, u: int) -> dict:
+        """The look recipe from simulated facts at month u: the seed is the person, never the household, so a
+        person keeps their colouring and build through marriage, moves and inheritance; the rest follows the run."""
+        age = (u - unit_of(p["born"])) / 12
+        cls = hclass_at.get((u, p["household"]))
+        occ = p.get("occupation")
+        if cls == "lord":
+            wealth = "unfree" if occ == "slave" else ("lordly" if occ not in SERVANTS else "middling")
+        else:
+            wealth = WEALTH.get(cls, "poor")
+        return {"identity_seed": pid, "sex": p["sex"], "occupation": occ, "wealth_band": wealth,
+                "age_band": next(b for lim, b in AGE_BANDS if age < lim)}
+
     wk_units = {w["unit"] for w in exp["weeks"]}
     months_in = [m for m in exp["months"] if m["unit"] in wk_units]   # the snapshot before the window is dropped
     u0, u1 = months_in[0]["unit"], months_in[-1]["unit"]
@@ -548,7 +566,7 @@ def build(exp: dict, seed: int) -> tuple[dict, dict, dict]:
                 people.append({"id": pid, "name": p["name"], "sex": p["sex"], "born": unit_of(p["born"]),
                                "household": p["household"], "first_household": p["household"],
                                "origin": "incomer" if p.get("incomer") else "generated", "incomer": bool(p.get("incomer")),
-                               "occupation": p.get("occupation")})
+                               "occupation": p.get("occupation"), "appearance": appearance(pid, p, mo["unit"])})
     hh = {}
     for mo in months_in:
         for hid, h in mo["houses"].items():
@@ -569,7 +587,7 @@ def build(exp: dict, seed: int) -> tuple[dict, dict, dict]:
         st_people = {}
         for pid, p in mo["people"].items():
             cur = {"dead": not p["alive"], "away": bool(p["away"]), "household": p["household"],
-                   "health": p["health"]}
+                   "health": p["health"], "appearance": appearance(pid, p, mo["unit"])}
             if prev.get(pid) != cur:
                 st_people[pid] = cur
             prev[pid] = cur

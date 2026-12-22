@@ -195,6 +195,23 @@ def test_day_plans_change_nothing_and_meet_the_contract():
     assert _digest(v) == _digest(_plain_run())
 
 
+def test_one_identity_through_every_change(watched):
+    """Step 3: each person's appearance is seeded by their own id in every month, whatever household they are
+    in, and the recipe changes only when a simulated fact it is built from changes."""
+    _, exp = watched
+    world, months, _ = atlas_village.build(dict(exp, _trade_households=set()), 1)
+    look = {p["id"]: p["appearance"] for p in world["people"]}
+    assert look and all(a["identity_seed"] == pid for pid, a in look.items())
+    hh = {p["id"]: p["household"] for p in world["people"]}
+    for u in sorted(months["months"], key=int):
+        for pid, st in months["months"][u]["state"]["people"].items():
+            a = st["appearance"]
+            assert a["identity_seed"] == pid, f"{pid} took another seed in {u}"
+            if a != look[pid]:
+                assert any(a[k] != look[pid][k] for k in ("age_band", "wealth_band", "occupation", "sex"))
+            look[pid], hh[pid] = a, st["household"]
+
+
 def test_feed_example_meets_the_contract():
     from pathlib import Path
     from history_engine.atlas import feed

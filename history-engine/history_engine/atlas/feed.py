@@ -139,7 +139,11 @@ def validate(world: dict, months: dict, weeks: dict, days: dict | None = None) -
             for what, c in ch.items():
                 if not isinstance(c, dict) or not {"from", "to", "record"} <= set(c):
                     out.append(f"{where}: change {oid}.{what} needs from, to and record")
-        for s in mo.get("state", {}).get("people", {}).values():
+        for pid, s in mo.get("state", {}).get("people", {}).items():
+            if "appearance" in s:
+                _need(s["appearance"], APPEARANCE, f"{where} {pid} appearance", out)
+                if s["appearance"].get("identity_seed") != pid:
+                    out.append(f"{where} {pid}: appearance.identity_seed must be the person id")
             if "causes" in s or "text" in s:
                 out.append(f"{where}: a state entry carries event fields")
         last = -1

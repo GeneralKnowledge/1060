@@ -126,7 +126,10 @@ entry along a road or path, or a recorded absence (`away` with its record).
 **Appearance.** `appearance.identity_seed` is always the person's id, so the colouring and build that make a
 person recognisable never change with marriage, a move or an inheritance. `age_band`, `sex`, `wealth_band` and
 `occupation` (clothing, wear, posture) are recomputed whenever the simulation changes them, so the feed carries the
-current recipe at each point in time.
+current recipe at each point in time. The village exporter writes it on each person in `world.json` and in every
+`months[].state.people` entry. Bands: `age_band` child (under 12), youth, adult, older (50+), elder (62+);
+`wealth_band` lordly, middling, poor or unfree, from the household's simulated class (a lord's servants are not
+lordly). The client takes dyed cloth from the wealth band, not from the household.
 
 ## Representation tiers
 

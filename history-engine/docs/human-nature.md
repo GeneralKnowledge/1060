@@ -100,7 +100,7 @@ error, and `tests/test_traits.py` pins this.
 
 ## The harness
 
-`python -m history_engine.people.profiles --out <dir>` runs 50 profiles from `data/profiles.toml` through the
+`python -m history_engine.people.profiles --out <dir>` runs 50 profiles from `data/fixtures/profiles.toml` through the
 real `mind.decide`. The profiles are 20 named and often contradictory combinations, plus 30 generated ones.
 They meet 13 of the pack's own situations under 4 circumstances (comfortable or desperate, friendly or
 wronged), with 200 noise draws in each. The profiles are test fixtures and are never given to people.

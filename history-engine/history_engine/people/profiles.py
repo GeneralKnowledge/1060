@@ -1,7 +1,7 @@
 """The personality harness: 50 trait profiles meet the same situations through the real `mind.decide`.
 
 Human Nature & Agency, Milestone 1 (docs/human-nature.md). Each profile is a full set of catalogue traits
-(`data/profiles.toml`, named and often contradictory, plus generated ones that cover every high/low pair).
+(`data/fixtures/profiles.toml`, named and often contradictory, plus generated ones that cover every high/low pair).
 Each meets the pack's own situations under four circumstances (need x relationship), many times with
 different noise, and the harness measures:
 
@@ -29,7 +29,7 @@ from types import SimpleNamespace
 from . import mind
 from . import personality as P
 
-PROFILES = Path(__file__).parent / "data" / "profiles.toml"
+PROFILES = Path(__file__).parent / "data" / "fixtures" / "profiles.toml"
 
 # Situations whose choices carry character (honesty, compassion, greed, courage, revenge, duty), and the borrower's
 # request seen from the lender's side. Options are the pack's own; nothing here adds content.
@@ -160,7 +160,8 @@ def run(pack: dict, samples: int = 200, situations=None) -> dict:
         effect[t["id"]] = max(tv(choices(pack, lo, s, c, samples), choices(pack, hi, s, c, samples))
                               for s in situations for c in CIRCUMSTANCES)
     return {"samples": samples, "profiles": len(ids), "situations": situations, "circumstances": list(CIRCUMSTANCES),
-            "distinct_pairs": apart, "pairs": len(pairs), "indistinguishable_named": same, "open": open_, "circumstance": circ,
+            "distinct_pairs": apart, "pairs": len(pairs), "indistinguishable_named": same, "open": open_,
+            "circumstance": circ,
             "trait_effect": effect, "dist": dist, "notes": {pr["id"]: pr["note"] for pr in profs}}
 
 
@@ -178,7 +179,8 @@ def report(pack: dict, r: dict) -> str:
         "| --- | --- |",
         f"| Different natures, different choices | {r['distinct_pairs']} of {r['pairs']} profile pairs differ clearly "
         f"(TV >= 0.2) somewhere |",
-        f"| Not deterministic | {r['profiles'] - len(closed)} of {r['profiles']} profiles have a second choice at >= 5% "
+        f"| Not deterministic | {r['profiles'] - len(closed)} of {r['profiles']} profiles have a second choice "
+        f"at >= 5% "
         f"somewhere{'; closed: ' + ', '.join(closed) if closed else ''} |",
         f"| Circumstances matter | {r['profiles'] - len(flat)} of {r['profiles']} profiles change (TV >= 0.1) "
         f"between circumstances{'; unmoved: ' + ', '.join(flat) if flat else ''} |",
@@ -197,8 +199,9 @@ def report(pack: dict, r: dict) -> str:
         t = cat[tid]
         lines.append(f"| {tid} | {t['group']} | {t.get('legacy') or 'new'} | {x:.2f}{'' if x >= 0.05 else ' (none)'} |")
     if r["indistinguishable_named"]:
-        lines += ["", "## Named natures that choose alike", "", "These pairs differ in character but not in any choice:",
-                  ""] + [f"- {x.replace('_', ' ')}" for x in r["indistinguishable_named"]]
+        lines += ["", "## Named natures that choose alike", "",
+                  "These pairs differ in character but not in any choice:", ""]
+        lines += [f"- {x.replace('_', ' ')}" for x in r["indistinguishable_named"]]
     lines += ["", "## Named profiles in the hardest circumstance (desperate, wronged)", "",
               "| Profile | Hunger | Debt due | Reeve's account | Grievance |", "| --- | --- | --- | --- | --- |"]
     for pid, note in r["notes"].items():

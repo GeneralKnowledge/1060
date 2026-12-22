@@ -90,6 +90,7 @@ var ui_card_title: Label
 var dev := false           # developer drawer: ids, provenance, truth layer, gaps
 var menu := ""
 var you := ""             # the life the viewer follows
+var cam_follow := false   # the camera eases after the followed life until the viewer pans away
 var speed := 0
 var ui_scale := 1.0
 var touches := {}             # touch index -> position (pinch and pan)
@@ -207,6 +208,9 @@ func _ready() -> void:
 		focus(places[0])
 	if args.has("select"):
 		select(args["select"])
+		if args.has("follow") and people.has(args["select"]):
+			you = args["select"]
+			cam_follow = true
 		if args.has("follow") and pnodes.has(args["select"]):
 			cam_target = pnodes[args["select"]].position
 		elif args.has("follow") and nodes.has(args["select"]):
@@ -1536,6 +1540,9 @@ func _tiers() -> void:
 		var n: Node3D = pnodes[pid]
 		var shown: bool = tiers.tier_of.get(pid, "hidden") == "detailed"
 		n.visible = shown
+		if shown and not sprites:                       # past NEAR a detailed figure fades as its distant one fades in
+			var f := 0.0 if important.has(pid) else PopulationTiers.fade_in(cam_size, PopulationTiers.NEAR)
+			_set_transparency(n, maxf(float(n.get_meta("fade", 0.0)), f))
 		if sprites:
 			sprites.place(pid, n.position, shown, n.get_meta("fade", 0.0), FIG_SCALE * (1.0 if pid != selected else 1.25))
 	if sprites:
@@ -2496,6 +2503,7 @@ func _on_record(m) -> void:
 				focus(os[0])
 	elif id.begins_with("live:"):
 		you = id.trim_prefix("live:")
+		cam_follow = true
 		_menu("life")
 	elif id.begins_with("go:"):
 		focus(id.trim_prefix("go:"))
@@ -2514,6 +2522,7 @@ func _pan(rel: Vector2) -> void:
 	var right := cam.global_transform.basis.x
 	var fwd := Vector3(-cam.global_transform.basis.z.x, 0, -cam.global_transform.basis.z.z).normalized()
 	cam_target += (-right * rel.x + fwd * rel.y * 1.4) * k
+	cam_follow = false
 	_place_camera()
 
 
@@ -2604,7 +2613,13 @@ func _process(delta: float) -> void:
 		var r := cam.global_transform.basis.x
 		var f := Vector3(-cam.global_transform.basis.z.x, 0, -cam.global_transform.basis.z.z).normalized()
 		cam_target += (r * pan.x - f * pan.z) * cam_size * delta * 0.6
+		cam_follow = false
 		_place_camera()
+	elif cam_follow and pnodes.has(you) and drawn.get(you, {}).get("pos", Vector3(INF, 0, 0)).x != INF:
+		var to: Vector3 = drawn[you]["pos"]          # ease after the followed life, never snap
+		if cam_target.distance_to(to) > 0.5:
+			cam_target = cam_target.lerp(to, 1.0 - exp(-2.5 * delta))
+			_place_camera()
 	if playing and not _today().is_empty():   # inside a planned day: the clock runs by the hour
 		hour += delta * HOURS_PER_SEC[speed]
 		if hour >= 24.0:

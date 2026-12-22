@@ -10,6 +10,7 @@ class_name PopulationTiers
 ##   marker    - one label per place: how many people are there and what most of them are doing
 
 const NEAR := 450.0       # camera metres up to which everyone is drawn in detail
+const BAND := 0.25        # either side of NEAR and FAR, by this fraction, the two tiers cross-fade instead of popping
 const FAR := 2600.0       # camera metres from which the everyday population is summarised as place markers
 const DISTANT_PX := 10.0   # a distant figure stays about this many pixels tall, whatever the zoom
 const BUDGET := 2000      # past this many distant figures, the rest are summarised as markers too
@@ -32,6 +33,7 @@ func _init() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.material = mat
 	mm.mesh = m
 	distant.multimesh = mm
@@ -44,10 +46,15 @@ func _init() -> void:
 	add_child(markers)
 
 
+static func fade_in(cam_size: float, at: float) -> float:
+	## 0 below the band around `at`, 1 above it: how far the farther tier has faded in.
+	return clampf((cam_size - at * (1.0 - BAND)) / (at * 2.0 * BAND), 0.0, 1.0)
+
+
 static func choose(cam_size: float, important: bool) -> String:
-	if cam_size < NEAR or (important and cam_size < FAR * 2.0):
-		return "detailed"
-	return "distant" if cam_size < FAR or important else "marker"
+	if cam_size < NEAR * (1.0 + BAND) or (important and cam_size < FAR * 2.0):
+		return "detailed"                # past NEAR it is fading out while its distant figure fades in
+	return "distant" if cam_size < FAR * (1.0 + BAND) or important else "marker"
 
 
 func update(cam_size: float, px_per_m: float, drawn: Dictionary, important: Dictionary, objects: Dictionary) -> void:
@@ -66,9 +73,11 @@ func update(cam_size: float, px_per_m: float, drawn: Dictionary, important: Dict
 		if t == "distant" and far_people.size() >= BUDGET and not important.has(pid):
 			t = "marker"
 		tier_of[pid] = t
-		if t == "distant":
-			far_people.append(pid)
-		elif t == "marker":
+		var a_near := fade_in(cam_size, NEAR)
+		var a_far := fade_in(cam_size, FAR)
+		if t == "distant" or (t == "detailed" and a_near > 0.0 and not important.has(pid)) or (t == "marker" and a_far < 1.0):
+			far_people.append(pid)     # inside a fade band the distant figure is drawn too, part transparent
+		if t == "marker" or (t == "distant" and a_far > 0.0 and not important.has(pid)):
 			var at: String = d.get("group", "")
 			if not by_place.has(at):
 				by_place[at] = []
@@ -80,7 +89,15 @@ func update(cam_size: float, px_per_m: float, drawn: Dictionary, important: Dict
 		var d: Dictionary = drawn[far_people[i]]
 		var b := Basis().scaled(Vector3(h / 1.7, h, h / 1.7))
 		mm.set_instance_transform(i, Transform3D(b, d["pos"] + Vector3(0, h * 0.5, 0)))
-		mm.set_instance_color(i, d["cloth"])
+		var c: Color = d["cloth"]
+		var t2: String = tier_of[far_people[i]]
+		if t2 == "detailed":
+			c.a = fade_in(cam_size, NEAR)
+		elif t2 == "marker":
+			c.a = 1.0 - fade_in(cam_size, FAR)
+		else:
+			c.a = 1.0 if important.has(far_people[i]) else 1.0 - fade_in(cam_size, FAR)
+		mm.set_instance_color(i, c)
 	for c in markers.get_children():
 		c.queue_free()
 	for at in by_place:
@@ -107,7 +124,7 @@ func update(cam_size: float, px_per_m: float, drawn: Dictionary, important: Dict
 		l.pixel_size = 0.0003
 		l.font_size = 22
 		l.outline_size = 7
-		l.modulate = Color(0.96, 0.92, 0.80)
+		l.modulate = Color(0.96, 0.92, 0.80, fade_in(cam_size, FAR))
 		l.no_depth_test = true
 		l.position = p + Vector3(0, 8, 0)
 		markers.add_child(l)

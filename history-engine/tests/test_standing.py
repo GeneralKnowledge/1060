@@ -30,7 +30,16 @@ def test_an_accepted_newcomer_finds_swearers_more_easily(run):
     """The same accused, the same neighbours: counted among the village, more of them will swear for him."""
     u = run.end
     people = [p for p in sorted(run.people.values(), key=lambda q: q.id) if p.present(u) and p.age(u) >= 20]
-    a, t = people[0], people[1]
+    a = people[0]
+    tot = {"stranger": 0, "accepted": 0}
+    for t in people[1:4]:                  # several accused, so one whom everyone would swear for anyway can't hide it
+        swore = _swear(run, a, t, u)
+        assert swore["accepted"] >= swore["stranger"], swore
+        tot = {k: tot[k] + swore[k] for k in tot}
+    assert tot["accepted"] > tot["stranger"], tot
+
+
+def _swear(run, a, t, u):
     swore = {}
     for state in ("stranger", "accepted"):
         v = copy.deepcopy(run)
@@ -43,7 +52,7 @@ def test_an_accepted_newcomer_finds_swearers_more_easily(run):
         resolver.moot(v, v.people[a.id], tt, "theft", u, rec)
         part = [x for x in rec.text.split(".") if x.strip().endswith(f"for {tt.name}")]
         swore[state] = len(part[0].split(",")) if part else 0
-    assert swore["accepted"] > swore["stranger"], swore
+    return swore
 
 
 def test_a_prosperous_household_buys_land_and_rises():

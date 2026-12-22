@@ -85,6 +85,8 @@ def resolve(v, sit, u: int):
             if rec.action in ("borrow", "ask_help"):      # the asker learns where the door is shut, or open again
                 if r["id"] == "refuse":
                     v.credit.refuse(a.household, t.household, rec, u, "turned away")
+                elif r["id"] == "nothing_to_spare":
+                    v.credit.nothing_to_spare(a.household, t.household, rec, u)
                 elif r["id"] == "lend":
                     v.credit.cite_reopening(a.household, t.household, rec)
             lines.append(say(v, r.get("text", ""), a, t))
@@ -735,7 +737,9 @@ def seize(v, creditor, debtor, rec):
         value += ox
     if value < owed - 0.5 * v.pm and h["land"] >= 1:
         acres = min(h["land"], max(1, round((owed - value) / acre)))
-        v.act({"kind": "seize_land", "household": h.id, "to": creditor.household, "acres": acres}, rec.id)
+        # land taken for a debt to the lord goes back to his demesne, not into his household's holding
+        to = {} if creditor.household == v.state.get("lord_house") else {"to": creditor.household}
+        v.act({"kind": "seize_land", "household": h.id, "acres": acres} | to, rec.id)
         value += acres * acre
         rec.outcome = (rec.outcome + "; " if rec.outcome else "") + f"{acres:g} acres of land taken"
     for ob in sorted(d["obs"], key=lambda o: (o.due_year or 0, o.id)):   # what was taken settles the debt, in kind

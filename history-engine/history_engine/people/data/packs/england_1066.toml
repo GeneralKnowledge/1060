@@ -437,6 +437,7 @@ date = "1066-12"
 "owes.overdue" = "years overdue"
 "credit.closed" = "was turned away by them"
 "credit.manor" = "was turned away at the lord's barn"
+"credit.spare" = "what they have seen of their barn (months to spare)"
 "a.young_children" = "small children at home"
 "a.stress" = "strain"
 "a.health" = "health"
@@ -782,7 +783,7 @@ category = "everyday"
 text = "{a}'s household is running short of food."
 when = ["a.is_head", "h.food < 1.5"]
 find = "neighbour_head"
-find_if = ["th.surplus >= 2"]
+find_if = ["credit.spare >= 2"]              # their barn as this household last saw it, not the barn itself
 find_weight = { "rel.affection" = 1.5, "rel.kin" = 1.0, "rel.trust" = 0.5, "mem.friendship" = 2.0, "rep.well_off" = 1.5, "credit.closed" = -3.0 }
 because = ["h.food", "h.debt"]
 actions = ["ask_help", "borrow", "ask_the_reeve", "sell_animal", "steal", "migrate", "endure"]
@@ -1446,22 +1447,30 @@ effects = ["a.health -= 0.04", "h.food += 1"]
 [action.ask_help]
 text = "{a} goes to {t} for help."
 appeal = { social = 0.6, pride = -0.8, "rel.affection" = 1.0, "rel.kin" = 0.5, "mem.grievance" = -1.0, "mem.gratitude" = 0.6, "mem.friendship" = 0.8, "rep.generous" = 0.8, "rep.cheat" = -0.8, "rep.bad_neighbour" = -0.6, "owes.overdue" = -0.8 }
-requires = ["th.surplus >= 2", "not credit.closed"]
+requires = ["credit.spare >= 2", "not credit.closed"]
 [[action.ask_help.response]]
 id = "give"
 text = "{t} gives what {t.she} can spare."
 appeal = { morality = 0.8, social = 0.4, "rel.affection" = 1.2, "rel.kin" = 0.6, "mem.grievance" = -1.5, "mem.cheated" = -1.5, "mem.gratitude" = 1.0, "mem.comrade" = 0.8, "rep.thief" = -1.0, "mem.friendship" = 1.0, "rep.bad_neighbour" = -0.8 }
 effects = ["transfer food 10 t a", "memory a gratitude t 0.6", "rel.affection += 0.15", "rel.trust += 0.1", "t.standing += 0.05"]
+requires = ["h.surplus >= 2"]
 [[action.ask_help.response]]
 id = "lend"
 text = "{t} lends grain, to be paid back."
 appeal = { stewardship = 0.6, ambition = 0.4, "rel.trust" = 0.6, "rep.reliable" = 0.8, "owed.overdue" = -1.5 }
 effects = ["lend t a 12 12"]
+requires = ["h.surplus >= 2"]
 [[action.ask_help.response]]
 id = "refuse"
 text = "{t} turns {a.him} away."
 appeal = { ambition = 0.4, morality = -0.6, vengeance = 0.4, "mem.grievance" = 1.6, "mem.cheated" = 1.4, "rel.rivalry" = 1.0, "owed.overdue" = 1.0 }
 effects = ["memory a grievance t 0.5", "rel.affection -= 0.25", "rel.rivalry += 0.2"]
+requires = ["h.surplus >= 2"]
+[[action.ask_help.response]]
+id = "nothing_to_spare"          # only a helper whose own barn is short; he knows it, the asker did not
+text = "{t} has nothing to spare."
+effects = ["a.stress += 0.05"]
+requires = ["h.surplus < 2"]
 
 [action.teach_trade]
 text = "{a} offers to take {t} as an apprentice in the trade."
@@ -1635,14 +1644,20 @@ effects = ["a.stress += 0.1"]
 [action.borrow]
 text = "{a} asks {t} for a loan of grain."
 appeal = { stewardship = 0.3, pride = 0.2, "rel.trust" = 0.8, "know.war" = -0.3, "mem.gratitude" = 0.6, "mem.friendship" = 0.6, "rep.generous" = 0.6, "rep.bad_neighbour" = -0.4, "owes.overdue" = -1.0 }
-requires = ["th.surplus >= 2", "not credit.closed"]
+requires = ["credit.spare >= 2", "not credit.closed"]
 [[action.borrow.response]]
 id = "lend"
 text = "{t} agrees to lend, to be repaid after the harvest."
 appeal = { stewardship = 0.5, ambition = 0.3, "rel.trust" = 1.0, "mem.cheated" = -2.0, "mem.comrade" = 0.8, "rep.thief" = -1.0, "mem.cheated*rel.trust" = 2.0, "rep.reliable" = 1.0, "rep.devout" = 0.3, "rep.poacher" = -0.6, "owed.overdue" = -1.5 }
 effects = ["lend t a 15 12"]
+requires = ["h.surplus >= 2"]
+[[action.borrow.response]]
+id = "nothing_to_spare"          # only a lender whose own barn is short; he knows it, the asker did not
+text = "{t} has nothing to spare this year."
+requires = ["h.surplus < 2"]
 [[action.borrow.response]]
 id = "refuse"
+requires = ["h.surplus >= 2"]
 text = "{t} will not lend."
 appeal = { morality = -0.3, "mem.cheated" = 2.0, "mem.grievance" = 1.2, "rel.rivalry" = 1.0, "owed.amount" = 0.1, "rep.thief" = 1.0, "mem.cheated*rel.trust" = -2.0, "rep.poacher" = 0.6, "owed.overdue" = 1.5 }
 effects = ["memory a grievance t 0.35", "rel.affection -= 0.15"]

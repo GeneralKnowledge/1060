@@ -54,6 +54,7 @@ class Places:
         self._land_rec: dict = {}                   # household -> record of its latest change of land
         self._seen_log = 0
         self._gone: dict = {}                       # mill|smithy -> a record to cite when its worker is gone
+        self._last: dict = {}                       # mill|smithy -> the last person seen working it
         self._plan()
 
     # ---- the plan, made once
@@ -284,7 +285,8 @@ class Places:
         if "bld:mill" in self.objects:
             miller = next((p for p in sorted(v.living(u), key=lambda q: q.id) if p.occupation == "miller"
                            and p.present(u) and not p.away), None)
-            self._set("bld:mill", "worked_by", miller.household if miller else None, u, self._why(miller, "milling"))
+            self._set("bld:mill", "worked_by", miller.household if miller else None, u,
+                      self._why(miller, "milling") if miller else self._gone_why("mill"))
             broke = v.cons.current("mill_broken", "mill") if v.cons.has("mill_broken", "mill") else None
             self._set("bld:mill", "condition", "broken" if broke else "working", u,
                       broke.record if broke else self.objects["bld:mill"].get("_broke"))
@@ -299,7 +301,7 @@ class Places:
             self.log.append({"unit": u, "object": "bld:smithy", "what": "built", "from": None, "to": smith.household,
                              "record": self._why(smith, "smithing")})
         if "bld:smithy" in self.objects:
-            why = self._why(smith, "smithing") if smith else self._gone.get("smithy")
+            why = self._why(smith, "smithing") if smith else self._gone_why("smithy")
             self._set("bld:smithy", "worked_by", smith.household if smith else None, u, why)
             self._set("bld:smithy", "condition", "working" if smith else "cold", u, why)
         for hid, bid in sorted(self.house_of.items()):
@@ -309,10 +311,21 @@ class Places:
                           fail.record if fail else self.objects[bid].get("_fail"))
                 self.objects[bid]["_fail"] = fail.record if fail else None
 
+    def _gone_why(self, place: str):
+        """Why the mill or forge has no one at it: the last worker's death, leaving or being away, as recorded."""
+        p = self.v.people.get(self._last.get(place) or "")
+        if p is not None:
+            rid = p.flags.get("died#rec") or p.flags.get("left_record") or p.flags.get("away#rec") \
+                or p.flags.get("levy#rec")
+            if rid and rid != "start":
+                return rid
+        return self._gone.get(place)
+
     def _why(self, p, tech: str):
         """The record behind someone working the mill or forge: their taking up the trade, else how they came."""
         if p is None:
             return None
+        self._last["smithy" if tech == "smithing" else "mill"] = p.id
         rid = p.flags.get(f"took_up:{tech}#rec") or (p.techniques.get(tech) or {}).get("record") or p.flags.get("arrived#rec")
         if rid and rid != "start":
             self._gone["smithy" if tech == "smithing" else "mill"] = p.flags.get("left_record") or p.flags.get("died#rec") or rid

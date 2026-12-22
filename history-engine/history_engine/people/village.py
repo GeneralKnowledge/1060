@@ -175,6 +175,8 @@ class Ctx:
                 return int(v.credit.is_closed(self.a.household, credit.MANOR, self.u))
             if rest == "closed" and self.t is not None:
                 return int(v.credit.is_closed(self.a.household, self.t.household, self.u))
+            if rest == "spare" and self.t is not None:     # their barn as this household last saw it
+                return v.credit.spare(self.a.household, self.t.household, self.u)
             return 0
         if head == "month" and not rest:          # the calendar month, 1-12
             return ym(self.u)[1]
@@ -1837,6 +1839,7 @@ class Village:
             self.fever(u)
             self.lordship(u)
             self.returns(u)
+            self.credit.look(u)
             self.interactions(u)
             self.spread(u)
             self.talk(u)

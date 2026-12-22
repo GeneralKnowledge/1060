@@ -141,11 +141,14 @@ wealth, occupation).
 |---|---|---|
 | Detailed figure | `figures.gd` | Followed or selected, in the open story, or large on screen |
 | Shared-body sprite | `sprite_people.gd` (Emberglass-derived bodies, private use, see `atlas_client/ASSET_PROVENANCE.md`) | Everyday population at settlement zoom |
-| Distant figure | to build | Small on screen |
-| Activity marker | to build | Region zoom, or crowds past a budget |
+| Distant figure | `tiers.gd` (one MultiMesh of upright shapes in the person's cloth colour, kept about 10 px tall) | Camera wider than 450 m, or anyone important out to 5,200 m |
+| Activity marker | `tiers.gd` (one label per field, the village, or a place: how many people and what most are doing, standing at their mean drawn position) | Camera wider than 2,600 m, or past 2,000 distant figures |
 
 Visual importance (followed, selected, in the open story, in a current event, followed household) is a
-presentation score and never feeds back into the simulation.
+presentation score and never feeds back into the simulation. Today the client counts the selected person, the
+followed life and that person's household as important. The main loop works out each person's position and cloth
+once (`drawn`), and every tier draws from it, so a change of tier cannot move or recolour anyone; the audit
+(`--audit`) reports each person's tier and cloth so this can be checked between views.
 
 ## Phase 1: a coherent living village (Ashford slice)
 

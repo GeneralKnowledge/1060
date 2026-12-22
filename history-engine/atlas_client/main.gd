@@ -46,6 +46,8 @@ var season_month := -1
 var forts := {}           # building id -> Node3D palisade (only from the simulation's fortification records)
 var people := {}          # id -> person dict
 var pnodes := {}          # id -> Node3D (seeded figure; in sprite mode an empty marker the sprite layer follows)
+var tiers: PopulationTiers = null   # which representation draws each person (presentation only, tiers.gd)
+var drawn := {}           # person id -> {pos, cloth, at, doing}: what every tier draws, worked out once per step
 var sprites: SpritePeople = null   # --people=sprites: baked body sheets drawn by one MultiMesh (experimental)
 var hh_kind := {}         # household id -> kind
 var rec_index := {}       # record id -> [unit, record]
@@ -172,6 +174,9 @@ func _ready() -> void:
 		sprites.setup(people.size() + int(args.get("bench", "0")))
 		_tag(sprites, "", "renderer-only: shared body sheets; each instance is one person, placed by the same rules")
 		add_child(sprites)
+	tiers = PopulationTiers.new()
+	_tag(tiers, "", "representation tiers: presentation only, positions and cloth from the feed")
+	add_child(tiers)
 	kit = (load("res://kit/kit.glb") as PackedScene).instantiate()
 	_light()
 	_terrain()
@@ -1002,6 +1007,7 @@ func _place_camera() -> void:
 		mmi.visible = not far
 	if terrain_mat:
 		terrain_mat.set_shader_parameter("canopy", 1.0 if far else 0.0)
+	_tiers()
 
 
 func focus(id: String) -> void:
@@ -1059,7 +1065,7 @@ func set_week(k: int) -> void:
 	for a in weeks["activity"].get(str(week), []):
 		var prev: Array = located.get(a[0], [])
 		if prev.is_empty() or String(prev[2]).begins_with("in their own"):
-			located[a[0]] = [a[3], a[1], a[4]]
+			located[a[0]] = [a[3], a[1], a[4], a[2]]
 	_apply()
 
 
@@ -1369,11 +1375,17 @@ func _people() -> void:
 			pnodes[pid] = n
 		var pos := Vector3(INF, 0, 0)
 		var tr := 0.0
+		var at := house_of.get(hid, "bld:" + hid) as String
+		var doing := "at home"
 		var plan := _plan_entry(pid)
 		if not plan.is_empty():
 			pos = _plan_pos(pid, plan)      # the simulation's hour-by-hour day; INF = indoors asleep, or away
+			at = plan["place"]
+			doing = plan.get("activity", plan["verb"])
 		elif located.has(pid) and located[pid][0] != "away":
 			pos = _obj_pos(located[pid][0], pid)
+			at = located[pid][0]
+			doing = located[pid][3] if located[pid].size() > 3 else ""
 		elif week_count > 0 and _resident(pid) != "":
 			pos = _home_pos(pid)
 			tr = 0.0          # in their settlement this week (recorded); where in it is the renderer's
@@ -1386,11 +1398,48 @@ func _people() -> void:
 			n.rotation.y = float(hash(pid) % 628) / 100.0
 			_set_transparency(n, tr)
 		n.scale = Vector3.ONE * FIG_SCALE * (1.0 if pid != selected else 1.25)   # drawn larger than life so people can be seen
+		n.set_meta("fade", tr)
+		if not n.has_meta("cloth"):
+			n.set_meta("cloth", Figures.recipe(pid, people[pid]["sex"], _age(pid), look)["cloth"])
+		drawn[pid] = {"pos": pos if n.visible else Vector3(INF, 0, 0), "cloth": n.get_meta("cloth"),
+			"at": at if objs.has(at) else "", "group": _tier_group(at), "doing": doing}
+	_tiers()
+
+
+func _tiers() -> void:
+	## Choose each person's representation for this camera, and draw the distant ones and the place markers.
+	## Positions and colours come from `drawn`, so changing tier never moves or recolours anyone.
+	if tiers == null or cam == null:
+		return
+	var important := {}
+	for pid in [selected, you]:
+		if people.has(pid):
+			important[pid] = true
+	if people.has(you):
+		for m in _members(st_people.get(you, {}).get("household", people[you]["household"])):
+			important[m] = true
+	var px := get_viewport().get_visible_rect().size.y / maxf(cam_size, 1.0)
+	tiers.update(cam_size, px, drawn, important, objs)
+	for pid in pnodes:
+		var n: Node3D = pnodes[pid]
+		var shown: bool = tiers.tier_of.get(pid, "hidden") == "detailed"
+		n.visible = shown
 		if sprites:
-			n.set_meta("fade", tr)
-			sprites.place(pid, n.position, n.visible, tr, FIG_SCALE * (1.0 if pid != selected else 1.25))
+			sprites.place(pid, n.position, shown, n.get_meta("fade", 0.0), FIG_SCALE * (1.0 if pid != selected else 1.25))
 	if sprites:
 		sprites.commit()
+
+
+func _tier_group(at: String) -> String:
+	## Where a person is summarised in the marker tier: strips by their field, houses, tofts and streets as the
+	## village, anything else (mill, wood, meadow, church...) as itself.
+	var o: Dictionary = objs.get(at, {})
+	var k: String = o.get("kind", "")
+	if k == "parcel" or k == "furlong":
+		return String(o.get("field", "the fields"))
+	if k in ["house", "hall", "toft", "road", "green", "place", "smithy", "church", "churchyard", ""]:
+		return "village"
+	return at
 
 
 func _marker(at: Vector3, text: String, col: Color, parent: Node3D, id := "") -> void:
@@ -1477,9 +1526,9 @@ func audit() -> Dictionary:
 	var st := {}
 	for pid in pnodes:
 		var f: Node3D = pnodes[pid]
-		if f.visible:
+		if drawn.get(pid, {}).get("pos", Vector3(INF, 0, 0)).x != INF:     # drawn in some tier: same place in every tier
 			var gi := _first_mesh(f)
-			var fade: float = f.get_meta("fade", 0.0) if sprites else (gi.transparency if gi else 0.0)
+			var fade: float = f.get_meta("fade", 0.0) if sprites or not f.visible else (gi.transparency if gi else 0.0)
 			st[pid] = [snappedf(f.position.x, 0.01), snappedf(f.position.z, 0.01), snappedf(fade, 0.01)]
 	for bid in nodes:
 		var gi := _first_mesh(nodes[bid])
@@ -1495,7 +1544,15 @@ func audit() -> Dictionary:
 			elif not unknown_ids.has(pid):
 				unknown_ids.append(pid)
 	return {"unit": unit, "tagged": tagged, "renderer_only": renderer_only, "untagged": untagged.slice(0, 20),
-		"untagged_count": untagged.size(), "unknown_ids": unknown_ids, "state": st, "markers": markers}
+		"untagged_count": untagged.size(), "unknown_ids": unknown_ids, "state": st, "markers": markers,
+		"tiers": tiers.tier_of.duplicate() if tiers else {}, "cloth": _cloths()}
+
+
+func _cloths() -> Dictionary:
+	var out := {}
+	for pid in drawn:
+		out[pid] = drawn[pid]["cloth"].to_html(false)
+	return out
 
 
 # ------------------------------------------------------------------ story cards

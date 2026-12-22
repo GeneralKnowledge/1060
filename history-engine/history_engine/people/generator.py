@@ -114,6 +114,15 @@ def provenance(v, path: str, a, t) -> tuple[str | None, str]:
     if head == "rep" and a and t:
         _, m = mind.reputation(v.pack, a, t.id, rest)
         return (m.record if m else None), ""
+    if head == "hrep" and a and t:                    # what was heard of one of that household
+        from .rumour import household_view
+        _, m = household_view(v, a, t.household, rest)
+        return (m.record if m else None), ""
+    if head == "news" and a:                          # the trip or the telling the belief about the market rests on
+        from .rumour import nearest_market, news
+        mid = nearest_market(v)
+        m = news(v, a, mid, rest)[1] if mid else None
+        return (m.record if m else None), ""
     if head == "rel" and a and t:
         r = v.rel(a.id, t.id).get("last")
         return (r if r and r != "start" else None), ""
@@ -150,7 +159,7 @@ def cause_kind(path: str) -> str:
     head, _, rest = path.partition(".")
     if head in ("h", "th", "owes", "owed"):
         return "economic"
-    if head in ("know", "believe", "rep"):
+    if head in ("know", "believe", "rep", "hrep", "news"):
         return "informational"
     if head == "lore":
         return "psychological"
@@ -174,7 +183,7 @@ def cause_kind(path: str) -> str:
 
 LIFE_STATE = {"married": "married#rec", "widowed": "widowed#rec", "children": "parent#rec",
               "young_children": "parent#rec"}
-PATH = re.compile(r"\b((?:a|t|h|th|world|village|know|believe|mem|memany|rel|owes|owed|rep|lore|credit)\.[a-z_:]+)")
+PATH = re.compile(r"\b((?:a|t|h|th|world|village|know|believe|mem|memany|rel|owes|owed|rep|hrep|news|lore|credit)\.[a-z_:]+)")
 
 
 def circumstances(s: dict) -> list[str]:

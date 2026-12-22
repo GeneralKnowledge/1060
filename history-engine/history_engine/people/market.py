@@ -112,6 +112,8 @@ class VillageMarket:
                 self.tried[(hid, hy)] = rec.id
                 h["cause"]["food"] = rec.id
                 continue
+            if self._stays_home(hid, head, mid, u):
+                continue
             rec = v.add_record(Record("", u, "economy", "everyday", "", head.id, None, why, involved=[head.id]))
             r = v.cons.act({"kind": "buy", "household": hid, "market": mid, "good": "grain", "qty": want,
                             "year": y, "month": mo, "week": 1, "person": head.id}, rec.id)
@@ -127,6 +129,26 @@ class VillageMarket:
                 rec.text = f"{head.name} buys {round(got)} kg of grain at {name}."
             from . import carrier
             carrier.errand(v, hid, head, u, rec, "grain")       # walked, or carried by the carter
+            v.rumour.saw_market(head, mid, rec, eff, ratio)    # what he brings home of the market
             if eff.get("market_ran_out") or eff.get("could_not_afford"):
                 self.tried[(hid, hy)] = rec.id
                 h["cause"]["food"] = rec.id
+
+    def _stays_home(self, hid, head, mid, u) -> bool:
+        """Word that the market has no grain, or that it is dear (rumour.py), makes going there a choice: the
+        household may stay home on it, right or wrong. Without such word, a household short of food just goes."""
+        from . import resolver, rumour
+        v = self.v
+        k = v.pack.get("rumour", {})
+        views = {kind: rumour.news(v, head, mid, kind) for kind in sorted(k.get("news", {}))}
+        if not views or max(st for st, _ in views.values()) < k.get("min_act", 0.15):
+            return False
+        sit = v.work._situation("market_news", head, None, [m.record for _, m in views.values() if m is not None])
+        if sit is None:
+            return False
+        dec = resolver.resolve(v, sit, u)
+        if dec.action != "keep_from_market":
+            return False
+        v.rumour.stays_home(hid, head, mid, dec, {kind: st for kind, (st, _) in views.items()})
+        v.houses[hid]["cause"]["food"] = dec.id
+        return True

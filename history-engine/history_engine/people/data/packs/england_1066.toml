@@ -550,6 +550,12 @@ date = "1066-12"
 "memany.love" = "love"
 "mem.comrade" = "stood beside them in battle"
 "rep.thief" = "thinks them a thief"
+"hrep.thief" = "has heard one of that household is a thief"
+"hrep.cheat" = "has heard one of that household is not to be trusted"
+"hrep.violent" = "has heard one of that household is dangerous"
+"hrep.bad_neighbour" = "has heard that household makes bad neighbours"
+"news.no_grain" = "has heard there is no grain at market"
+"news.dear" = "has heard grain is dear at market"
 "rep.poacher" = "thinks them a poacher"
 "t.flag:talked_about" = "talked about in the village"
 "a.flag:distinguished" = "was honoured for courage"
@@ -925,7 +931,7 @@ text = "{a}'s household is running short of food."
 when = ["a.is_head", "h.food < 1.5"]
 find = "neighbour_head"
 find_if = ["credit.spare >= 2"]              # their barn as this household last saw it, not the barn itself
-find_weight = { "rel.affection" = 1.5, "rel.kin" = 1.0, "rel.trust" = 0.5, "mem.friendship" = 2.0, "rep.well_off" = 1.5, "credit.closed" = -3.0 }
+find_weight = { "rel.affection" = 1.5, "rel.kin" = 1.0, "rel.trust" = 0.5, "mem.friendship" = 2.0, "rep.well_off" = 1.5, "credit.closed" = -3.0, "hrep.cheat" = -1.5, "hrep.thief" = -1.0 }
 because = ["h.food", "h.debt"]
 actions = ["ask_help", "borrow", "ask_the_reeve", "sell_animal", "steal", "migrate", "endure"]
 urgency = 3.0
@@ -1029,7 +1035,7 @@ category = "everyday"
 text = "{t} needs a hand."
 when = ["a.age >= 14", "a.health >= 0.5"]
 find = "neighbour_head"
-find_weight = { "rel.affection" = 2.0, "mem.gratitude" = 2.0 }
+find_weight = { "rel.affection" = 2.0, "mem.gratitude" = 2.0, "hrep.bad_neighbour" = -1.5, "hrep.violent" = -1.0, "hrep.cheat" = -1.0 }
 actions = ["help_neighbour", "keep_to_self"]
 urgency = 0.4
 chance = 0.02
@@ -1073,6 +1079,13 @@ actions = ["share_ale", "boast", "keep_apart"]
 urgency = 0.3
 chance = 0.35
 cooldown = 3
+
+[[situation]]
+id = "market_news"
+trigger = "activity"         # made by market.py: a household short of food that has heard word of the market
+category = "everyday"
+text = "{a} has heard talk of the market."
+actions = ["go_to_market", "keep_from_market"]
 
 [[situation]]
 id = "take_apprentice"
@@ -1199,7 +1212,7 @@ text = "{a} is laid up and cannot work the fields."
 when = ["a.cond:wounded", "a.health < 0.5", "a.age >= 14", "a.free", "month in 3,4,5,6,7,8"]
 because = ["a.cond:wounded"]
 find = "neighbour_head"
-find_weight = { "rel.kin" = 2.0, "rel.affection" = 1.5, "mem.friendship" = 2.0, "mem.gratitude" = 1.0 }
+find_weight = { "rel.kin" = 2.0, "rel.affection" = 1.5, "mem.friendship" = 2.0, "mem.gratitude" = 1.0, "hrep.thief" = -2.0, "hrep.violent" = -1.5 }   # no one asks a thief's house to work by his barn
 actions = ["ask_for_hands", "let_fields_go"]
 urgency = 1.5
 chance = 0.5
@@ -1598,7 +1611,7 @@ requires = ["h.surplus >= 2"]
 [[action.ask_help.response]]
 id = "lend"
 text = "{t} lends grain, to be paid back."
-appeal = { stewardship = 0.6, ambition = 0.4, "rel.trust" = 0.6, "rep.reliable" = 0.8, "owed.overdue" = -1.5 }
+appeal = { stewardship = 0.6, ambition = 0.4, "rel.trust" = 0.6, "rep.reliable" = 0.8, "owed.overdue" = -1.5, "rep.cheat" = -1.5, "rep.thief" = -1.0 }
 effects = ["lend t a 12 12"]
 requires = ["h.surplus >= 2"]
 [[action.ask_help.response]]
@@ -1633,6 +1646,17 @@ text = "{a} keeps {t} on at the work."
 appeal = { stewardship = 0.4, social = 0.3, ambition = 0.2, "rel.kin" = 1.0, "rel.affection" = 0.8, "rep.skilled" = 0.6, "rep.reliable" = 0.4, "rep.poor_hand" = -1.0, "rep.thief" = -1.5, "rep.poacher" = -0.5, "mem.grievance" = -1.0 }
 base = 0.2
 effects = ["hand a t", "rel.trust += 0.1"]
+[[action.keep_on_hand.response]]
+id = "work_for_him"
+text = "{t} stays on at {a}'s work."
+appeal = { loyalty = 0.5, "rel.affection" = 0.8, "rel.kin" = 1.0, "rep.skilled" = 0.5, "rep.reliable" = 0.6 }
+base = 1.0
+[[action.keep_on_hand.response]]
+id = "go_elsewhere"         # a hand who believes his master a cheat, dangerous or a bad neighbour takes his skill to another
+text = "{t} will not work for {a}, and takes the trade where there is another master."
+appeal = { ambition = 0.4, courage = 0.3, "rep.cheat" = 2.5, "rep.violent" = 2.0, "rep.bad_neighbour" = 1.2, "rep.thief" = 1.5, "a.married" = -0.4, "a.young_children" = -0.6 }
+base = -0.8
+effects = ["leave t town"]
 
 [action.let_hand_go]
 text = "{a} has no fees to spare for {t}; {t} must find another living."
@@ -1789,7 +1813,7 @@ requires = ["credit.spare >= 2", "not credit.closed"]
 [[action.borrow.response]]
 id = "lend"
 text = "{t} agrees to lend, to be repaid after the harvest."
-appeal = { stewardship = 0.5, ambition = 0.3, "rel.trust" = 1.0, "mem.cheated" = -2.0, "mem.comrade" = 0.8, "rep.thief" = -1.0, "mem.cheated*rel.trust" = 2.0, "rep.reliable" = 1.0, "rep.devout" = 0.3, "rep.poacher" = -0.6, "owed.overdue" = -1.5 }
+appeal = { stewardship = 0.5, ambition = 0.3, "rel.trust" = 1.0, "mem.cheated" = -2.0, "mem.comrade" = 0.8, "rep.thief" = -1.0, "mem.cheated*rel.trust" = 2.0, "rep.reliable" = 1.0, "rep.devout" = 0.3, "rep.poacher" = -0.6, "owed.overdue" = -1.5, "rep.cheat" = -1.5, "rep.bad_neighbour" = -0.5 }
 effects = ["lend t a 15 12"]
 requires = ["h.surplus >= 2"]
 [[action.borrow.response]]
@@ -1886,6 +1910,17 @@ appeal = { ambition = 0.6, courage = 0.5, loyalty = -0.6, social = -0.2, "a.youn
 base = -0.7
 requires = ["a.age <= 45"]
 effects = ["leave a town", "memory a grievance t 0.3"]
+
+[action.go_to_market]
+text = "{a} goes to market all the same."
+appeal = { courage = 0.4, stewardship = 0.3, "h.food" = -1.0 }
+base = 0.5
+effects = []
+[action.keep_from_market]
+text = "{a} stays home rather than walk to market for nothing."
+appeal = { courage = -0.3, "news.no_grain" = 3.0, "news.dear" = 1.2 }
+base = -0.3
+effects = ["a.stress += 0.05"]
 
 [action.endure]
 text = "{a} tightens the belt and waits."
@@ -2938,6 +2973,26 @@ base_belief = 0.4        # how far a listener takes it from a stranger; trust in
 grow_chance = 0.2        # the telling grows
 grow = 0.3
 record_from = 0.3        # a first telling this strong is a record
+
+[rumour]                 # rumour.py: how a telling changes, and news of the market (model values)
+half_heard = 0.08        # a telling is half heard, and taken as a neighbouring thing (below)
+mixed_up = 0.04          # a telling about someone is taken of another of the same household
+half = { thief = "cheat", cheat = "thief", violent = "bad_neighbour", bad_neighbour = "violent", dear = "no_grain" }
+news_chance = 0.3        # a month, for each person met, scaled by the teller's sociability
+min_news = 0.15          # news this fresh is worth passing on
+base_belief = 0.5
+grow_chance = 0.2
+grow = 0.3
+min_act = 0.15           # word this strong makes going to market a choice
+[rumour.news.no_grain]
+said = "there is no grain to be had at {market}"
+hearsay = 0.7
+[rumour.news.dear]
+said = "grain is dear at {market}"
+hearsay = 0.6
+[provenance.rumour]
+kind = "model"
+note = "how often a telling is misheard or mistaken, and how fast market news goes stale, are our guesses"
 
 [alms]                   # the poor's share of the tithe, given out by the priest (by custom a third; model)
 share = 0.333

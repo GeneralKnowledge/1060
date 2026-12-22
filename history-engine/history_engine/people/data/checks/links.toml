@@ -161,3 +161,26 @@ effect = [{ text = "comes home after" }]
 who = "target"
 window = 36
 expect = "less"
+
+# Everyday rumours (village ac82f47, rumour.py). Hearsay a person never had, against the same world with it.
+[[link]]
+id = "hearsay_shun"
+name = "Hearing that a neighbour is a thief or a cheat -> keeping away from him, refusing him, working elsewhere"
+scenarios = ["wrongly_accused", "vcp_newcomer"]
+how = "forget"
+memory = "^heard_(thief|cheat)$"
+who = "pair"
+window = 120
+effect = [{ response = "^(refuse|nothing_to_spare|keep_wary|keep_distance|go_elsewhere)$" }]
+expect = "less"
+
+[[link]]
+id = "market_rumour"
+name = "Hearing the market has no grain or is dear -> the household keeps from market"
+scenarios = ["vcp_gathering"]
+how = "forget"
+memory = "^heard_(no_grain|dear)$"
+who = "household"
+window = 6
+effect = [{ action = "^keep_from_market$" }]
+expect = "less"

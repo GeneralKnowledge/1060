@@ -71,11 +71,12 @@ var sun_light: DirectionalLight3D
 var glow: MultiMeshInstance3D    # hearths in houses whose people the day plans have at home after dark
 var lit_houses := {}
 const DAY_NAMES := ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-const HOURS_PER_SEC := [0.75, 1.5, 4.0]   # play speed inside a planned day
+const HOURS_PER_SEC := [0.2, 0.75, 4.0]   # play speed inside a planned day: 1x is two real minutes a simulated day
 var show_truth := false
 var event_root: Node3D
 var watch_root: Node3D
 var ui_month: Label
+var ui_caption: Label     # one quiet line summing up the hour from where the day plans put people
 var ui_info: RichTextLabel
 var ui_events: RichTextLabel
 var ui_layer: CanvasLayer
@@ -1520,6 +1521,7 @@ func _people() -> void:
 			"at": at if objs.has(at) else "", "group": _tier_group(at), "doing": doing}
 	_tiers()
 	_daylight()
+	_caption()
 
 
 func _tiers() -> void:
@@ -2020,6 +2022,13 @@ func _ui() -> void:
 	_btn("People", "The community and its households", func(): _menu("people"))
 	_btn("World", "Places, who rules, what has happened", func(): _menu("world"))
 	_btn("Chronicle", "Everything recorded so far, latest first", func(): _menu("chronicle"))
+	ui_caption = Label.new()
+	ui_caption.theme = th
+	ui_caption.add_theme_color_override("font_color", Color(0.97, 0.94, 0.86))
+	ui_caption.add_theme_color_override("font_outline_color", Color(0.10, 0.08, 0.05, 0.85))
+	ui_caption.add_theme_constant_override("outline_size", 6)
+	ui_caption.add_theme_font_size_override("font_size", 17)
+	ui_layer.add_child(ui_caption)
 	ui_dev = _btn("Dev", "Developer drawer: ids, provenance, truth layer, what is not simulated", func(): _toggle_dev())
 	ui_right = PanelContainer.new()
 	ui_right.theme = th
@@ -2158,6 +2167,7 @@ func _layout() -> void:
 	ui_top.size = Vector2(v.x, 0)
 	ui_top.custom_minimum_size.x = v.x
 	var top_h: float = ui_top.get_combined_minimum_size().y
+	ui_caption.position = Vector2(12, top_h + 6)
 	var open := ui_right.visible
 	if _narrow():
 		var h := (v.y - top_h) * 0.5
@@ -2366,6 +2376,60 @@ func _person_card(id: String) -> void:
 	t += "\n[url=live:%s][color=#e9c98c]» Follow this life[/color][/url]\n" % id if you != id else "\n[i]This is the life you follow.[/i]\n"
 	t += "\n[b]Their life so far[/b]\n" + _life_lines(id, 8)
 	_card(p["name"], t)
+
+
+func _caption() -> void:
+	## "Tuesday morning: 31 in the fields, 12 at home, 2 on the road": counts of where the day plans put people
+	## this hour, the same people the map draws (and those indoors asleep at home). Empty without a planned day.
+	if ui_caption == null:
+		return
+	var today := _today()
+	var dl: Array = daylight.get("%d:%d" % [week, day], [])
+	if today.is_empty() or dl.is_empty():
+		ui_caption.text = ""
+		return
+	var rise: float = dl[0]
+	var set_: float = dl[1]
+	var noon := (rise + set_) / 2.0
+	var part := "night"
+	if hour >= rise - 1.0 and hour < rise + 1.0:
+		part = "dawn"
+	elif hour >= rise + 1.0 and hour < noon - 1.0:
+		part = "morning"
+	elif hour >= noon - 1.0 and hour < noon + 1.0:
+		part = "midday"
+	elif hour >= noon + 1.0 and hour < set_ - 0.5:
+		part = "afternoon"
+	elif hour >= set_ - 0.5 and hour < set_ + 2.5:
+		part = "evening"
+	var n := {}
+	var order := ["in the fields", "at home", "asleep", "on the road", "at the mill", "at the forge", "at church", "in the wood", "elsewhere", "away"]
+	for pid in today:
+		if st_people.get(pid, {}).get("dead", false):
+			continue
+		var e := _plan_entry(pid)
+		if e.is_empty():
+			continue
+		var k: String = objs.get(e["place"], {}).get("kind", "")
+		var w := "elsewhere"
+		match e["verb"]:
+			"sleeping": w = "asleep"
+			"travelling": w = "on the road"
+			"away": w = "away"
+			_:
+				if k == "parcel": w = "in the fields"
+				elif k in ["house", "hall", "toft"]: w = "at home"
+				elif k == "mill": w = "at the mill"
+				elif k == "smithy": w = "at the forge"
+				elif k in ["church", "churchyard"]: w = "at church"
+				elif k == "woodland": w = "in the wood"
+		n[w] = n.get(w, 0) + 1
+	var bits := []
+	for w in order:
+		if n.has(w):
+			bits.append("%d %s" % [n[w], w])
+	ui_caption.text = "%s %s: %s" % [DAY_NAMES[day], part, ", ".join(bits)]
+	ui_caption.position = Vector2(12, maxf(ui_top.size.y, ui_top.get_combined_minimum_size().y) + 6)
 
 
 func _today_strip(id: String) -> String:
@@ -2644,6 +2708,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if ui_caption and ui_caption.position.y < ui_top.size.y + 6:   # the top bar's height is known only once drawn
+		ui_caption.position.y = ui_top.size.y + 6
 	if not args.has("shot"):
 		RenderingServer.global_shader_parameter_set("clock", Time.get_ticks_msec() / 1000.0)
 	var pan := Vector3.ZERO

@@ -154,7 +154,7 @@ def main():
         "5 story cards keep reality, observation, belief and consequence apart": "see seed*-story.png (sections are fixed in code: story())",
         "6 region and settlement views agree": all(x["views_agree"] for x in S),
         "7 desktop and web read the same exports; the client writes no world state":
-            'include_filter="data/*.json"' in presets and all("audit" in w_ or "shot" in w_ or "save_png" in w_ for w_ in writes),
+            re.search(r'include_filter="[^"]*data/\*\.json', presets) is not None and all("audit" in w_ or "shot" in w_ or "save_png" in w_ for w_ in writes),
         "8 gaps are marked, not faked": all(x["castles"] == 0 and x["missing_listed"] for x in S),
     }
     # Gate B (needs the living region, realm step 4): what can be checked from the exports

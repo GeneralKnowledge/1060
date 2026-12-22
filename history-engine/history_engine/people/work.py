@@ -519,14 +519,17 @@ class Work:
         return n
 
     def _bond(self, p, q) -> float:
-        """How much p seeks out q in a crowd: liking and friendship draw them together, a grudge keeps them apart."""
+        """How much p seeks out q in a crowd: liking and friendship draw them together, a grudge or the belief that
+        q is a thief keeps them apart."""
         from . import mind
         v = self.v
         a, b = v.people.get(p), v.people.get(q)
         if a is None or b is None:
             return 0.0
         f, g = mind.strongest(a, "friendship", q), mind.strongest(a, "grievance", q)
-        return 0.5 * v.rel(p, q)["affection"] + 0.5 * (f.weight if f else 0.0) - 0.6 * (g.weight if g else 0.0)
+        thief = mind.reputation(v.pack, a, q, "thief")[0]    # what p believes of q, heard or seen: kept at arm's length
+        return (0.5 * v.rel(p, q)["affection"] + 0.5 * (f.weight if f else 0.0) - 0.6 * (g.weight if g else 0.0)
+                - 0.6 * thief)
 
     # ---- what the month's work did to the world
 

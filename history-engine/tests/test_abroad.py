@@ -1,7 +1,7 @@
 """What travels beyond the village. Each chain end to end, with its counterfactual:
 a name -> spoken of at market -> work brought from outside, and newcomers who already heard it;
 a newcomer's past -> someone from their old place -> the neighbours told -> they will not trust him with an errand;
-one who left -> met at market -> given news of home -> comes home, citing the meeting."""
+one who left -> met at market -> given news of home -> chooses: home next month, citing the choice, or stays away."""
 import copy
 
 import pytest
@@ -110,9 +110,11 @@ def test_a_newcomers_past_follows_him(base):
     assert errand(other, q) is True
 
 
-def test_one_who_left_is_met_at_market_and_comes_home(base):
+def _meet_leaver(base, choice):
     v = copy.deepcopy(base)
     _sure(v, meet_leaver=1.0, meet_from_place=0.0, tell_chance=0.0, found_return=1000.0)
+    v.pack["action"] = copy.deepcopy(v.pack["action"])
+    v.pack["action"][choice]["base"] = 50.0
     u = v.end
     hs = _heads(v)
     gone = next(q for q in v.living(u) if q.age(u) >= 16 and q.id not in {h.id for h in hs}
@@ -124,13 +126,25 @@ def test_one_who_left_is_met_at_market_and_comes_home(base):
     gone.away, gone.away_since, gone.flags["left_record"] = "town", u - 24, left.id
     trip = _rec(v, hs[0])
     abroad.at_market(v, hs[0], u, trip)
-    met = v.records[gone.flags["recognised#rec"]] if isinstance(v.records, dict) else \
-        next(r for r in v.records if r.id == gone.flags["recognised#rec"])
+    met = next(r for r in v.records if r.id == gone.flags["recognised#rec"])
     assert "recognises" in met.text and "news of home" in met.text and trip.id in met.cause and left.id in met.cause
+    dec = next(r for r in v.records if r.id == gone.flags["news_choice#rec"])
+    assert dec.situation == "news_of_home" and dec.action == choice and met.id in dec.cause
+    return v, gone, met, dec
 
-    april = u + (4 - ym(u)[1]) % 12 or u + 12
-    v.returns(april)
+
+def test_one_who_left_is_met_at_market_and_chooses_to_come_home(base):
+    v, gone, met, dec = _meet_leaver(base, "go_home")
+    v.returns(v.end + 1)                                  # home the month after, whatever the season
     assert gone.away is None
-    home = v.records[gone.flags["returned#rec"]] if isinstance(v.records, dict) else \
-        next(r for r in v.records if r.id == gone.flags["returned#rec"])
-    assert met.id in home.cause
+    home = next(r for r in v.records if r.id == gone.flags["returned#rec"])
+    assert dec.id in home.cause and gone.flags["left_record"] in home.cause
+
+
+def test_one_who_chooses_to_stay_away_is_not_drawn_back_by_the_news(base):
+    v, gone, met, dec = _meet_leaver(base, "stay_away")
+    v.pack["returns"] = dict(v.pack["returns"], per_year=0.0)   # only the news could bring him now
+    v.returns(v.end + 1)
+    april = v.end + (4 - ym(v.end)[1]) % 12 or v.end + 12
+    v.returns(april)
+    assert gone.away == "town"

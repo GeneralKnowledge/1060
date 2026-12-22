@@ -1719,11 +1719,19 @@ class Village:
     def returns(self, u: int):
         r = self.pack["returns"]
         for p in sorted(self.people.values(), key=lambda q: q.id):
+            if p.alive(u) and p.away == "town" and p.flags.get("news_choice") == "go_home" \
+                    and u > p.flags.get("recognised", u):         # decided at market: home the month after
+                dec = p.flags.pop("news_choice#rec")
+                p.flags.pop("news_choice")
+                rec = resolver.come_home(self, p, u)
+                rec.cause += [p.flags.get("left_record", "start"), dec]
+                rec.cause_types[dec] = "psychological"
+                continue
             if not p.alive(u) or p.away not in ("town", "greenwood") or ym(u)[1] != 4:
                 continue
             ties = sum(1 for q in self.living(u) if self.rel(p.id, q.id)["affection"] >= 0.3)
             hz = r["per_year"] * (1 + 0.3 * min(ties, 4)) * (2 if p.away == "greenwood" and not self.world.get("war") else 1)
-            found = u - p.flags.get("recognised", -10 ** 6) <= 24       # met at market, and given the news of home
+            found = u - p.flags.get("recognised", -10 ** 6) <= 24 and p.flags.get("news_choice") != "stay_away"
             if found:
                 hz *= self.pack.get("abroad", {}).get("found_return", 1.0)
             if self.roll("return", p.id, u) < hz:

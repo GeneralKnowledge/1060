@@ -33,7 +33,7 @@ FADE = {"absences": 0.97, "saw_together": 0.98, "grievance": 0.996, "gratitude":
 CAP = 40
 # when memory is full, everyday impressions go before what happened to oneself (a battle, a loss, a wrong)
 LIGHT = {"saw_plenty", "heard_well_off", "saw_at_prayer", "heard_devout", "good_work", "poor_work", "heard_skilled",
-         "heard_poor_hand", "kept_word", "heard_reliable"}
+         "heard_poor_hand", "kept_word", "heard_reliable", "heard_bad_neighbour", "heard_generous"}   # idle talk too
 
 
 @dataclass
@@ -48,10 +48,12 @@ class Memory:
 
 
 def remember(p, kind: str, about: str | None, record: str, unit: int, weight: float, text: str, true: bool = True):
-    p.memories.append(Memory(kind, about, record, unit, round(min(1.0, weight), 3), text, true))
-    if len(p.memories) > CAP:
-        p.memories.sort(key=lambda m: -m.weight * (0.4 if m.kind in LIGHT else 1.0))
-        del p.memories[CAP:]
+    new = Memory(kind, about, record, unit, round(min(1.0, weight), 3), text, true)
+    if len(p.memories) >= CAP:
+        # what has just happened is not forgotten the moment it is learnt: the faintest older memory gives way
+        # (everyday impressions and idle talk count for less, so they go first)
+        p.memories.remove(min(p.memories, key=lambda m: (m.weight * (0.4 if m.kind in LIGHT else 1.0), m.unit)))
+    p.memories.append(new)
 
 
 def recall(p, kind: str, about: str | None = None) -> float:

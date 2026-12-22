@@ -156,6 +156,10 @@ class Places:
     def _house(self, hid, pos, kind="house"):
         self.n_toft += 1
         bid, tid = (f"bld:{hid}", f"toft:{hid}")
+        k = 1
+        while bid in self.objects or tid in self.objects:   # its first house passed to others while it stood empty
+            k += 1
+            bid, tid = f"bld:{hid}:{k}", f"toft:{hid}:{k}"
         self.add(_obj(bid, kind, pos, "simulated", size=[18, 9] if kind == "hall" else [11, 6], household=hid, toft=tid,
                       condition="sound", note="who lives here and whether it is failing are simulated; its place is generated"))
         self.add(_obj(tid, "toft", (pos[0], pos[1] + (12 if pos[1] >= 0 else -12)), "simulated", size=[TOFT_W - 4, 30],

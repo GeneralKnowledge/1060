@@ -89,6 +89,22 @@ def recognise(v, knower, known, u: int, cause, text: str):
     return rec
 
 
+def news_of_home(v, q, teller, u: int):
+    """The leaver weighs the news: home again (next month, citing the choice) or stay away (the news then does
+    not draw him back)."""
+    from . import resolver
+    sit = v.work._situation("news_of_home", q, teller, [])
+    if sit is None:
+        return None
+    dec = resolver.resolve(v, sit, u)
+    if dec is not None:
+        if q.flags.get("recognised#rec") and q.flags["recognised#rec"] not in dec.cause:
+            dec.cause.append(q.flags["recognised#rec"])          # the news is why there is a choice at all
+            dec.cause_types[q.flags["recognised#rec"]] = "informational"
+        q.flags["news_choice"], q.flags["news_choice#rec"] = dec.action, dec.id
+    return dec
+
+
 def at_market(v, traveller, u: int, trip):
     """Someone from the village is at market (trip: the buying record). Once a month each: what they say of the
     village's people there, and whom they meet."""
@@ -124,6 +140,7 @@ def at_market(v, traveller, u: int, trip):
         yrs = (u - (q.away_since or u)) // 12
         rec = recognise(v, traveller, q, u, trip, f"At market, {traveller.name} recognises {q.name}, who left the "
                         f"village {yrs} year{'s' if yrs != 1 else ''} ago, and gives {pron(q, 'him')} the news of home")
+        news_of_home(v, q, traveller, u)
     # someone from a marked incomer's old place, met at market
     for q in sorted(v.living(u), key=lambda x: x.id):
         if q.id == traveller.id or not q.flags.get("past") or not q.present(u) or q.away \

@@ -86,3 +86,14 @@ def test_a_house_outlasts_its_household(run):
     pl.house_of = {o["household"]: o["id"] for o in pl.objects.values() if o["kind"] in ("house", "hall")}
     built = pl.house_for("new:h2", v.end, "v:test")
     assert built == "bld:new:h2" and len(pl.objects) == n + 2
+    # a household whose first house passed to others while it stood empty, and that needs a house again, gets a
+    # new one with an id of its own (ids are never reused)
+    first = pl._house("back:h7", [500, 40])
+    taken = next(h for h in sorted(v.houses) if v.members(h))
+    pl.objects[first]["household"] = taken
+    pl.house_of.pop("back:h7")
+    for o in pl.objects.values():                     # and no other house stands empty
+        if o["kind"] == "house" and (o["household"] not in v.houses or not v.members(o["household"])):
+            o["household"] = taken
+    second = pl.house_for("back:h7", v.end, "v:test")
+    assert second != first and second.startswith("bld:back:h7") and pl.objects[first]["household"] == taken

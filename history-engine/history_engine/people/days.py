@@ -238,8 +238,8 @@ class Days:
                 es = []
                 for s0, s1, verb, place, target, cause, route in spans:
                     e = {"start": round(s0 / 60, 3), "end": round(s1 / 60, 3), "verb": verb, "place": place}
-                    if target:
-                        e["target"] = target
+                    if target:                    # a person or object; an activity name goes in its own field
+                        e["target" if (target in v.people or target in v.places.objects) else "activity"] = target
                     if cause:
                         if ids is None:
                             ids = {r.id for r in v.records}

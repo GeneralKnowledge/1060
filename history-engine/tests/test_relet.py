@@ -87,6 +87,7 @@ def test_the_reeve_lends_from_the_lords_barn_as_a_debt_to_the_lord(run):
     v = copy.deepcopy(run)
     hid, p = _head(v)
     v.settlement.lord_store_kg = 20000.0
+    v.state.pop("reeve", None)                  # the custom alone (a reeve's own choice is in test_reeve.py)
     store = v.houses[hid].hh.store_kg
     rec = v.add_record(Record("", v.end, "decision", "everyday", "asks the reeve (test)", p.id, cause=["start"]))
     resolver.manor_loan(v, p, v.end, rec)

@@ -973,6 +973,13 @@ text = "At Michaelmas {a} renders the reeve's account to {t}."
 actions = ["render_true", "keep_some_back"]
 
 [[situation]]
+id = "news_of_home"
+trigger = "activity"         # made by abroad.at_market: a villager met at market gives a leaver the news of home
+category = "relationships"
+text = "{a} hears the news of home from {t}."
+actions = ["go_home", "stay_away"]
+
+[[situation]]
 id = "carrying_chance"
 trigger = "activity"         # made by carrier.py: the village's many trips to market, and a man with a cart
 category = "ambition"
@@ -1345,7 +1352,7 @@ text = "{a} and {t} find themselves talking."
 when = ["a.age >= 14"]
 find = "villager"
 find_if = ["t.age >= 14", "not rel.spouse"]
-find_weight = { "rel.affection" = 2.0, "rel.trust" = 1.0 }
+find_weight = { "rel.affection" = 2.0, "rel.trust" = 1.0, "rep.thief" = -2.0, "rep.violent" = -1.5 }
 actions = ["confide", "keep_distance"]
 urgency = 0.3
 chance = 0.03
@@ -1407,12 +1414,13 @@ effects = ["memory t grievance a 0.3", "flag t talked_about", "tell_spouse t abs
 
 [action.confide]
 text = "{a} confides in {t}."
-appeal = { social = 0.8, "rel.trust" = 1.0, "rel.affection" = 0.6 }
+appeal = { social = 0.8, "rel.trust" = 1.0, "rel.affection" = 0.6, "rep.thief" = -1.2, "rep.cheat" = -1.0, "rep.violent" = -0.8 }
 effects = ["rel.affection += 0.12", "rel.trust += 0.08"]
 
 [action.keep_distance]
 text = "{a} keeps {a.her} own counsel."
-appeal = { social = -0.8, "rel.trust" = -0.5 }
+appeal = { social = -0.8, "rel.trust" = -0.5, "rep.thief" = 1.2, "rep.cheat" = 1.0, "rep.violent" = 0.8 }
+effects = ["rel.trust -= 0.03"]
 
 [action.brew_and_sell_ale]
 text = "{a} brews ale to sell."
@@ -1435,7 +1443,7 @@ effects = ["a.health -= 0.04", "h.food += 1"]
 
 [action.ask_help]
 text = "{a} goes to {t} for help."
-appeal = { social = 0.6, pride = -0.8, "rel.affection" = 1.0, "rel.kin" = 0.5, "mem.grievance" = -1.0, "mem.gratitude" = 0.6, "mem.friendship" = 0.8, "rep.generous" = 0.8, "rep.cheat" = -0.8, "rep.bad_neighbour" = -0.6 }
+appeal = { social = 0.6, pride = -0.8, "rel.affection" = 1.0, "rel.kin" = 0.5, "mem.grievance" = -1.0, "mem.gratitude" = 0.6, "mem.friendship" = 0.8, "rep.generous" = 0.8, "rep.cheat" = -0.8, "rep.bad_neighbour" = -0.6, "owes.overdue" = -0.8 }
 requires = ["th.surplus >= 2"]
 [[action.ask_help.response]]
 id = "give"
@@ -1445,12 +1453,12 @@ effects = ["transfer food 10 t a", "memory a gratitude t 0.6", "rel.affection +=
 [[action.ask_help.response]]
 id = "lend"
 text = "{t} lends grain, to be paid back."
-appeal = { stewardship = 0.6, ambition = 0.4, "rel.trust" = 0.6, "rep.reliable" = 0.8 }
+appeal = { stewardship = 0.6, ambition = 0.4, "rel.trust" = 0.6, "rep.reliable" = 0.8, "owed.overdue" = -1.5 }
 effects = ["lend t a 12 12"]
 [[action.ask_help.response]]
 id = "refuse"
 text = "{t} turns {a.him} away."
-appeal = { ambition = 0.4, morality = -0.6, vengeance = 0.4, "mem.grievance" = 1.6, "mem.cheated" = 1.4, "rel.rivalry" = 1.0 }
+appeal = { ambition = 0.4, morality = -0.6, vengeance = 0.4, "mem.grievance" = 1.6, "mem.cheated" = 1.4, "rel.rivalry" = 1.0, "owed.overdue" = 1.0 }
 effects = ["memory a grievance t 0.5", "rel.affection -= 0.25", "rel.rivalry += 0.2"]
 
 [action.teach_trade]
@@ -1522,6 +1530,16 @@ effects = ["memory t gratitude a 0.5"]
 text = "{a} will not lend to {t}."
 appeal = { loyalty = 0.4, stewardship = 0.3, "rel.rivalry" = 1.0, "mem.grievance" = 1.0, "rep.thief" = 1.5, "rep.cheat" = 1.5, "rep.poacher" = 1.0, "rep.bad_neighbour" = 0.8 }
 effects = ["memory t grievance a 0.5"]
+
+[action.go_home]
+text = "{a} makes up {a.her} mind to go back to the village."
+appeal = { social = 0.5, loyalty = 0.6, ambition = -0.4, "rel.affection" = 1.0, "rel.kin" = 0.8, "mem.grievance" = -0.6 }
+base = 0.0
+
+[action.stay_away]
+text = "{a} sends word that {a.she} will stay where {a.she} is."
+appeal = { ambition = 0.6, pride = 0.4, social = -0.2, "mem.grievance" = 0.6 }
+base = 0.3
 
 [action.render_true]
 text = "{a} gives a true account of the demesne."
@@ -1614,17 +1632,17 @@ effects = ["a.stress += 0.1"]
 
 [action.borrow]
 text = "{a} asks {t} for a loan of grain."
-appeal = { stewardship = 0.3, pride = 0.2, "rel.trust" = 0.8, "know.war" = -0.3, "mem.gratitude" = 0.6, "mem.friendship" = 0.6, "rep.generous" = 0.6, "rep.bad_neighbour" = -0.4 }
+appeal = { stewardship = 0.3, pride = 0.2, "rel.trust" = 0.8, "know.war" = -0.3, "mem.gratitude" = 0.6, "mem.friendship" = 0.6, "rep.generous" = 0.6, "rep.bad_neighbour" = -0.4, "owes.overdue" = -1.0 }
 requires = ["th.surplus >= 2"]
 [[action.borrow.response]]
 id = "lend"
 text = "{t} agrees to lend, to be repaid after the harvest."
-appeal = { stewardship = 0.5, ambition = 0.3, "rel.trust" = 1.0, "mem.cheated" = -2.0, "mem.comrade" = 0.8, "rep.thief" = -1.0, "mem.cheated*rel.trust" = 2.0, "rep.reliable" = 1.0, "rep.devout" = 0.3, "rep.poacher" = -0.6 }
+appeal = { stewardship = 0.5, ambition = 0.3, "rel.trust" = 1.0, "mem.cheated" = -2.0, "mem.comrade" = 0.8, "rep.thief" = -1.0, "mem.cheated*rel.trust" = 2.0, "rep.reliable" = 1.0, "rep.devout" = 0.3, "rep.poacher" = -0.6, "owed.overdue" = -1.5 }
 effects = ["lend t a 15 12"]
 [[action.borrow.response]]
 id = "refuse"
 text = "{t} will not lend."
-appeal = { morality = -0.3, "mem.cheated" = 2.0, "mem.grievance" = 1.2, "rel.rivalry" = 1.0, "owed.amount" = 0.1, "rep.thief" = 1.0, "mem.cheated*rel.trust" = -2.0, "rep.poacher" = 0.6 }
+appeal = { morality = -0.3, "mem.cheated" = 2.0, "mem.grievance" = 1.2, "rel.rivalry" = 1.0, "owed.amount" = 0.1, "rep.thief" = 1.0, "mem.cheated*rel.trust" = -2.0, "rep.poacher" = 0.6, "owed.overdue" = 1.5 }
 effects = ["memory a grievance t 0.35", "rel.affection -= 0.15"]
 
 [action.ask_the_reeve]

@@ -1647,7 +1647,7 @@ effects = ["memory a grievance t 0.35", "rel.affection -= 0.15"]
 
 [action.ask_the_reeve]
 text = "{a} goes to the reeve to borrow grain from the lord's barn."
-appeal = { stewardship = 0.4, loyalty = 0.3, pride = -0.3, "h.debt" = -0.05 }
+appeal = { stewardship = 0.4, loyalty = 0.3, pride = -0.3, "h.debt" = -0.05, "a.flag:dismissed_reeve" = -1.2 }
 base = 0.4
 requires = ["not a.is_lord", "a.free"]
 effects = ["manor_loan a"]

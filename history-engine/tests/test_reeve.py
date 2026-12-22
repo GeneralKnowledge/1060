@@ -119,3 +119,22 @@ def test_an_honest_term_ends_and_counts_for_him(base):
     clean.state.pop("reeve")                           # counterfactual: the same man, never having served
     clean.people[r.id].flags.pop("reeve", None)
     assert score[r.id] > {p.id: s for s, p, _ in clean.reeve_candidates(clean.end)}[r.id]
+
+
+def test_a_dismissed_reeve_keeps_away_from_the_lords_barn(base):
+    """Put out of the office for a short account, he is slow to go cap in hand to the new reeve for the lord's grain."""
+    picks = {False: 0, True: 0}
+    hs = _heads(base)[:6]
+    for p0, dismissed, i in [(p, d, i) for p in hs for d in (False, True) for i in range(6)]:
+        v = copy.deepcopy(base)
+        p = v.people[p0.id]
+        if dismissed:
+            rec = v.add_record(Record("", v.end, "decision", "work", "is put out of the reeve's office (test)", p.id,
+                                      cause=["start"]))
+            p.flags["dismissed_reeve"], p.flags["dismissed_reeve#rec"] = v.end, rec.id
+        sit = v.work._situation("hunger_alone", p, None, ["h.food"])
+        if sit is None:
+            continue
+        rec = resolver.resolve(v, sit, v.end + i)
+        picks[dismissed] += rec is not None and rec.action == "ask_the_reeve"
+    assert picks[False] > picks[True], picks

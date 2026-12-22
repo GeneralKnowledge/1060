@@ -693,11 +693,14 @@ class Work:
                 got = self.year_done.get((hid, "demesne"), 0.0)
                 miss = max(0.0, owed - got)
                 if miss > c.get("labour_slack_days", 10):
-                    r2 = v.add_record(Record("", u, "economy", "work", f"{head.name if head else hid}'s household owes "
-                                             f"{round(miss)} days of week-work it did not do; the reeve counts it as arrears.",
-                                             head.id if head else None, cause=causes or ["fact:labour"],
-                                             involved=[m.id for m in ms]))
-                    C.obligation(hid, lord, "arrears", miss * wage, r2.id, year + 1, "week-work not done")
+                    from . import reeve
+                    dec = reeve.arrears(v, head, miss, causes or ["fact:labour"], u)   # the reeve's own reckoning
+                    if dec is None or dec.action != "let_it_pass":
+                        r2 = v.add_record(Record("", u, "economy", "work", f"{head.name if head else hid}'s household owes "
+                                                 f"{round(miss)} days of week-work it did not do; the reeve counts it as arrears.",
+                                                 head.id if head else None, cause=[dec.id] if dec else (causes or ["fact:labour"]),
+                                                 involved=[m.id for m in ms]))
+                        C.obligation(hid, lord, "arrears", miss * wage, r2.id, year + 1, "week-work not done")
             hired = self.year_need.get((hid, "hired"), 0.0)
             if hired > 0:
                 got = max(0.0, self.year_done.get((hid, "demesne"), 0.0) - owed)

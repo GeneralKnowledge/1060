@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import settlements as S
-from . import abroad, activity, carrier, craft, econ, generator, knowhow, land, lore, market, mind, resolver, work
+from . import abroad, activity, carrier, craft, econ, generator, knowhow, land, lore, market, mind, reeve, resolver, work
 from . import personality as P
 from .personality import clamp, stable_rng
 
@@ -1000,6 +1000,9 @@ class Village:
             if p.flags.get("risen") and p.flags.get("risen#rec"):    # bought land of the lord himself: he knows
                 score += k.get("risen", 0.5)
                 why.append(p.flags["risen#rec"])
+            if p.flags.get("former_reeve") and mind.reputation(self.pack, lord, p.id, "cheat")[0] < 0.2:
+                score += k.get("former", 0.3)                         # served before, and gave no cause for complaint
+                why.append(p.flags["former_reeve#rec"])
             score += 0.3 * self.rel(lord.id, p.id)["affection"] + 0.05 * self.roll("reeve", u, p.id)
             cands.append((score, p, why))
         return sorted(cands, key=lambda x: (-x[0], x[1].id))
@@ -1566,6 +1569,7 @@ class Village:
         if month == e["harvest_month"]:
             self.michaelmas(u)
             self.relet(u)
+            reeve.michaelmas(self, u)                   # the reeve's account; a term that has run ends
             self.choose_reeve(u)
 
     def michaelmas(self, u: int, quiet: bool = False):

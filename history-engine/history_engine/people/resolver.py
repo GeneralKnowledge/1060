@@ -373,13 +373,19 @@ def manor_loan(v, p, u: int, rec):
                            else "The reeve has nothing to spare.")
         rec.outcome = "refused"
         return
+    from . import reeve as office
+    dec = office.lends(v, p, rec, u)                  # a sitting reeve answers this asker himself
+    if dec is not None and dec.action == "refuse_the_asker":
+        rec.outcome = "refused"
+        return
+    by = dec or rec
     y, m = divmod(u + cfg["due_months"], 12)
     r = v.act({"kind": "lend", "from": v.sid, "to": hid, "amount": amt, "due_year": y, "due_month": m + 1,
-               "note": "grain from the lord's barn"}, rec.id)
+               "note": "grain from the lord's barn"}, by.id)
     ob = next(o for o in v.econ.household(hid).obligations if o.id == r["effect"]["obligation"])
     ob.to = lh                                        # owed to the lord, repaid into his barn
-    v.houses[hid]["cause"]["food"] = rec.id
-    rec.text += f" The reeve lends {amt / v.pm / need:.0f} months' grain, to be repaid after the harvest."
+    v.houses[hid]["cause"]["food"] = by.id
+    by.text += f" The reeve lends {amt / v.pm / need:.0f} months' grain, to be repaid after the harvest."
     rec.outcome = "lent"
 
 

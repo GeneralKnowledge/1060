@@ -169,6 +169,8 @@ def effect(v, e: str, c, rec):
     elif verb == "reeve" and R(args[0]):                       # reeve <who>: takes the office
         p = R(args[0])
         old = v.people.get(v.state.get("reeve") or "")
+        if old is not None and old.id != p.id:                 # the one before no longer holds the office
+            old.flags.pop("reeve", None)
         v.state["reeve"] = p.id
         p.flags["reeve"], p.flags["reeve#rec"] = c.u, rec.id
         v.cons.person(p, "standing", v.pack.get("reeve", {}).get("standing", 0.1), rec.id)
@@ -321,6 +323,14 @@ def buy_land(v, p, u: int, rec):
     v.cons.person(p, "standing", cfg["standing"], rec.id)
     p.flags["risen"], p.flags["risen#rec"] = u, rec.id
     rec.text += f" ({got:g} acres.)"
+    # land changing hands is seen by every household in the village: the buyer is thought well off (each one's
+    # own memory, read through rep.well_off when they look for a lender, envy a barn, or think of a match)
+    for hid2 in sorted(v.houses):
+        h = v.head_of(hid2)
+        # an everyday impression (mind.LIGHT): one that already thinks them well off needs no new memory
+        if h is not None and hid2 != hid and h.present(u) and not h.away and \
+                mind.reputation(v.pack, h, p.id, "well_off")[0] < cfg.get("seen", 0.3):
+            v.cons.memory(h, "saw_plenty", p.id, rec.id, cfg.get("seen", 0.3), f"{p.name} bought land of the lord")
 
 
 def watch(v, a, t, u: int, rec):
@@ -363,13 +373,19 @@ def manor_loan(v, p, u: int, rec):
                            else "The reeve has nothing to spare.")
         rec.outcome = "refused"
         return
+    from . import reeve as office
+    dec = office.lends(v, p, rec, u)                  # a sitting reeve answers this asker himself
+    if dec is not None and dec.action == "refuse_the_asker":
+        rec.outcome = "refused"
+        return
+    by = dec or rec
     y, m = divmod(u + cfg["due_months"], 12)
     r = v.act({"kind": "lend", "from": v.sid, "to": hid, "amount": amt, "due_year": y, "due_month": m + 1,
-               "note": "grain from the lord's barn"}, rec.id)
+               "note": "grain from the lord's barn"}, by.id)
     ob = next(o for o in v.econ.household(hid).obligations if o.id == r["effect"]["obligation"])
     ob.to = lh                                        # owed to the lord, repaid into his barn
-    v.houses[hid]["cause"]["food"] = rec.id
-    rec.text += f" The reeve lends {amt / v.pm / need:.0f} months' grain, to be repaid after the harvest."
+    v.houses[hid]["cause"]["food"] = by.id
+    by.text += f" The reeve lends {amt / v.pm / need:.0f} months' grain, to be repaid after the harvest."
     rec.outcome = "lent"
 
 
@@ -377,7 +393,8 @@ def set_up_house(v, p, u: int, rec, src_person=None, share: float = 0.0, cls: st
     """p moves out with spouse and children under 14 into a new household, with food to start from the old one
     and, if given, a share of src_person's land."""
     old = p.household
-    hid = v.new_house(p.occupation if p.occupation in ("ceorl", "cottar", "smith", "miller") else "cottar", cls=cls)
+    hid = v.new_house(p.occupation if p.occupation in ("ceorl", "cottar", "smith", "miller") else "cottar", cls=cls,
+                      rid=rec.id if rec is not None else None)
     if src_person is not None:
         src = v.houses[src_person.household]
         acres = round(src["land"] * share)
@@ -822,6 +839,8 @@ def come_home(v, p, u):
                               p.id, cause=[], involved=[p.id]))
     p.flags["returned"] = u
     p.flags["returned#rec"] = rec.id
+    if p.flags.get("home_new") and v.places is not None:
+        v.places.cite(p.household, u, rec.id)         # the house he takes is explained by his coming home
     if p.flags.pop("home_new", None):                  # a new household starts with a little food (inferred)
         v.adjust(home.id, 6.0 * v.pm, "food", rec.id)
     if gain > 0:                                       # silver brought home: goods, and grain bought with some of it

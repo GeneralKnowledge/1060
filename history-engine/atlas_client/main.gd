@@ -46,6 +46,8 @@ var season_month := -1
 var forts := {}           # building id -> Node3D palisade (only from the simulation's fortification records)
 var people := {}          # id -> person dict
 var pnodes := {}          # id -> Node3D (seeded figure; in sprite mode an empty marker the sprite layer follows)
+var tiers: PopulationTiers = null   # which representation draws each person (presentation only, tiers.gd)
+var drawn := {}           # person id -> {pos, cloth, at, doing}: what every tier draws, worked out once per step
 var sprites: SpritePeople = null   # --people=sprites: baked body sheets drawn by one MultiMesh (experimental)
 var hh_kind := {}         # household id -> kind
 var rec_index := {}       # record id -> [unit, record]
@@ -61,10 +63,20 @@ var cam_yaw := PI / 4.0
 var env_res: Environment
 var playing := false
 var play_acc := 0.0
+var day_plans: Dictionary = {}   # "<week>:<day 0-6>" -> person -> the simulation's entries for that day (days.json)
+var day := 0
+var hour := 8.0
+var daylight: Dictionary = {}    # "<week>:<day>" -> [sunrise, sunset] hours the simulation planned that day by
+var sun_light: DirectionalLight3D
+var glow: MultiMeshInstance3D    # hearths in houses whose people the day plans have at home after dark
+var lit_houses := {}
+const DAY_NAMES := ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+const HOURS_PER_SEC := [0.2, 0.75, 4.0]   # play speed inside a planned day: 1x is two real minutes a simulated day
 var show_truth := false
 var event_root: Node3D
 var watch_root: Node3D
 var ui_month: Label
+var ui_caption: Label     # one quiet line summing up the hour from where the day plans put people
 var ui_info: RichTextLabel
 var ui_events: RichTextLabel
 var ui_layer: CanvasLayer
@@ -79,6 +91,7 @@ var ui_card_title: Label
 var dev := false           # developer drawer: ids, provenance, truth layer, gaps
 var menu := ""
 var you := ""             # the life the viewer follows
+var cam_follow := false   # the camera eases after the followed life until the viewer pans away
 var speed := 0
 var ui_scale := 1.0
 var touches := {}             # touch index -> position (pinch and pan)
@@ -143,6 +156,12 @@ func _ready() -> void:
 		for wk in weeks["weeks"]:
 			if not week_first.has(int(wk["unit"])):
 				week_first[int(wk["unit"])] = int(wk["index"])
+	if FileAccess.file_exists(dd + "days.json"):
+		var dj: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dd + "days.json"))
+		day_plans = dj.get("day_plans", {})
+		daylight = dj.get("daylight", {})
+	day = clampi(int(args.get("day", "0")), 0, 6)
+	hour = clampf(float(args.get("hour", "8")), 0.0, 23.99)
 	W = world["size"][0]
 	H = world["size"][1]
 	u0 = int(world["meta"]["units"][0])
@@ -163,6 +182,9 @@ func _ready() -> void:
 		sprites.setup(people.size() + int(args.get("bench", "0")))
 		_tag(sprites, "", "renderer-only: shared body sheets; each instance is one person, placed by the same rules")
 		add_child(sprites)
+	tiers = PopulationTiers.new()
+	_tag(tiers, "", "representation tiers: presentation only, positions and cloth from the feed")
+	add_child(tiers)
 	kit = (load("res://kit/kit.glb") as PackedScene).instantiate()
 	_light()
 	_terrain()
@@ -179,6 +201,10 @@ func _ready() -> void:
 	if week_count > 0:
 		var start_u := u0 + (4 if places.size() == 1 else 30)     # one village: open in May, when the fields are green
 		set_week(int(args["week"]) if args.has("week") else week_first.get(int(args.get("unit", str(start_u))), 0))
+		if not args.has("hour") and daylight.has("%d:%d" % [week, day]):
+			hour = float(daylight["%d:%d" % [week, day]][0]) - 0.75     # a planned day opens before sunrise
+			_people()
+			ui_month.text = _date_text()
 	else:
 		set_unit(int(args.get("unit", str(u0 + 30))))
 	if args.has("view"):
@@ -187,6 +213,9 @@ func _ready() -> void:
 		focus(places[0])
 	if args.has("select"):
 		select(args["select"])
+		if args.has("follow") and people.has(args["select"]):
+			you = args["select"]
+			cam_follow = true
 		if args.has("follow") and pnodes.has(args["select"]):
 			cam_target = pnodes[args["select"]].position
 		elif args.has("follow") and nodes.has(args["select"]):
@@ -230,6 +259,7 @@ func _ready() -> void:
 
 func _light() -> void:
 	var sun := DirectionalLight3D.new()
+	sun_light = sun
 	sun.rotation_degrees = Vector3(-38, -42, 0)
 	sun.light_color = Color(1.0, 0.92, 0.78)
 	sun.light_energy = 0.75
@@ -255,7 +285,59 @@ func _light() -> void:
 	e.adjustment_contrast = 1.04
 	env.environment = e
 	add_child(env)
+	glow = MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var q := QuadMesh.new()
+	q.size = Vector2(2.6, 1.9)
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	gm.billboard_keep_scale = true
+	gm.albedo_color = Color(1.0, 0.62, 0.25)
+	q.material = gm
+	mm.mesh = q
+	glow.multimesh = mm
+	_tag(glow, "", "hearth glow: drawn on houses whose people the simulation's day plan has at home after dark")
+	add_child(glow)
 
+
+func _daylight() -> void:
+	## Light from the simulated day: the sun rises and sets at the hours the day plans were made with, and moves
+	## from east to west through the south. Without a planned day the light stays the fixed afternoon light.
+	var dl: Array = daylight.get("%d:%d" % [week, day], [])
+	var e := env_res
+	if dl.is_empty() or sun_light == null:
+		return
+	var rise: float = dl[0]
+	var set_: float = dl[1]
+	var t := (hour - rise) / maxf(set_ - rise, 0.1)                     # 0 at sunrise, 1 at sunset
+	var peak := 12.0 + (set_ - rise - 8.0) * 5.0                         # highest the sun climbs that day, degrees
+	var elev := sin(clampf(t, 0.0, 1.0) * PI) * peak
+	var dusk := clampf(minf(hour - rise + 0.75, set_ + 0.75 - hour) / 1.5, 0.0, 1.0)   # 0 night, 1 day, twilight between
+	sun_light.rotation_degrees = Vector3(-maxf(elev, 4.0), lerpf(100.0, -100.0, clampf(t, 0.0, 1.0)), 0)
+	var low := 1.0 - clampf(elev / 25.0, 0.0, 1.0)
+	sun_light.light_color = Color(1.0, 0.92, 0.78).lerp(Color(1.0, 0.62, 0.38), low)
+	sun_light.light_energy = lerpf(0.10, 0.75, dusk)
+	sun_light.shadow_opacity = lerpf(0.35, 0.75, clampf(elev / 30.0, 0.0, 1.0))   # a low sun's long shadows stay soft                    # night keeps a faint moonlight, so the map reads
+	if dusk < 0.5:
+		sun_light.light_color = Color(0.62, 0.70, 0.95)
+		sun_light.rotation_degrees = Vector3(-50, 30, 0)
+	e.ambient_light_color = Color(0.42, 0.48, 0.70).lerp(Color(0.66, 0.70, 0.80), dusk)
+	e.ambient_light_energy = lerpf(0.55, 0.35, dusk)
+	e.adjustment_brightness = lerpf(0.72, 1.0, dusk)
+	e.adjustment_saturation = lerpf(0.45, 0.85, dusk)
+	var mm := glow.multimesh
+	var hs := lit_houses.keys() if dusk < 0.85 else []
+	mm.instance_count = hs.size() * 2
+	for i in hs.size():
+		var o: Dictionary = objs[hs[i]]
+		var b := Basis(Vector3.UP, float(o.get("angle", 0.0)))
+		var d: float = float(o.get("size", [8, 5])[1]) * 0.5 + 0.6      # a doorway on each long side
+		for k in 2:
+			var p := P(o["pos"][0], o["pos"][1], 1.2) + b * Vector3(0, 0, d if k == 0 else -d)
+			mm.set_instance_transform(i * 2 + k, Transform3D(Basis(), p))
+	glow.visible = not hs.is_empty()
 
 func _ground_mesh() -> ArrayMesh:
 	## The ground as a height-field mesh: fine over the map, coarser in the margin the paper edge fades into.
@@ -557,7 +639,7 @@ func _kit_name(o: Dictionary) -> String:
 		return "kit_granary"      # stand-in until the kit has its watermill
 	if o["kind"] == "store":
 		return "kit_barn" if String(o["place"]) == "cheaping" else "kit_granary"
-	if k == "trade":
+	if o["kind"] == "smithy" or k == "trade":
 		return "kit_smithy"
 	if k == "virgate":
 		return "kit_longhouse"
@@ -621,7 +703,7 @@ func _buildings() -> void:
 			add_child(c)
 			nodes[o["id"]] = c
 			continue
-		if not o["kind"] in ["house", "hall", "store", "mill"]:
+		if not o["kind"] in ["house", "hall", "store", "mill", "smithy"]:
 			continue
 		var src := kit.get_node_or_null(_kit_name(o))
 		if src == null:
@@ -993,6 +1075,7 @@ func _place_camera() -> void:
 		mmi.visible = not far
 	if terrain_mat:
 		terrain_mat.set_shader_parameter("canopy", 1.0 if far else 0.0)
+	_tiers()
 
 
 func focus(id: String) -> void:
@@ -1050,7 +1133,7 @@ func set_week(k: int) -> void:
 	for a in weeks["activity"].get(str(week), []):
 		var prev: Array = located.get(a[0], [])
 		if prev.is_empty() or String(prev[2]).begins_with("in their own"):
-			located[a[0]] = [a[3], a[1], a[4]]
+			located[a[0]] = [a[3], a[1], a[4], a[2]]
 	_apply()
 
 
@@ -1195,6 +1278,9 @@ func _obj_pos(id: String, pid: String) -> Vector3:
 		return P((mc[0][0] + mc[2][0]) / 2.0 + cos(a) * rr, (mc[0][1] + mc[2][1]) / 2.0 + sin(a) * rr)
 	if o.has("pos"):
 		return P(o["pos"][0] + cos(a) * 6.0, o["pos"][1] + sin(a) * 6.0)
+	if o.get("kind", "") == "parcel" and o.has("polygon") and o["polygon"].size() >= 4:
+		var q := _in_strip(o["polygon"], pid)          # somewhere along the strip they work (where on it is the renderer's)
+		return P(q.x, q.y)
 	if o.has("polygon"):
 		var c: Array = o["polygon"]
 		return P((c[0][0] + c[2][0]) / 2.0 + cos(a) * 5.0, (c[0][1] + c[2][1]) / 2.0 + sin(a) * 5.0)
@@ -1205,11 +1291,175 @@ func _obj_pos(id: String, pid: String) -> Vector3:
 	return Vector3(INF, 0, 0)
 
 
+func _in_strip(c: Array, pid: String) -> Vector2:
+	var u := 0.2 + float(hash(pid + "u") % 600) / 1000.0
+	var v := 0.15 + float(hash(pid + "v") % 700) / 1000.0
+	var c0 := Vector2(c[0][0], c[0][1])
+	var c1 := Vector2(c[1][0], c[1][1])
+	var c2 := Vector2(c[2][0], c[2][1])
+	var c3 := Vector2(c[3][0], c[3][1])
+	return c0.lerp(c1, u).lerp(c3.lerp(c2, u), v)
+
+
+func _pose(n: Node3D, pid: String, verb: String, face: float) -> void:
+	## The simulated verb shown as a posture: bent to the work, sitting at rest, standing to attend or visit,
+	## upright and facing the way when walking. Only the posture is the renderer's.
+	if n.get_child_count() == 0:
+		return                                           # sprite mode: the body sheets keep their own idle frames
+	var body: Node3D = n.get_child(0)
+	if not n.has_meta("stoop"):
+		n.set_meta("stoop", -body.rotation.x)
+	var stoop: float = n.get_meta("stoop")
+	body.rotation.x = -(stoop + (0.55 if verb == "working" else 0.0))
+	body.position.y = -0.38 if verb == "resting" else 0.0
+	body.position.z = 0.12 if verb == "working" else 0.0
+	n.rotation.y = face if face != INF else float(hash(pid) % 628) / 100.0
+
+
+func _facing(pid: String, plan: Dictionary, at: String) -> float:
+	## Which way a person faces: along the road when walking, down the strip when working it, toward the building
+	## they are at otherwise. INF = no reason to face anywhere in particular.
+	if plan.get("verb", "") == "travelling":
+		var path := _walk_path(pid, plan)
+		if path.size() >= 2:
+			var t := clampf((hour - float(plan["start"])) / maxf(0.001, float(plan["end"]) - float(plan["start"])), 0.0, 0.99)
+			var d := _along_path(path, minf(t + 0.01, 1.0)) - _along_path(path, t)
+			if d.length() > 0.001:
+				return atan2(d.x, d.y) + PI            # layout y is north (-z), Godot faces -z
+	var o: Dictionary = objs.get(at, {})
+	if o.get("kind", "") == "parcel" and o.has("polygon") and o["polygon"].size() >= 4:
+		var c: Array = o["polygon"]
+		var d2 := Vector2(c[3][0] - c[0][0], c[3][1] - c[0][1])
+		return atan2(d2.x, d2.y) + (PI if hash(pid) % 2 == 0 else 0.0) + PI
+	return INF
+
+
+func _look(pid: String) -> Dictionary:
+	## The person's current appearance recipe from the feed (identity seed = person id; wealth, age band and
+	## occupation as the simulation last set them), or {} for feeds without one.
+	return st_people.get(pid, {}).get("appearance", people.get(pid, {}).get("appearance", {}))
+
+
+func _look_kind(pid: String, hid: String) -> String:
+	## What the figure builders take as "household kind": dyed cloth comes from the simulated wealth band when the
+	## feed has one (a lord's servants are not dressed as the lord), else from the household, as before.
+	var a := _look(pid)
+	if a.is_empty():
+		return hh_kind.get(hid, "")
+	return "lordship" if a.get("wealth_band", "") == "lordly" else ("cottage" if hh_kind.get(hid, "") == "lordship" else hh_kind.get(hid, ""))
+
+
+func _today() -> Dictionary:
+	return day_plans.get("%d:%d" % [week, day], {})
+
+
+func _plan_entry(pid: String) -> Dictionary:
+	## What the simulation has this person doing at this hour, or {} when no day plan covers this week.
+	var es: Array = _today().get(pid, [])
+	for e in es:
+		if hour >= float(e["start"]) and hour < float(e["end"]):
+			return e
+	return {}
+
+
+func _place_xy(id: String, pid: String) -> Vector2:
+	var v := _home_pos(pid) if objs.get(id, {}).get("kind", "") in ["house", "hall", "toft"] and \
+		objs.get(id, {}).get("household", "") == st_people.get(pid, {}).get("household", people[pid]["household"]) else _obj_pos(id, pid)
+	return Vector2(v.x + W / 2.0, -v.z + H / 2.0) if v.x != INF else Vector2(INF, 0)
+
+
+func _plan_pos(pid: String, e: Dictionary) -> Vector3:
+	var verb: String = e["verb"]
+	if verb == "sleeping" or verb == "away":
+		return Vector3(INF, 0, 0)          # indoors asleep, or away from the village: not drawn
+	if verb == "travelling":
+		var path := _walk_path(pid, e)
+		if path.size() >= 2:
+			var t := clampf((hour - float(e["start"])) / maxf(0.001, float(e["end"]) - float(e["start"])), 0.0, 1.0)
+			var q := _along_path(path, t)
+			return P(q.x, q.y)
+	var xy := _place_xy(e["place"], pid)
+	return P(xy.x, xy.y) if xy.x != INF else Vector3(INF, 0, 0)
+
+
+func _walk_path(pid: String, e: Dictionary) -> PackedVector2Array:
+	## A walk the simulation planned, from, along its roads, to: drawn along each road's line between the points
+	## nearest where the walker joins and leaves it (the line is the renderer's; the route and timing are simulated).
+	var route: Array = e.get("route", [e.get("from", e["place"]), e["place"]])
+	var out := PackedVector2Array()
+	var a := _place_xy(String(route[0]), pid)
+	var b := _place_xy(String(route[-1]), pid)
+	if a.x == INF or b.x == INF:
+		return out
+	out.append(a)
+	for i in range(1, route.size() - 1):
+		var o: Dictionary = objs.get(String(route[i]), {})
+		if not o.has("points"):
+			continue
+		var pts := PackedVector2Array()
+		for q in o["points"]:
+			pts.append(Vector2(float(q[0]), float(q[1])))
+		var nxt := b
+		for j in range(i + 1, route.size()):
+			var on: Dictionary = objs.get(String(route[j]), {})
+			if on.has("points"):
+				nxt = _nearest_on(on["points"], out[-1])[1]
+				break
+		var enter := _nearest_on_pts(pts, out[-1])
+		var leave := _nearest_on_pts(pts, nxt)
+		out.append(enter[1])
+		var lo := int(enter[0])
+		var hi := int(leave[0])
+		if lo < hi:
+			for k in range(lo + 1, hi + 1):
+				out.append(pts[k])
+		elif lo > hi:
+			for k in range(lo, hi, -1):
+				out.append(pts[k])
+		out.append(leave[1])
+	out.append(b)
+	return out
+
+
+func _nearest_on(points: Array, p: Vector2) -> Array:
+	var pts := PackedVector2Array()
+	for q in points:
+		pts.append(Vector2(float(q[0]), float(q[1])))
+	return _nearest_on_pts(pts, p)
+
+
+func _nearest_on_pts(pts: PackedVector2Array, p: Vector2) -> Array:
+	## [segment index, nearest point] of a polyline to p.
+	var best := [0, pts[0]]
+	var bd := INF
+	for k in range(pts.size() - 1):
+		var q := Geometry2D.get_closest_point_to_segment(p, pts[k], pts[k + 1])
+		var d := q.distance_squared_to(p)
+		if d < bd:
+			bd = d
+			best = [k, q]
+	return best
+
+
+func _along_path(path: PackedVector2Array, t: float) -> Vector2:
+	var total := 0.0
+	for k in range(path.size() - 1):
+		total += path[k].distance_to(path[k + 1])
+	var want := total * t
+	for k in range(path.size() - 1):
+		var seg := path[k].distance_to(path[k + 1])
+		if want <= seg or k == path.size() - 2:
+			return path[k].lerp(path[k + 1], clampf(want / maxf(seg, 0.001), 0.0, 1.0))
+		want -= seg
+	return path[-1]
+
+
 func _age(pid: String) -> float:
 	return float(unit - int(people[pid]["born"])) / 12.0
 
 
 func _people() -> void:
+	lit_houses = {}
 	for pid in people:
 		var s: Dictionary = st_people.get(pid, {})
 		var dead: bool = s.get("dead", false)
@@ -1222,16 +1472,19 @@ func _people() -> void:
 				if sprites:
 					sprites.place(pid, n.position, false, 1.0, 1.0)
 			continue
-		var stage := "%s|%d" % [hh_kind.get(hid, ""), int(_age(pid) / 6.0)]
+		var look := _look_kind(pid, hid)
+		var gear := Figures.gear_of(_look(pid))
+		var stage := "%s|%d|%s" % [look, int(_age(pid) / 6.0), gear]
 		if n != null and n.get_meta("stage", "") != stage:
 			n.queue_free()        # grew up or moved household: rebuild from the same seed
 			n = null
 		if n == null:
 			if sprites:
 				n = Node3D.new()     # the sprite layer draws the person; this marker keeps id, position and picking
-				sprites.set_person(pid, people[pid]["sex"], _age(pid), hh_kind.get(hid, ""))
+				sprites.set_person(pid, people[pid]["sex"], _age(pid), look)
 			else:
-				n = Figures.build(pid, people[pid]["sex"], _age(pid), hh_kind.get(hid, ""))
+				n = Figures.build(pid, people[pid]["sex"], _age(pid), look)
+				Figures.add_gear(n, gear)
 			n.set_meta("stage", stage)
 			n.rotation.y = float(hash(pid) % 628) / 100.0
 			_tag(n, pid, "clothes renderer-only; position simulated when located, else drawn at home (renderer-derived)")
@@ -1239,8 +1492,19 @@ func _people() -> void:
 			pnodes[pid] = n
 		var pos := Vector3(INF, 0, 0)
 		var tr := 0.0
-		if located.has(pid) and located[pid][0] != "away":
+		var at := house_of.get(hid, "bld:" + hid) as String
+		var doing := "at home"
+		var plan := _plan_entry(pid)
+		if not plan.is_empty() and plan["verb"] in ["sleeping", "resting"] and objs.get(plan["place"], {}).get("kind", "") in ["house", "hall"]:
+			lit_houses[plan["place"]] = true
+		if not plan.is_empty():
+			pos = _plan_pos(pid, plan)      # the simulation's hour-by-hour day; INF = indoors asleep, or away
+			at = plan["place"]
+			doing = plan.get("activity", plan["verb"])
+		elif located.has(pid) and located[pid][0] != "away":
 			pos = _obj_pos(located[pid][0], pid)
+			at = located[pid][0]
+			doing = located[pid][3] if located[pid].size() > 3 else ""
 		elif week_count > 0 and _resident(pid) != "":
 			pos = _home_pos(pid)
 			tr = 0.0          # in their settlement this week (recorded); where in it is the renderer's
@@ -1250,14 +1514,57 @@ func _people() -> void:
 		n.visible = pos.x != INF
 		if n.visible:
 			n.position = pos
-			n.rotation.y = float(hash(pid) % 628) / 100.0
+			var verb: String = plan.get("verb", "working" if located.has(pid) else "resting")
+			_pose(n, pid, verb, _facing(pid, plan, at))
 			_set_transparency(n, tr)
 		n.scale = Vector3.ONE * FIG_SCALE * (1.0 if pid != selected else 1.25)   # drawn larger than life so people can be seen
+		n.set_meta("fade", tr)
+		if not n.has_meta("cloth"):
+			n.set_meta("cloth", Figures.recipe(pid, people[pid]["sex"], _age(pid), look)["cloth"])
+		drawn[pid] = {"pos": pos if n.visible else Vector3(INF, 0, 0), "cloth": n.get_meta("cloth"),
+			"at": at if objs.has(at) else "", "group": _tier_group(at), "doing": doing}
+	_tiers()
+	_daylight()
+	_caption()
+
+
+func _tiers() -> void:
+	## Choose each person's representation for this camera, and draw the distant ones and the place markers.
+	## Positions and colours come from `drawn`, so changing tier never moves or recolours anyone.
+	if tiers == null or cam == null:
+		return
+	var important := {}
+	for pid in [selected, you]:
+		if people.has(pid):
+			important[pid] = true
+	if people.has(you):
+		for m in _members(st_people.get(you, {}).get("household", people[you]["household"])):
+			important[m] = true
+	var px := get_viewport().get_visible_rect().size.y / maxf(cam_size, 1.0)
+	tiers.update(cam_size, px, drawn, important, objs)
+	for pid in pnodes:
+		var n: Node3D = pnodes[pid]
+		var shown: bool = tiers.tier_of.get(pid, "hidden") == "detailed"
+		n.visible = shown
+		if shown and not sprites:                       # past NEAR a detailed figure fades as its distant one fades in
+			var f := 0.0 if important.has(pid) else PopulationTiers.fade_in(cam_size, PopulationTiers.NEAR)
+			_set_transparency(n, maxf(float(n.get_meta("fade", 0.0)), f))
 		if sprites:
-			n.set_meta("fade", tr)
-			sprites.place(pid, n.position, n.visible, tr, FIG_SCALE * (1.0 if pid != selected else 1.25))
+			sprites.place(pid, n.position, shown, n.get_meta("fade", 0.0), FIG_SCALE * (1.0 if pid != selected else 1.25))
 	if sprites:
 		sprites.commit()
+
+
+func _tier_group(at: String) -> String:
+	## Where a person is summarised in the marker tier: strips by their field, houses, tofts and streets as the
+	## village, anything else (mill, wood, meadow, church...) as itself.
+	var o: Dictionary = objs.get(at, {})
+	var k: String = o.get("kind", "")
+	if k == "parcel" or k == "furlong":
+		return String(o.get("field", "the fields"))
+	if k in ["house", "hall", "toft", "road", "green", "place", "smithy", "church", "churchyard", ""]:
+		return "village"
+	return at
 
 
 func _marker(at: Vector3, text: String, col: Color, parent: Node3D, id := "") -> void:
@@ -1344,9 +1651,9 @@ func audit() -> Dictionary:
 	var st := {}
 	for pid in pnodes:
 		var f: Node3D = pnodes[pid]
-		if f.visible:
+		if drawn.get(pid, {}).get("pos", Vector3(INF, 0, 0)).x != INF:     # drawn in some tier: same place in every tier
 			var gi := _first_mesh(f)
-			var fade: float = f.get_meta("fade", 0.0) if sprites else (gi.transparency if gi else 0.0)
+			var fade: float = f.get_meta("fade", 0.0)   # the feed's fade (unknown whereabouts), not a tier's cross-fade
 			st[pid] = [snappedf(f.position.x, 0.01), snappedf(f.position.z, 0.01), snappedf(fade, 0.01)]
 	for bid in nodes:
 		var gi := _first_mesh(nodes[bid])
@@ -1362,7 +1669,15 @@ func audit() -> Dictionary:
 			elif not unknown_ids.has(pid):
 				unknown_ids.append(pid)
 	return {"unit": unit, "tagged": tagged, "renderer_only": renderer_only, "untagged": untagged.slice(0, 20),
-		"untagged_count": untagged.size(), "unknown_ids": unknown_ids, "state": st, "markers": markers}
+		"untagged_count": untagged.size(), "unknown_ids": unknown_ids, "state": st, "markers": markers,
+		"tiers": tiers.tier_of.duplicate() if tiers else {}, "cloth": _cloths()}
+
+
+func _cloths() -> Dictionary:
+	var out := {}
+	for pid in drawn:
+		out[pid] = drawn[pid]["cloth"].to_html(false)
+	return out
 
 
 # ------------------------------------------------------------------ story cards
@@ -1520,7 +1835,7 @@ func select(id: String) -> void:
 		var p: Dictionary = people[id]
 		var s: Dictionary = st_people.get(id, {})
 		t = "[b]%s[/b] (person)\n[color=#888]id[/color] %s\nprovenance simulated, coverage partially causal\n" % [p["name"], id]
-		var hk: String = hh_kind.get(s.get("household", p["household"]), "")
+		var hk: String = _look_kind(id, s.get("household", p["household"]))
 		t += "%s, age %d [color=#888](simulated)[/color]\nlooks: %s\n" % ["woman" if p["sex"] == "f" else "man", int(_age(id)), Figures.describe(id, p["sex"], _age(id), hk)]
 		t += "household %s%s%s\n" % [s.get("household", p["household"]), ", dead" if s.get("dead", false) else "", ", away" if s.get("away", false) else ""]
 		if located.has(id):
@@ -1711,6 +2026,13 @@ func _ui() -> void:
 	_btn("People", "The community and its households", func(): _menu("people"))
 	_btn("World", "Places, who rules, what has happened", func(): _menu("world"))
 	_btn("Chronicle", "Everything recorded so far, latest first", func(): _menu("chronicle"))
+	ui_caption = Label.new()
+	ui_caption.theme = th
+	ui_caption.add_theme_color_override("font_color", Color(0.97, 0.94, 0.86))
+	ui_caption.add_theme_color_override("font_outline_color", Color(0.10, 0.08, 0.05, 0.85))
+	ui_caption.add_theme_constant_override("outline_size", 6)
+	ui_caption.add_theme_font_size_override("font_size", 17)
+	ui_layer.add_child(ui_caption)
 	ui_dev = _btn("Dev", "Developer drawer: ids, provenance, truth layer, what is not simulated", func(): _toggle_dev())
 	ui_right = PanelContainer.new()
 	ui_right.theme = th
@@ -1849,6 +2171,7 @@ func _layout() -> void:
 	ui_top.size = Vector2(v.x, 0)
 	ui_top.custom_minimum_size.x = v.x
 	var top_h: float = ui_top.get_combined_minimum_size().y
+	ui_caption.position = Vector2(12, top_h + 6)
 	var open := ui_right.visible
 	if _narrow():
 		var h := (v.y - top_h) * 0.5
@@ -1973,6 +2296,8 @@ func _date_text() -> String:
 				break
 			wn += 1
 		s += ", week %d" % wn
+		if not _today().is_empty():
+			s += " · %s %02d:%02d" % [DAY_NAMES[day], int(hour), int(fmod(hour, 1.0) * 60.0)]
 	return s
 
 
@@ -2050,10 +2375,112 @@ func _person_card(id: String) -> void:
 		if m != id:
 			fam.append(_plink(m))
 	t += "Lives with: %s\n" % (", ".join(fam) if fam else "nobody")
-	t += "[color=#bba]Looks: %s[/color]\n" % Figures.describe(id, p["sex"], _age(id), hh_kind.get(hid, ""))
+	t += "[color=#bba]Looks: %s[/color]\n" % Figures.describe(id, p["sex"], _age(id), _look_kind(id, hid))
+	t += _today_strip(id)
 	t += "\n[url=live:%s][color=#e9c98c]» Follow this life[/color][/url]\n" % id if you != id else "\n[i]This is the life you follow.[/i]\n"
 	t += "\n[b]Their life so far[/b]\n" + _life_lines(id, 8)
 	_card(p["name"], t)
+
+
+func _caption() -> void:
+	## "Tuesday morning: 31 in the fields, 12 at home, 2 on the road": counts of where the day plans put people
+	## this hour, the same people the map draws (and those indoors asleep at home). Empty without a planned day.
+	if ui_caption == null:
+		return
+	var today := _today()
+	var dl: Array = daylight.get("%d:%d" % [week, day], [])
+	if today.is_empty() or dl.is_empty():
+		ui_caption.text = ""
+		return
+	var rise: float = dl[0]
+	var set_: float = dl[1]
+	var noon := (rise + set_) / 2.0
+	var part := "night"
+	if hour >= rise - 1.0 and hour < rise + 1.0:
+		part = "dawn"
+	elif hour >= rise + 1.0 and hour < noon - 1.0:
+		part = "morning"
+	elif hour >= noon - 1.0 and hour < noon + 1.0:
+		part = "midday"
+	elif hour >= noon + 1.0 and hour < set_ - 0.5:
+		part = "afternoon"
+	elif hour >= set_ - 0.5 and hour < set_ + 2.5:
+		part = "evening"
+	var n := {}
+	var order := ["in the fields", "at home", "asleep", "on the road", "at the mill", "at the forge", "at church", "in the wood", "elsewhere", "away"]
+	for pid in today:
+		if st_people.get(pid, {}).get("dead", false):
+			continue
+		var e := _plan_entry(pid)
+		if e.is_empty():
+			continue
+		var k: String = objs.get(e["place"], {}).get("kind", "")
+		var w := "elsewhere"
+		match e["verb"]:
+			"sleeping": w = "asleep"
+			"travelling": w = "on the road"
+			"away": w = "away"
+			_:
+				if k == "parcel": w = "in the fields"
+				elif k in ["house", "hall", "toft"]: w = "at home"
+				elif k == "mill": w = "at the mill"
+				elif k == "smithy": w = "at the forge"
+				elif k in ["church", "churchyard"]: w = "at church"
+				elif k == "woodland": w = "in the wood"
+		n[w] = n.get(w, 0) + 1
+	var bits := []
+	for w in order:
+		if n.has(w):
+			bits.append("%d %s" % [n[w], w])
+	ui_caption.text = "%s %s: %s" % [DAY_NAMES[day], part, ", ".join(bits)]
+	ui_caption.position = Vector2(12, maxf(ui_top.size.y, ui_top.get_combined_minimum_size().y) + 6)
+
+
+func _today_strip(id: String) -> String:
+	## The person's planned day, as the simulation planned it: each stretch of the day, where, doing what, with whom.
+	## The current stretch is bold. These are the record's facts; what the person knew of others' days is not shown.
+	var es: Array = _today().get(id, [])
+	if es.is_empty():
+		return ""
+	var t := "\n[b]Today, %s[/b] [color=#888](the simulation's plan for the day)[/color]\n" % DAY_NAMES[day]
+	for e in es:
+		var verb: String = e["verb"]
+		var what: String = String(e.get("activity", "")).replace("_", " ")
+		var line := "%s–%s  %s" % [_clock(float(e["start"])), _clock(float(e["end"])), verb]
+		if what != "":
+			line += " (%s)" % what
+		if verb == "travelling":
+			line += " to %s" % _place_name(String(e["place"]), id)
+		elif verb != "away":
+			line += " at %s" % _place_name(String(e["place"]), id)
+		var tg: String = String(e.get("target", ""))
+		if people.has(tg):
+			line += ", with %s" % _plink(tg)
+		if hour >= float(e["start"]) and hour < float(e["end"]):
+			line = "[b]%s[/b]" % line
+		t += "· " + line + "\n"
+	return t
+
+
+func _clock(h: float) -> String:
+	return "%02d:%02d" % [int(h), int(fmod(h, 1.0) * 60.0)]      # a day's end shows as 24:00
+
+
+func _place_name(oid: String, pid: String) -> String:
+	var o: Dictionary = objs.get(oid, {})
+	var k: String = o.get("kind", "")
+	if k in ["house", "hall"]:
+		if o.get("household", "") == st_people.get(pid, {}).get("household", people[pid]["household"]):
+			return "home"
+		var mem := _members(String(o.get("household", "")))
+		return "the house of %s" % (_pname(mem[0]) if mem else "nobody")
+	if k == "toft":
+		return "the yard at home"
+	if k == "parcel":
+		return "a strip in the %s" % o.get("field", "fields")
+	if o.has("name"):
+		return String(o["name"])
+	return k.replace("_", " ") if k != "" else oid
 
 
 func _place_card(id: String) -> void:
@@ -2192,6 +2619,7 @@ func _on_record(m) -> void:
 				focus(os[0])
 	elif id.begins_with("live:"):
 		you = id.trim_prefix("live:")
+		cam_follow = true
 		_menu("life")
 	elif id.begins_with("go:"):
 		focus(id.trim_prefix("go:"))
@@ -2210,6 +2638,7 @@ func _pan(rel: Vector2) -> void:
 	var right := cam.global_transform.basis.x
 	var fwd := Vector3(-cam.global_transform.basis.z.x, 0, -cam.global_transform.basis.z.z).normalized()
 	cam_target += (-right * rel.x + fwd * rel.y * 1.4) * k
+	cam_follow = false
 	_place_camera()
 
 
@@ -2283,6 +2712,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if ui_caption and ui_caption.position.y < ui_top.size.y + 6:   # the top bar's height is known only once drawn
+		ui_caption.position.y = ui_top.size.y + 6
 	if not args.has("shot"):
 		RenderingServer.global_shader_parameter_set("clock", Time.get_ticks_msec() / 1000.0)
 	var pan := Vector3.ZERO
@@ -2300,8 +2731,24 @@ func _process(delta: float) -> void:
 		var r := cam.global_transform.basis.x
 		var f := Vector3(-cam.global_transform.basis.z.x, 0, -cam.global_transform.basis.z.z).normalized()
 		cam_target += (r * pan.x - f * pan.z) * cam_size * delta * 0.6
+		cam_follow = false
 		_place_camera()
-	if playing:
+	elif cam_follow and pnodes.has(you) and drawn.get(you, {}).get("pos", Vector3(INF, 0, 0)).x != INF:
+		var to: Vector3 = drawn[you]["pos"]          # ease after the followed life, never snap
+		if cam_target.distance_to(to) > 0.5:
+			cam_target = cam_target.lerp(to, 1.0 - exp(-2.5 * delta))
+			_place_camera()
+	if playing and not _today().is_empty():   # inside a planned day: the clock runs by the hour
+		hour += delta * HOURS_PER_SEC[speed]
+		if hour >= 24.0:
+			hour -= 24.0
+			day += 1
+			if day > 6:
+				day = 0
+				_step(1)
+		_people()
+		ui_month.text = _date_text()
+	elif playing:
 		play_acc += delta
 		if play_acc > (SPEEDS[speed] if week_count > 0 else 0.8):
 			play_acc = 0.0

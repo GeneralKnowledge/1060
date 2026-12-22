@@ -1,7 +1,7 @@
 class_name Figures
 ## Seeded figures for people. Renderer-only recipe: the seed is the person's id, so the same person always looks
 ## the same, in every view and every run. What a figure shows of the simulation: sex, age (from birth unit),
-## household kind (dyed cloth only in a lord's household), and nothing else. Clothes, faces and hair are invented
+## household kind (dyed cloth only for the simulation's lordly wealth band; apron, hammer, rod or spear only for a simulated trade or office), and nothing else. Clothes, faces and hair are invented
 ## here and labelled so; they carry no simulated meaning.
 
 const UNDYED := [Color(0.56, 0.51, 0.42), Color(0.41, 0.33, 0.25), Color(0.46, 0.44, 0.40), Color(0.50, 0.38, 0.28),
@@ -79,6 +79,42 @@ static func recipe(pid: String, sex: String, age: float, household_kind: String)
 		"stoop": 0.18 if age >= 62.0 else 0.0, "dress": sex == "f", "lord": lord}
 
 
+static func gear_of(look: Dictionary) -> String:
+	## Tools and marks of a trade or office, from the simulated occupation and office in the appearance recipe.
+	if look.get("office", "") == "reeve":
+		return "reeve"
+	var occ: String = str(look.get("occupation", ""))
+	return occ if occ in ["smith", "miller", "retainer"] else ""
+
+
+static func add_gear(root: Node3D, gear: String) -> void:
+	## Drawn in front (-z) and at the right hand. Renderer-only shapes for simulated trades and offices.
+	if gear == "" or root.get_child_count() == 0:
+		return
+	var body: Node3D = root.get_child(0)
+	var wood := Color(0.42, 0.30, 0.18)
+	var iron := Color(0.32, 0.32, 0.34)
+	match gear:
+		"smith":
+			_part(body, _box(Vector3(0.36, 0.72, 0.04)), Color(0.30, 0.20, 0.13), Vector3(0, 0.78, -0.2))
+			_part(body, _cyl(0.02, 0.02, 0.36), wood, Vector3(0.27, 0.62, -0.05))
+			_part(body, _box(Vector3(0.14, 0.07, 0.07)), iron, Vector3(0.27, 0.45, -0.05))
+		"miller":
+			_part(body, _box(Vector3(0.38, 0.8, 0.04)), Color(0.93, 0.91, 0.85), Vector3(0, 0.76, -0.2))
+			_part(body, _ball(0.118, 0.6), Color(0.93, 0.91, 0.85), Vector3(0, 1.58, 0))
+		"reeve":
+			_part(body, _cyl(0.022, 0.026, 1.75), wood, Vector3(0.3, 0.88, -0.05))
+		"retainer":
+			_part(body, _cyl(0.02, 0.024, 2.3), wood, Vector3(0.3, 1.12, -0.05))
+			_part(body, _cyl(0.0, 0.04, 0.2), iron, Vector3(0.3, 2.35, -0.05))
+
+
+static func _box(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
+
+
 static func build(pid: String, sex: String, age: float, household_kind: String) -> Node3D:
 	var rc := recipe(pid, sex, age, household_kind)
 	var root := Node3D.new()
@@ -118,5 +154,5 @@ static func build(pid: String, sex: String, age: float, household_kind: String) 
 
 static func describe(pid: String, sex: String, age: float, household_kind: String) -> String:
 	var rc := recipe(pid, sex, age, household_kind)
-	return "%s, %s cloth, %s [color=#888](renderer-only, seeded from the id; height and grey hair follow simulated age, dyed cloth only in a lord's household)[/color]" % [
+	return "%s, %s cloth, %s [color=#888](renderer-only, seeded from the id; height and grey hair follow simulated age, dyed cloth only for the simulation's lordly wealth band; apron, hammer, rod or spear only for a simulated trade or office)[/color]" % [
 		"long gown" if rc["dress"] else "tunic and hose", "dyed" if rc["lord"] else "undyed", rc["head"]]

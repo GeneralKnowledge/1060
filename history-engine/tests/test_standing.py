@@ -4,7 +4,7 @@ import copy
 
 import pytest
 
-from history_engine.people import resolver
+from history_engine.people import mind, resolver
 from history_engine.people.village import Record, Village, load_pack
 
 PACK = load_pack("england_1066")
@@ -54,8 +54,14 @@ def test_a_prosperous_household_buys_land_and_rises():
     p = v.head_of(hid)
     v.houses[hid].hh.store_kg += 20000
     land, standing, lord = v.houses[hid].hh.land_acres, p.standing, v.houses[v.state["lord_house"]].hh.store_kg
+    other = next(h for h in (v.head_of(x) for x in sorted(v.houses)) if h is not None and h.household != hid
+                 and h.present(u) and not h.away)
+    seen_before = mind.reputation(v.pack, other, p.id, "well_off")[0]
     rec = v.add_record(Record("", u, "decision", "ambition", "buys land (test)", p.id, cause=["start"]))
     resolver.buy_land(v, p, u, rec)
+    # the neighbours see the land change hands: each now thinks the buyer well off, on that ground
+    view, m = mind.reputation(v.pack, other, p.id, "well_off")
+    assert view > seen_before and m.record == rec.id
     assert v.houses[hid].hh.land_acres == pytest.approx(land + v.pack["rise"]["acres"])
     assert p.standing > standing and p.flags.get("risen#rec") == rec.id
     assert v.houses[v.state["lord_house"]].hh.store_kg > lord       # the price goes to the lord
